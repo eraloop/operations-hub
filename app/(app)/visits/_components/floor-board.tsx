@@ -3,7 +3,6 @@
 import {
   AlertTriangleIcon,
   CheckCircle2Icon,
-  ExternalLinkIcon,
   PackageIcon,
   PencilIcon,
   PlayIcon,
@@ -19,6 +18,7 @@ import { toast } from 'sonner'
 import { ContactPicker, type PickedContact } from '@/components/contact-picker'
 import { CopyButton } from '@/components/copy-button'
 import { RealtimeRefresh } from '@/components/realtime-refresh'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils'
 import { VISIT_SOURCE_LABELS, VISIT_STATUS_LABELS, VISIT_STATUS_STYLES, type VisitStatus } from '@/lib/visits/format'
 
 import { saveVisit, transitionVisitStatus } from '../actions'
+import { ShareCheckinDialog } from './share-checkin-dialog'
 
 export function FloorBoard({
   todayFloor,
@@ -48,6 +49,8 @@ export function FloorBoard({
   catalogItems,
   questions,
   checkinUrl,
+  checkinEnabled,
+  businessName,
   timeZone,
 }: {
   todayFloor: FloorVisit[]
@@ -57,6 +60,8 @@ export function FloorBoard({
   catalogItems: CatalogItem[]
   questions: CheckinQuestion[]
   checkinUrl: string
+  checkinEnabled: boolean
+  businessName: string
   timeZone: string
 }) {
   const [editor, setEditor] = useState<{ kind: 'new' } | { kind: 'edit'; visit: FloorVisit } | null>(null)
@@ -67,16 +72,27 @@ export function FloorBoard({
       <RealtimeRefresh table="visits" delayMs={1500} />
       <RealtimeRefresh table="winback_offers" delayMs={3000} />
 
+      {!checkinEnabled ? (
+        <Alert variant="destructive">
+          <AlertTriangleIcon />
+          <AlertTitle>Client self check-in link is paused</AlertTitle>
+          <AlertDescription>
+            Turn public check-in back on in{' '}
+            <Link href="/settings" className="underline underline-offset-4">
+              Settings
+            </Link>{' '}
+            before sharing the check-in link or QR code with clients.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       {/* Quick toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3.5 shadow-xs">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">Client check-in form:</span>
+          <span className="font-medium">Client check-in link:</span>
           <code className="max-w-xs truncate rounded bg-muted px-2 py-0.5 text-xs">{checkinUrl}</code>
           <CopyButton value={checkinUrl} label="Copy link" />
-          <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={`${checkinUrl}?mode=kiosk`} target="_blank" />}>
-            <ExternalLinkIcon />
-            Kiosk mode
-          </Button>
+          <ShareCheckinDialog checkinUrl={checkinUrl} businessName={businessName} checkinEnabled={checkinEnabled} />
         </div>
         <Button size="sm" onClick={() => setEditor({ kind: 'new' })}>
           <PlusIcon />

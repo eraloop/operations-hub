@@ -1,4 +1,4 @@
-import { CakeIcon, DownloadIcon, TagsIcon, UploadIcon, UsersIcon } from 'lucide-react'
+import { CakeIcon, DownloadIcon, SmartphoneIcon, TagsIcon, UploadIcon, UsersIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
@@ -27,6 +27,7 @@ import { formatPhone } from '@/lib/phone'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { NewContactDialog } from './_components/contact-dialogs'
+import { PhoneImportDialog } from './_components/phone-import-dialog'
 
 export const metadata: Metadata = { title: 'Contacts' }
 
@@ -46,6 +47,16 @@ export default function ContactsPage({ searchParams }: PageProps<'/contacts'>) {
               <TagsIcon />
               Tags
             </Button>
+            <Suspense
+              fallback={
+                <Button variant="outline" disabled>
+                  <SmartphoneIcon />
+                  From phone
+                </Button>
+              }
+            >
+              <PullPhoneButton />
+            </Suspense>
             <Button variant="outline" nativeButton={false} render={<Link href="/contacts/import" />}>
               <UploadIcon />
               Import
@@ -85,6 +96,13 @@ async function ExportButton() {
   )
 }
 
+async function PullPhoneButton() {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const defaultRegion = await getDefaultRegion(supabase)
+  return <PhoneImportDialog defaultRegion={defaultRegion} countries={countryOptions()} />
+}
+
 async function NewContactButton() {
   await requireStaff()
   const supabase = await createSupabaseServerClient()
@@ -96,7 +114,11 @@ async function ContactsTable({ searchParams }: { searchParams: PageProps<'/conta
   await requireStaff()
   const filters = readContactFilters(await searchParams)
   const supabase = await createSupabaseServerClient()
-  const [{ contacts, total }, tags] = await Promise.all([listContacts(supabase, filters), getTagCounts(supabase)])
+  const [{ contacts, total }, tags, defaultRegion] = await Promise.all([
+    listContacts(supabase, filters),
+    getTagCounts(supabase),
+    getDefaultRegion(supabase),
+  ])
   const filtered = Boolean(filters.q || filters.tag || filters.consent || filters.activity)
   const pages = Math.max(1, Math.ceil(total / CONTACTS_PAGE_SIZE))
 
@@ -162,14 +184,15 @@ async function ContactsTable({ searchParams }: { searchParams: PageProps<'/conta
             <EmptyDescription>
               {filtered
                 ? 'Try a different search or filter.'
-                : 'Import a CSV of your clients, add one by hand, or wait for customers to message you on WhatsApp.'}
+                : 'Pull contacts from your phone, import a CSV of your clients, add one by hand, or wait for customers to message you on WhatsApp.'}
             </EmptyDescription>
           </EmptyHeader>
           {!filtered ? (
-            <EmptyContent>
-              <Button nativeButton={false} render={<Link href="/contacts/import" />}>
+            <EmptyContent className="flex flex-wrap justify-center gap-2">
+              <PhoneImportDialog defaultRegion={defaultRegion} countries={countryOptions()} label="Pull from phone" variant="default" />
+              <Button variant="outline" nativeButton={false} render={<Link href="/contacts/import" />}>
                 <UploadIcon />
-                Import contacts
+                Import file
               </Button>
             </EmptyContent>
           ) : null}

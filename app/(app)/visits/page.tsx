@@ -52,6 +52,8 @@ async function VisitsContent() {
       catalogItems={catalog.items}
       questions={checkin.questions}
       checkinUrl={`${origin}/check-in/${checkin.slug}`}
+      checkinEnabled={checkin.enabled}
+      businessName={checkin.businessName}
       timeZone={timeZone}
     />
   )

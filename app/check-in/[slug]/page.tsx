@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { cookies } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
@@ -39,6 +40,10 @@ async function CheckinContent({
   searchParams: Promise<{ mode?: string }>
 }) {
   const [{ slug }, query] = await Promise.all([params, searchParams])
+  const kiosk = query.mode === 'kiosk'
+  const signedInKioskWarning = kiosk
+    ? (await cookies()).getAll().some((cookie) => cookie.name.includes('-auth-token') && Boolean(cookie.value))
+    : false
   const catalog = await loadPublicCheckinCatalog(slug)
   if (!catalog) notFound()
 
@@ -59,7 +64,8 @@ async function CheckinContent({
         slug={slug}
         catalog={catalog}
         countries={countryOptions()}
-        kiosk={query.mode === 'kiosk'}
+        kiosk={kiosk}
+        signedInKioskWarning={signedInKioskWarning}
       />
     </div>
   )

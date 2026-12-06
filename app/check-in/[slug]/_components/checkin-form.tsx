@@ -1,9 +1,10 @@
 'use client'
 
-import { CheckCircle2Icon, CheckIcon, MinusIcon, PackageIcon, PlusIcon, ScissorsIcon } from 'lucide-react'
+import { CheckCircle2Icon, CheckIcon, MinusIcon, PackageIcon, PlusIcon, ScissorsIcon, ShieldAlertIcon } from 'lucide-react'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -44,8 +45,9 @@ const COPY = {
     submitting: 'Checking in…',
     doneTitle: 'You’re checked in!',
     doneMatched: 'We found your appointment for today and let the team know you’ve arrived.',
-    doneWalkin: 'Our team has your selection and will be with you shortly.',
+    doneWalkin: 'Our team has your selection and will be with you shortly. You can close this page now.',
     nextClient: 'Check in another client',
+    anotherGuest: 'Check in another person with you',
     kioskResetting: (s: number) => `Screen resets for the next client in ${s}s…`,
   },
   fr: {
@@ -72,8 +74,9 @@ const COPY = {
     submitting: 'Enregistrement…',
     doneTitle: 'Arrivée enregistrée !',
     doneMatched: 'Nous avons retrouvé votre rendez-vous d’aujourd’hui et prévenu l’équipe.',
-    doneWalkin: 'Notre équipe a bien reçu votre sélection et s’occupe de vous très vite.',
+    doneWalkin: 'Notre équipe a bien reçu votre sélection et s’occupe de vous très vite. Vous pouvez fermer cette page.',
     nextClient: 'Enregistrer un autre client',
+    anotherGuest: 'Enregistrer une autre personne avec vous',
     kioskResetting: (s: number) => `Réinitialisation pour le client suivant dans ${s} s…`,
   },
 } as const
@@ -83,11 +86,13 @@ export function PublicCheckinForm({
   catalog,
   countries,
   kiosk,
+  signedInKioskWarning = false,
 }: {
   slug: string
   catalog: PublicCheckinCatalog
   countries: CountryOption[]
   kiosk: boolean
+  signedInKioskWarning?: boolean
 }) {
   const t = COPY[catalog.language]
   const [fullName, setFullName] = useState('')
@@ -207,8 +212,8 @@ export function PublicCheckinForm({
           {kiosk ? <p className="text-xs text-muted-foreground">{t.kioskResetting(countdown)}</p> : null}
         </CardHeader>
         <CardContent className="pb-8">
-          <Button variant="outline" onClick={resetForm}>
-            {t.nextClient}
+          <Button variant={kiosk ? 'outline' : 'ghost'} size={kiosk ? 'default' : 'sm'} onClick={resetForm}>
+            {kiosk ? t.nextClient : t.anotherGuest}
           </Button>
         </CardContent>
       </Card>
@@ -217,6 +222,16 @@ export function PublicCheckinForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-6">
+      {signedInKioskWarning ? (
+        <Alert variant="destructive">
+          <ShieldAlertIcon />
+          <AlertTitle>Staff account is signed in on this browser</AlertTitle>
+          <AlertDescription>
+            For security, do not hand this device to a client while logged in. Open this page in a Private/Incognito window on a
+            dedicated reception device, or let the client open the check-in link / QR code on their own phone.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {/* Honeypot */}
       <input
         type="text"

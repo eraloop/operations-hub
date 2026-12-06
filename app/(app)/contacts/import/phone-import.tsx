@@ -1,7 +1,8 @@
 'use client'
 
-import { BookUserIcon, CheckCircle2Icon, FileUpIcon, SearchIcon, TriangleAlertIcon } from 'lucide-react'
+import { BookUserIcon, CheckCircle2Icon, ClipboardPasteIcon, FileUpIcon, InfoIcon, SearchIcon, TriangleAlertIcon } from 'lucide-react'
 import Link from 'next/link'
+import Papa from 'papaparse'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -14,14 +15,17 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import type { CountryOption } from '@/lib/countries'
-import { IMPORT_BATCH_SIZE } from '@/lib/contacts/csv'
+import { guessMapping, IMPORT_BATCH_SIZE } from '@/lib/contacts/csv'
 import {
+  decodeContactsBuffer,
   fromPicker,
   groupsOf,
   matchesSearch,
   MAX_CONTACTS,
   MAX_FILE_BYTES,
+  parsePastedContacts,
   parseVCards,
   toCandidates,
   toImportRows,
@@ -29,26 +33,120 @@ import {
   type PhoneContact,
   type PickedContact,
 } from '@/lib/contacts/phone-contacts'
+import { splitTags } from '@/lib/contacts/tags'
 
 import { finishImport, findExistingPhones, importContactsBatch, type ImportCounts } from '../actions'
 
-/** The browser's contact picker (Chrome on Android; not Safari): only the people chosen in it reach the page. */
+/** The browser's contact picker (Chrome/Edge/Samsung on Android, or Safari with Feature Flag enabled): only chosen people reach the page. */
 interface ContactsManager {
-  getProperties(): Promise<string[]>
+  getProperties?: () => Promise<string[]>
   select(properties: string[], options?: { multiple?: boolean }): Promise<PickedContact[]>
 }
 const contactsManager = (): ContactsManager | null =>
-  'contacts' in navigator && 'ContactsManager' in window ? (navigator as unknown as { contacts: ContactsManager }).contacts : null
+  typeof navigator !== 'undefined' && typeof window !== 'undefined' && 'contacts' in navigator && 'ContactsManager' in window
+    ? (navigator as unknown as { contacts: ContactsManager }).contacts
+    : null
 const noSubscription = () => () => {}
+
+type PhoneEnv = 'loading' | `${'1' | '0'}:${'1' | '0'}:${'ios' | 'android' | 'other'}`
+
+function getPhoneEnv(): PhoneEnv {
+  if (typeof window === 'undefined') return 'loading'
+  const canPick = contactsManager() !== null
+  const isSecure = window.isSecureContext
+  const ua = navigator.userAgent || ''
+  const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const os = isIos ? 'ios' : /Android/i.test(ua) ? 'android' : 'other'
+  return `${canPick ? '1' : '0'}:${isSecure ? '1' : '0'}:${os}`
+}
+
+function csvToPhoneContacts(text: string): PhoneContact[] {
+  const { data } = Papa.parse<string[]>(text, { skipEmptyLines: 'greedy' })
+  const [headers, ...records] = data
+  if (!headers?.length || records.length === 0) return []
+  const mapping = guessMapping(headers)
+  const col = (field: string) => mapping.findIndex((m) => m === field)
+  const fullNameCol = col('full_name')
+  const firstCol = col('first_name')
+  const lastCol = col('last_name')
+  const phoneCol = col('phone')
+  const emailCol = col('email')
+  const birthCol = col('birth_date')
+  const tagsCol = col('tags')
+  // Also fallback to any header matching Google Contacts ("Phone 1 - Value", "E-mail 1 - Value", etc.)
+  const fallbackPhoneCols = headers
+    .map((h, idx) => ({ h: h.toLowerCase(), idx }))
+    .filter(({ h }) => /phone|mobile|tel|whatsapp|number/.test(h))
+    .map(({ idx }) => idx)
+  const fallbackEmailCols = headers
+    .map((h, idx) => ({ h: h.toLowerCase(), idx }))
+    .filter(({ h }) => /e-?mail/.test(h))
+    .map(({ idx }) => idx)
+  const fallbackNameCols = headers
+    .map((h, idx) => ({ h: h.toLowerCase(), idx }))
+    .filter(({ h }) => /^name$|full.?name|first.?name|given.?name|display.?name/.test(h.trim()))
+    .map(({ idx }) => idx)
+
+  if (phoneCol < 0 && fallbackPhoneCols.length === 0) return []
+
+  const phoneIndices = phoneCol >= 0 ? [phoneCol, ...fallbackPhoneCols.filter((i) => i !== phoneCol)] : fallbackPhoneCols
+  const emailIndices = emailCol >= 0 ? [emailCol, ...fallbackEmailCols.filter((i) => i !== emailCol)] : fallbackEmailCols
+
+  return records
+    .map((row): PhoneContact => {
+      const firstLast = [firstCol >= 0 ? row[firstCol]?.trim() : '', lastCol >= 0 ? row[lastCol]?.trim() : '']
+        .filter(Boolean)
+        .join(' ')
+      const fallbackName = fallbackNameCols.map((i) => row[i]?.trim()).filter(Boolean).join(' ')
+      const name = (fullNameCol >= 0 ? row[fullNameCol]?.trim() : '') || firstLast || fallbackName || null
+      const phones = [
+        ...new Set(
+          phoneIndices
+            .flatMap((idx) => (row[idx] ?? '').split(/:::/))
+            .map((p) => p.trim())
+            .filter(Boolean),
+        ),
+      ]
+      const emails = [
+        ...new Set(
+          emailIndices
+            .flatMap((idx) => (row[idx] ?? '').split(/:::/))
+            .map((e) => e.trim())
+            .filter(Boolean),
+        ),
+      ]
+      const groups = tagsCol >= 0 ? splitTags(row[tagsCol] ?? '') : []
+      const bdayRaw = birthCol >= 0 ? (row[birthCol]?.trim() ?? '') : ''
+      const birthday = /^\d{4}-\d{2}-\d{2}$/.test(bdayRaw) ? bdayRaw : null
+      return { name, phones, emails, groups, birthday }
+    })
+    .filter((c) => c.phones.length > 0 || c.name !== null)
+}
 
 type Step = 'choose' | 'select' | 'importing' | 'done'
 const PAGE = 200
 
-export function PhoneImport({ defaultRegion, countries }: { defaultRegion: string; countries: CountryOption[] }) {
-  const canPick = useSyncExternalStore(noSubscription, () => contactsManager() !== null, () => false)
+export function PhoneImport({
+  defaultRegion,
+  countries,
+  onImported,
+  onClose,
+}: {
+  defaultRegion: string
+  countries: CountryOption[]
+  onImported?: () => void
+  onClose?: () => void
+}) {
+  const phoneEnv = useSyncExternalStore(noSubscription, getPhoneEnv, (): PhoneEnv => 'loading')
+  const [canPickRaw, isSecureRaw, osRaw] = phoneEnv === 'loading' ? ['0', '1', 'other'] : phoneEnv.split(':')
+  const canPick = canPickRaw === '1'
+  const isSecure = isSecureRaw === '1'
+  const os = osRaw as 'ios' | 'android' | 'other'
   const [step, setStep] = useState<Step>('choose')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [showPaste, setShowPaste] = useState(false)
+  const [pastedText, setPastedText] = useState('')
   const [contacts, setContacts] = useState<PhoneContact[]>([])
   const [region, setRegion] = useState(defaultRegion)
   const [existing, setExisting] = useState<Set<string>>(new Set())
@@ -114,28 +212,66 @@ export function PhoneImport({ defaultRegion, countries }: { defaultRegion: strin
     const manager = contactsManager()
     if (!manager) return
     try {
-      const available = await manager.getProperties()
-      const wanted = ['name', 'tel', 'email'].filter((property) => available.includes(property))
+      let wanted = ['name', 'tel', 'email']
+      if (typeof manager.getProperties === 'function') {
+        try {
+          const available = await manager.getProperties()
+          if (Array.isArray(available) && available.length > 0) {
+            const filtered = wanted.filter((property) => available.includes(property))
+            if (filtered.length > 0) wanted = filtered
+          }
+        } catch {
+          // Use default property list when getProperties throws or is restricted
+        }
+      }
       const picked = await manager.select(wanted, { multiple: true })
-      if (picked.length) await open(fromPicker(picked), true)
+      if (Array.isArray(picked) && picked.length > 0) await open(fromPicker(picked), true)
     } catch (pickError) {
-      setError(`The phone did not share its contacts (${pickError instanceof Error ? pickError.message : String(pickError)}). Try again, or use a contacts file.`)
+      if (pickError instanceof DOMException && pickError.name === 'AbortError') return
+      setError(`The phone did not share its contacts (${pickError instanceof Error ? pickError.message : String(pickError)}). Use a contacts file (.vcf/.csv) or paste below.`)
     }
   }
 
-  const onFile = async (file: File | undefined) => {
+  const onFiles = async (fileList: FileList | null) => {
     setError(null)
-    if (!file) return
-    if (file.size > MAX_FILE_BYTES) {
-      setError('This file is larger than 10 MB. Export a smaller list or group of contacts.')
+    const files = fileList ? [...fileList] : []
+    if (!files.length) return
+    const totalBytes = files.reduce((sum, f) => sum + f.size, 0)
+    if (totalBytes > MAX_FILE_BYTES) {
+      setError('These files exceed 50 MB total. Export a smaller list or group of contacts.')
       return
     }
-    const list = parseVCards(await file.text())
-    if (list.length === 0) {
-      setError('No contacts were found in this file. Choose a contacts file (.vcf), as Contacts exports it.')
+    try {
+      const combined: PhoneContact[] = []
+      for (const file of files) {
+        const text = decodeContactsBuffer(await file.arrayBuffer())
+        if (/BEGIN:VCARD/i.test(text)) {
+          combined.push(...parseVCards(text))
+        } else if (/\.csv$/i.test(file.name) || text.includes(',')) {
+          const fromCsv = csvToPhoneContacts(text)
+          combined.push(...(fromCsv.length > 0 ? fromCsv : parsePastedContacts(text)))
+        } else {
+          combined.push(...parsePastedContacts(text))
+        }
+      }
+      if (combined.length === 0) {
+        setError('No contacts were found in the selected file(s). Choose a .vcf or .csv file exported from Contacts.')
+        return
+      }
+      await open(combined, false)
+    } catch {
+      setError('Could not read the selected file(s). Export as .vcf or .csv and try again.')
+    }
+  }
+
+  const loadPasted = async () => {
+    setError(null)
+    const parsed = parsePastedContacts(pastedText)
+    if (parsed.length === 0) {
+      setError('No phone numbers found in the pasted text. Paste copied vCards or lines like "Name, +237 671 23 45 67".')
       return
     }
-    await open(list, false)
+    await open(parsed, true)
   }
 
   const changeRegion = async (value: string) => {
@@ -184,6 +320,7 @@ export function PhoneImport({ defaultRegion, countries }: { defaultRegion: strin
     await finishImport()
     setResult(totals)
     setStep('done')
+    onImported?.()
   }
 
   const reset = () => {
@@ -208,43 +345,119 @@ export function PhoneImport({ defaultRegion, countries }: { defaultRegion: strin
         <Card>
           <CardHeader>
             <CardTitle>Contacts from your phone</CardTitle>
-            <CardDescription>Choose the people to add. Only they are read, and you check them before anything is saved.</CardDescription>
+            <CardDescription>Pull contacts on any phone (iPhone, Android, or computer) and check off who you want to add.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {canPick ? (
               <Button size="lg" className="w-full" disabled={busy} onClick={pick}>
                 {busy ? <Spinner /> : <BookUserIcon />}
-                Choose from this phone’s contacts
+                Choose directly from this phone’s contacts
               </Button>
+            ) : phoneEnv !== 'loading' ? (
+              <Alert>
+                <InfoIcon />
+                <AlertTitle>
+                  {!isSecure
+                    ? 'Direct browser picker needs HTTPS'
+                    : os === 'ios'
+                      ? 'iPhone / iPad contact import'
+                      : 'Direct browser picker not available here'}
+                </AlertTitle>
+                <AlertDescription className="text-xs">
+                  {!isSecure ? (
+                    <p>
+                      Browsers block direct address-book access on <code>http://</code> links. Use your live <code>https://</code> site for
+                      1-tap picking, or load an exported <code>.vcf</code> / <code>.csv</code> file or paste contacts below.
+                    </p>
+                  ) : os === 'ios' ? (
+                    <p>
+                      Safari on iOS blocks direct contact picking by default. Tap <strong>Contacts → Lists → touch &amp; hold All Contacts → Export → Save to Files</strong>,
+                      then choose the saved file below (or copy &amp; paste contacts directly).
+                    </p>
+                  ) : (
+                    <p>
+                      Direct picking works in Chrome, Edge, or Samsung Internet on Android. On this browser, export a <code>.vcf</code> or{' '}
+                      <code>.csv</code> file from Contacts and choose it below, or paste contacts directly.
+                    </p>
+                  )}
+                </AlertDescription>
+              </Alert>
             ) : null}
-            <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground hover:bg-muted/50">
-              {busy && !canPick ? <Spinner /> : <FileUpIcon className="size-6" />}
-              <span className="font-medium text-foreground">Open a contacts file (.vcf)</span>
-              <span>A list or group exported from Contacts</span>
+
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground hover:bg-muted/50">
+              {busy ? <Spinner /> : <FileUpIcon className="size-6" />}
+              <span className="font-medium text-foreground">Open contacts file (.vcf or .csv)</span>
+              <span>Choose an exported contact list or select multiple contact cards</span>
               <input
                 type="file"
-                accept=".vcf,.vcard,text/vcard,text/x-vcard,text/directory"
+                multiple
+                accept=".vcf,.vcard,.csv,text/vcard,text/x-vcard,text/directory,application/vcard,text/csv"
                 className="sr-only"
                 disabled={busy}
                 onChange={(event) => {
-                  void onFile(event.target.files?.[0])
+                  void onFiles(event.target.files)
                   event.target.value = ''
                 }}
               />
             </label>
-            <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <label className="cursor-pointer underline underline-offset-4 hover:text-foreground">
+                File greyed out on iPhone or Android? Browse all files
+                <input
+                  type="file"
+                  multiple
+                  className="sr-only"
+                  disabled={busy}
+                  onChange={(event) => {
+                    void onFiles(event.target.files)
+                    event.target.value = ''
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowPaste((v) => !v)}
+                className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
+              >
+                <ClipboardPasteIcon className="size-3.5" />
+                {showPaste ? 'Hide paste box' : 'Or paste contacts / numbers'}
+              </button>
+            </div>
+
+            {showPaste ? (
+              <div className="flex flex-col gap-2 rounded-lg border bg-muted/20 p-3">
+                <Field>
+                  <FieldLabel htmlFor="paste-contacts">Paste copied contacts, vCards, or numbers</FieldLabel>
+                  <Textarea
+                    id="paste-contacts"
+                    rows={4}
+                    placeholder={'Adaeze Okafor, +237 671 23 45 67\nChidi Obi - +237 699 11 22 33\nor paste a copied vCard from iPhone Share Contact → Copy'}
+                    value={pastedText}
+                    onChange={(event) => setPastedText(event.target.value)}
+                  />
+                </Field>
+                <div className="flex justify-end">
+                  <Button type="button" size="sm" disabled={busy || !pastedText.trim()} onClick={loadPasted}>
+                    Load into selector
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="grid gap-3 border-t pt-3 text-xs text-muted-foreground sm:grid-cols-2">
               <div>
-                <p className="font-medium text-foreground">iPhone</p>
+                <p className="font-medium text-foreground">iPhone / iPad</p>
                 <p>
-                  In Contacts, open Lists, touch and hold a list (or All Contacts), tap Export, then save the file to Files. Choose it
-                  here.
+                  Contacts → <strong>Lists</strong> → touch and hold <strong>All Contacts</strong> (or one list) → <strong>Export</strong> →{' '}
+                  <strong>Save to Files</strong>, then open it above.
                 </p>
               </div>
               <div>
                 <p className="font-medium text-foreground">Android</p>
                 <p>
-                  {canPick ? 'Use the button above, or in' : 'In'} Contacts, select the people or a label, then Share or Export as
-                  a .vcf file.
+                  {canPick ? 'Use the big button above in Chrome/Edge, or open ' : 'Open '}
+                  <strong>Contacts → Fix &amp; manage → Export to file (.vcf)</strong> (or Google Contacts CSV) and select it above.
                 </p>
               </div>
             </div>
@@ -423,9 +636,13 @@ export function PhoneImport({ defaultRegion, countries }: { defaultRegion: strin
             </CardDescription>
           </CardHeader>
           <CardFooter className="gap-2">
-            <Button nativeButton={false} render={<Link href="/contacts" />}>
-              View contacts
-            </Button>
+            {onClose ? (
+              <Button onClick={onClose}>Done</Button>
+            ) : (
+              <Button nativeButton={false} render={<Link href="/contacts" />}>
+                View contacts
+              </Button>
+            )}
             <Button variant="ghost" onClick={reset}>
               Import more
             </Button>

@@ -35,7 +35,44 @@ export interface Candidate {
 
 /** Enough for any phone's address book; larger files are refused before reading. */
 export const MAX_CONTACTS = 5000
-export const MAX_FILE_BYTES = 10 * 1024 * 1024
+export const MAX_FILE_BYTES = 50 * 1024 * 1024
+
+const SKIP_BINARY_PROPS = new Set(['PHOTO', 'LOGO', 'SOUND', 'KEY'])
+
+const propertyNameOf = (line: string): string | null => {
+  const colon = line.indexOf(':')
+  if (colon <= 0) return null
+  const [rawName] = line.slice(0, colon).split(';')
+  return rawName.split('.').pop()?.trim().toUpperCase() ?? null
+}
+
+/**
+ * Decodes a .vcf / .csv buffer exported on iOS, Android, Samsung, Windows, or Mac,
+ * handling UTF-8 (with/without BOM) as well as UTF-16LE / UTF-16BE.
+ */
+export function decodeContactsBuffer(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer)
+  if (bytes.length >= 2) {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2))
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2))
+    if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+      return new TextDecoder('utf-8').decode(bytes.subarray(3))
+    }
+    // Heuristic for BOM-less UTF-16LE / UTF-16BE (common in older Android/Windows exports)
+    const sample = bytes.subarray(0, Math.min(bytes.length, 200))
+    let evenNulls = 0
+    let oddNulls = 0
+    for (let i = 0; i < sample.length; i++) {
+      if (sample[i] === 0) {
+        if (i % 2 === 0) evenNulls++
+        else oddNulls++
+      }
+    }
+    if (oddNulls > sample.length * 0.2 && oddNulls > evenNulls * 3) return new TextDecoder('utf-16le').decode(bytes)
+    if (evenNulls > sample.length * 0.2 && evenNulls > oddNulls * 3) return new TextDecoder('utf-16be').decode(bytes)
+  }
+  return new TextDecoder('utf-8').decode(bytes)
+}
 
 // ---------------------------------------------------------------------------
 // vCard
@@ -47,17 +84,29 @@ interface Property {
   value: string
 }
 
-/** Lines of a vCard file, with folded lines joined (and soft line breaks of quoted-printable values). */
+/** Lines of a vCard file, with folded lines joined and heavy binary blobs (PHOTO/LOGO/SOUND) skipped cleanly. */
 function logicalLines(text: string): string[] {
   const physical = text.replace(/\r\n?/g, '\n').split('\n')
   const lines: string[] = []
+  let skippingBinary = false
   for (const line of physical) {
     const previous = lines.length - 1
-    if ((line.startsWith(' ') || line.startsWith('\t')) && previous >= 0) {
+    const isFolded = line.startsWith(' ') || line.startsWith('\t')
+    const isQpContinuation = !skippingBinary && previous >= 0 && /quoted-printable/i.test(lines[previous].split(':')[0]) && lines[previous].endsWith('=')
+    if (skippingBinary && (isFolded || /^[A-Za-z0-9+/=]{16,}$/.test(line.trim()))) {
+      continue
+    }
+    if (isFolded && previous >= 0) {
       lines[previous] += line.slice(1)
-    } else if (previous >= 0 && /quoted-printable/i.test(lines[previous].split(':')[0]) && lines[previous].endsWith('=')) {
+    } else if (isQpContinuation) {
       lines[previous] = lines[previous].slice(0, -1) + line
     } else {
+      const propName = propertyNameOf(line)
+      if (propName && SKIP_BINARY_PROPS.has(propName)) {
+        skippingBinary = true
+        continue
+      }
+      skippingBinary = false
       lines.push(line)
     }
   }
@@ -208,19 +257,74 @@ export function parseVCards(text: string): PhoneContact[] {
 
 /** What navigator.contacts.select() gives for each person picked. */
 export interface PickedContact {
-  name?: string[]
-  tel?: string[]
-  email?: string[]
+  name?: string[] | string
+  tel?: string[] | string
+  email?: string[] | string
 }
+
+const toList = (value: string[] | string | undefined): string[] =>
+  Array.isArray(value) ? value : typeof value === 'string' ? [value] : []
 
 export function fromPicker(picked: PickedContact[]): PhoneContact[] {
   return picked.map((person) => ({
-    name: clean(person.name?.find((name) => clean(name))),
-    phones: [...new Set((person.tel ?? []).map((tel) => clean(tel)).filter((tel): tel is string => tel !== null))],
-    emails: [...new Set((person.email ?? []).map((email) => clean(email)).filter((email): email is string => email !== null))],
+    name: clean(toList(person.name).find((name) => clean(name))),
+    phones: [...new Set(toList(person.tel).map((tel) => clean(tel)).filter((tel): tel is string => tel !== null))],
+    emails: [...new Set(toList(person.email).map((email) => clean(email)).filter((email): email is string => email !== null))],
     groups: [],
     birthday: null,
   }))
+}
+
+const INLINE_EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
+const INLINE_PHONE_RE = /(?:\+|00)?\d[\d\s().-]{5,}\d/g
+
+/**
+ * Parses pasted contacts across OSes:
+ * - Copied vCard text (e.g. iOS Contacts "Share Contact -> Copy")
+ * - Lines like "Adaeze, +237 671 23 45 67", "Chidi - 671234567", or bare numbers
+ * - Two-line blocks ("Name" followed by a phone line)
+ */
+export function parsePastedContacts(text: string): PhoneContact[] {
+  if (/BEGIN:VCARD/i.test(text)) {
+    const cards = parseVCards(text)
+    if (cards.length > 0) return cards
+  }
+
+  const lines = text.split(/\r?\n/).map((line) => line.replace(/^[\s•*\-–—]+|\s+$/g, '').trim()).filter(Boolean)
+  const contacts: PhoneContact[] = []
+  let pendingName: string | null = null
+
+  for (const raw of lines) {
+    const emailMatches = [...raw.matchAll(INLINE_EMAIL_RE)].map((m) => m[0])
+    let remainder = raw
+    for (const email of emailMatches) remainder = remainder.replace(email, ' ')
+
+    const phoneMatches = [...remainder.matchAll(INLINE_PHONE_RE)]
+      .map((m) => clean(m[0]))
+      .filter((p): p is string => Boolean(p && p.replace(/\D/g, '').length >= 6))
+
+    if (phoneMatches.length === 0 && emailMatches.length === 0) {
+      pendingName = clean(raw.replace(/^[\d.)]+\s+/, ''))
+      continue
+    }
+
+    for (const phone of phoneMatches) remainder = remainder.replace(phone, ' ')
+    const inlineName = clean(remainder.replace(/[,;\t|]+/g, ' ').replace(/^[\d.)]+\s+/, '').replace(/^[-–—:]+|[-–—:]+$/g, ''))
+    const name = inlineName ?? pendingName
+    pendingName = null
+
+    if (phoneMatches.length > 0) {
+      contacts.push({
+        name,
+        phones: phoneMatches,
+        emails: emailMatches,
+        groups: [],
+        birthday: null,
+      })
+    }
+  }
+
+  return contacts
 }
 
 // ---------------------------------------------------------------------------

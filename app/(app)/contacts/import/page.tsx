@@ -17,7 +17,7 @@ import { PhoneImport } from './phone-import'
 
 export const metadata: Metadata = { title: 'Import contacts' }
 
-export default function ImportPage() {
+export default function ImportPage({ searchParams }: PageProps<'/contacts/import'>) {
   return (
     <>
       <PageHeader
@@ -32,19 +32,21 @@ export default function ImportPage() {
       />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-64 w-full max-w-4xl" />}>
-          <Wizard />
+          <Wizard searchParams={searchParams} />
         </Suspense>
       </PageBody>
     </>
   )
 }
 
-async function Wizard() {
+async function Wizard({ searchParams }: { searchParams: PageProps<'/contacts/import'>['searchParams'] }) {
   await requireStaff()
+  const params = await searchParams
+  const defaultTab = params.tab === 'csv' ? 'csv' : 'phone'
   const defaultRegion = await getDefaultRegion(await createSupabaseServerClient())
   const countries = countryOptions()
   return (
-    <Tabs defaultValue="phone" className="gap-6">
+    <Tabs defaultValue={defaultTab} className="gap-6">
       <TabsList>
         <TabsTrigger value="phone">From your phone</TabsTrigger>
         <TabsTrigger value="csv">From a spreadsheet (CSV)</TabsTrigger>

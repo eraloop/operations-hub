@@ -1,17 +1,22 @@
+import { QrCodeIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
 import { APPOINTMENT_TABS, SectionTabs } from '@/components/section-tabs'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { calendarRange, CALENDAR_VIEWS, isDate, localTime, type CalendarView } from '@/lib/appointments/calendar'
 import { requireStaff } from '@/lib/auth'
 import { contactDisplayName } from '@/lib/data/contacts'
 import { appointmentsInRange, getAppointmentSettings, listAvailability, pendingRequests } from '@/lib/data/appointments'
+import { getCheckinSettings } from '@/lib/data/catalog'
 import { renderTime } from '@/lib/server/clock'
+import { requestOrigin } from '@/lib/server/origin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { zonedLocalToUtc } from '@/lib/time'
 
+import { ShareCheckinDialog } from '../visits/_components/share-checkin-dialog'
 import { AppointmentsCalendar } from './_components/calendar'
 
 export const metadata: Metadata = { title: 'Appointments' }
@@ -19,7 +24,22 @@ export const metadata: Metadata = { title: 'Appointments' }
 export default function AppointmentsPage({ searchParams }: PageProps<'/appointments'>) {
   return (
     <>
-      <PageHeader title="Appointments" description="Bookings from staff and from WhatsApp, with your booking hours." />
+      <PageHeader
+        title="Appointments"
+        description="Bookings from staff and from WhatsApp, with your booking hours."
+        actions={
+          <Suspense
+            fallback={
+              <Button variant="outline" size="sm" disabled>
+                <QrCodeIcon />
+                Client check-in link
+              </Button>
+            }
+          >
+            <ShareCheckinAction />
+          </Suspense>
+        }
+      />
       <SectionTabs label="Appointments" tabs={APPOINTMENT_TABS} active="/appointments" />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-[36rem] w-full" />}>
@@ -27,6 +47,20 @@ export default function AppointmentsPage({ searchParams }: PageProps<'/appointme
         </Suspense>
       </PageBody>
     </>
+  )
+}
+
+async function ShareCheckinAction() {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [checkin, origin] = await Promise.all([getCheckinSettings(supabase), requestOrigin()])
+  return (
+    <ShareCheckinDialog
+      checkinUrl={`${origin}/check-in/${checkin.slug}`}
+      businessName={checkin.businessName}
+      checkinEnabled={checkin.enabled}
+      label="Client check-in link"
+    />
   )
 }
 
