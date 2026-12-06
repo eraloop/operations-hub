@@ -28,9 +28,17 @@ const runtimeEnv = (name: string) => process.env[name] ?? ''
  */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request })
+  const supabaseUrl = runtimeEnv('NEXT_PUBLIC_SUPABASE_URL')
+  const supabaseKey = runtimeEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY')
+  if (!supabaseUrl || !supabaseKey) {
+    console.error('[proxy] Missing Supabase environment variables on deployment', {
+      hasSupabaseUrl: Boolean(supabaseUrl),
+      hasPublishableKey: Boolean(supabaseKey),
+    })
+  }
   const supabase = createServerClient(
-    runtimeEnv('NEXT_PUBLIC_SUPABASE_URL'),
-    runtimeEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
+    supabaseUrl,
+    supabaseKey,
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
