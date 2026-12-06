@@ -1,0 +1,132 @@
+import { MegaphoneIcon, PlusIcon } from 'lucide-react'
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { Suspense } from 'react'
+
+import { PageBody, PageHeader } from '@/components/page-header'
+import { RealtimeRefresh } from '@/components/realtime-refresh'
+import { Button } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { requireStaff } from '@/lib/auth'
+import { audienceLabel, percent } from '@/lib/campaigns/format'
+import { getBusinessTimeZone, listCampaigns, type Campaign } from '@/lib/data/campaigns'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { formatDateTime } from '@/lib/time'
+
+import { CampaignStatusBadge, SectionNav } from './_components/section-nav'
+
+export const metadata: Metadata = { title: 'Campaigns' }
+
+export default function CampaignsPage() {
+  return (
+    <>
+      <PageHeader
+        title="Campaigns & automations"
+        description="WhatsApp broadcasts, birthday and special-day messages, and your approved templates."
+        actions={
+          <Button nativeButton={false} render={<Link href="/campaigns/new" />}>
+            <PlusIcon />
+            New campaign
+          </Button>
+        }
+      />
+      <SectionNav active="/campaigns" />
+      <PageBody>
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <CampaignTable />
+        </Suspense>
+      </PageBody>
+    </>
+  )
+}
+
+function when(campaign: Campaign, timeZone: string): string {
+  const at = (iso: string | null) => (iso ? formatDateTime(iso, timeZone) : '')
+  switch (campaign.status) {
+    case 'draft':
+      return campaign.scheduled_for ? `Planned for ${at(campaign.scheduled_for)}` : 'Not scheduled'
+    case 'scheduled':
+      return at(campaign.scheduled_for)
+    case 'sending':
+      return `Started ${at(campaign.started_at)}`
+    case 'completed':
+      return at(campaign.completed_at)
+    default:
+      return at(campaign.updated_at)
+  }
+}
+
+async function CampaignTable() {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [campaigns, timeZone] = await Promise.all([listCampaigns(supabase), getBusinessTimeZone(supabase)])
+
+  if (campaigns.length === 0) {
+    return (
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <MegaphoneIcon />
+          </EmptyMedia>
+          <EmptyTitle>No campaigns yet</EmptyTitle>
+          <EmptyDescription>
+            Send an approved template to everyone with marketing consent, or only to contacts with certain tags, now or at a set
+            time.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button nativeButton={false} render={<Link href="/campaigns/new" />}>
+            <PlusIcon />
+            New campaign
+          </Button>
+        </EmptyContent>
+      </Empty>
+    )
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-lg border">
+      <RealtimeRefresh table="campaigns" />
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Campaign</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="hidden md:table-cell">When</TableHead>
+            <TableHead className="hidden lg:table-cell">Audience</TableHead>
+            <TableHead className="text-right">Sent</TableHead>
+            <TableHead className="text-right">Delivered</TableHead>
+            <TableHead className="text-right">Read rate</TableHead>
+            <TableHead className="text-right">Failed</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {campaigns.map((campaign) => (
+            <TableRow key={campaign.id}>
+              <TableCell>
+                <Link href={`/campaigns/${campaign.id}`} className="font-medium hover:underline">
+                  {campaign.name}
+                </Link>
+                <div className="text-xs text-muted-foreground">{campaign.template?.name.replaceAll('_', ' ') ?? 'Template deleted'}</div>
+              </TableCell>
+              <TableCell>
+                <CampaignStatusBadge status={campaign.status} />
+              </TableCell>
+              <TableCell className="hidden text-sm text-muted-foreground md:table-cell">{when(campaign, timeZone)}</TableCell>
+              <TableCell className="hidden max-w-48 truncate text-sm lg:table-cell">{audienceLabel(campaign.target_tags)}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {campaign.sent_count}
+                {campaign.recipients_total ? <span className="text-muted-foreground"> / {campaign.recipients_total}</span> : null}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">{percent(campaign.delivered_count, campaign.sent_count)}</TableCell>
+              <TableCell className="text-right tabular-nums">{percent(campaign.read_count, campaign.delivered_count)}</TableCell>
+              <TableCell className="text-right tabular-nums">{campaign.failed_count || '–'}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}

@@ -1,0 +1,60 @@
+import { ArrowLeftIcon } from 'lucide-react'
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { Suspense } from 'react'
+
+import { PageBody, PageHeader } from '@/components/page-header'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { requireStaff } from '@/lib/auth'
+import { countryOptions } from '@/lib/countries'
+import { getDefaultRegion } from '@/lib/data/contacts'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+
+import { ImportWizard } from './import-wizard'
+import { PhoneImport } from './phone-import'
+
+export const metadata: Metadata = { title: 'Import contacts' }
+
+export default function ImportPage() {
+  return (
+    <>
+      <PageHeader
+        title="Import contacts"
+        description="From your phone’s contacts, a contacts file (.vcf) or a spreadsheet (CSV)."
+        actions={
+          <Button variant="ghost" nativeButton={false} render={<Link href="/contacts" />}>
+            <ArrowLeftIcon />
+            Contacts
+          </Button>
+        }
+      />
+      <PageBody>
+        <Suspense fallback={<Skeleton className="h-64 w-full max-w-4xl" />}>
+          <Wizard />
+        </Suspense>
+      </PageBody>
+    </>
+  )
+}
+
+async function Wizard() {
+  await requireStaff()
+  const defaultRegion = await getDefaultRegion(await createSupabaseServerClient())
+  const countries = countryOptions()
+  return (
+    <Tabs defaultValue="phone" className="gap-6">
+      <TabsList>
+        <TabsTrigger value="phone">From your phone</TabsTrigger>
+        <TabsTrigger value="csv">From a spreadsheet (CSV)</TabsTrigger>
+      </TabsList>
+      <TabsContent value="phone">
+        <PhoneImport defaultRegion={defaultRegion} countries={countries} />
+      </TabsContent>
+      <TabsContent value="csv">
+        <ImportWizard defaultRegion={defaultRegion} countries={countries} />
+      </TabsContent>
+    </Tabs>
+  )
+}

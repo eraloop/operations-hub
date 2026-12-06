@@ -1,0 +1,437 @@
+'use client'
+
+import { BookUserIcon, CheckCircle2Icon, FileUpIcon, SearchIcon, TriangleAlertIcon } from 'lucide-react'
+import Link from 'next/link'
+import { useMemo, useState, useSyncExternalStore } from 'react'
+
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
+import type { CountryOption } from '@/lib/countries'
+import { IMPORT_BATCH_SIZE } from '@/lib/contacts/csv'
+import {
+  fromPicker,
+  groupsOf,
+  matchesSearch,
+  MAX_CONTACTS,
+  MAX_FILE_BYTES,
+  parseVCards,
+  toCandidates,
+  toImportRows,
+  type Candidate,
+  type PhoneContact,
+  type PickedContact,
+} from '@/lib/contacts/phone-contacts'
+
+import { finishImport, findExistingPhones, importContactsBatch, type ImportCounts } from '../actions'
+
+/** The browser's contact picker (Chrome on Android; not Safari): only the people chosen in it reach the page. */
+interface ContactsManager {
+  getProperties(): Promise<string[]>
+  select(properties: string[], options?: { multiple?: boolean }): Promise<PickedContact[]>
+}
+const contactsManager = (): ContactsManager | null =>
+  'contacts' in navigator && 'ContactsManager' in window ? (navigator as unknown as { contacts: ContactsManager }).contacts : null
+const noSubscription = () => () => {}
+
+type Step = 'choose' | 'select' | 'importing' | 'done'
+const PAGE = 200
+
+export function PhoneImport({ defaultRegion, countries }: { defaultRegion: string; countries: CountryOption[] }) {
+  const canPick = useSyncExternalStore(noSubscription, () => contactsManager() !== null, () => false)
+  const [step, setStep] = useState<Step>('choose')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [contacts, setContacts] = useState<PhoneContact[]>([])
+  const [region, setRegion] = useState(defaultRegion)
+  const [existing, setExisting] = useState<Set<string>>(new Set())
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [query, setQuery] = useState('')
+  const [group, setGroup] = useState('')
+  const [shown, setShown] = useState(PAGE)
+  const [tag, setTag] = useState(`From phone ${new Date().toISOString().slice(0, 10)}`)
+  const [groupsAsTags, setGroupsAsTags] = useState(true)
+  const [updateExisting, setUpdateExisting] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [total, setTotal] = useState(0)
+  const [result, setResult] = useState<ImportCounts | null>(null)
+
+  const candidates = useMemo(() => toCandidates(contacts, region), [contacts, region])
+  const groups = useMemo(() => groupsOf(candidates), [candidates])
+  const visible = useMemo(
+    () => candidates.filter((candidate) => (!group || candidate.groups.includes(group)) && matchesSearch(candidate, query)),
+    [candidates, group, query],
+  )
+  const isExisting = (candidate: Candidate) => candidate.phone !== null && existing.has(candidate.phone)
+  const selectable = (candidate: Candidate) => candidate.problem === null && (updateExisting || !isExisting(candidate))
+  const chosen = candidates.filter((candidate) => selected.has(candidate.key) && selectable(candidate))
+  const existingCount = candidates.filter(isExisting).length
+  const visibleSelectable = visible.filter(selectable)
+
+  /** Which numbers are contacts already, so they are not added twice. */
+  const checkExisting = async (list: Candidate[]): Promise<Set<string> | null> => {
+    const found = await findExistingPhones(list.flatMap((candidate) => (candidate.phone ? [candidate.phone] : [])))
+    if (!found.ok) {
+      setError(found.message)
+      return null
+    }
+    return new Set(found.data ?? [])
+  }
+
+  const open = async (list: PhoneContact[], preselect: boolean) => {
+    if (list.length === 0) {
+      setError('No contacts were found.')
+      return
+    }
+    if (list.length > MAX_CONTACTS) {
+      setError(`That is ${list.length} contacts: import at most ${MAX_CONTACTS} at a time, for example one list or group.`)
+      return
+    }
+    setBusy(true)
+    const next = toCandidates(list, region)
+    const known = await checkExisting(next)
+    setBusy(false)
+    if (!known) return
+    setContacts(list)
+    setExisting(known)
+    // Chosen one by one in the phone's picker: all of them. From a file: none yet, the owner picks.
+    setSelected(new Set(preselect ? next.filter((c) => c.problem === null && !(c.phone && known.has(c.phone))).map((c) => c.key) : []))
+    setQuery('')
+    setGroup('')
+    setShown(PAGE)
+    setStep('select')
+  }
+
+  const pick = async () => {
+    setError(null)
+    const manager = contactsManager()
+    if (!manager) return
+    try {
+      const available = await manager.getProperties()
+      const wanted = ['name', 'tel', 'email'].filter((property) => available.includes(property))
+      const picked = await manager.select(wanted, { multiple: true })
+      if (picked.length) await open(fromPicker(picked), true)
+    } catch (pickError) {
+      setError(`The phone did not share its contacts (${pickError instanceof Error ? pickError.message : String(pickError)}). Try again, or use a contacts file.`)
+    }
+  }
+
+  const onFile = async (file: File | undefined) => {
+    setError(null)
+    if (!file) return
+    if (file.size > MAX_FILE_BYTES) {
+      setError('This file is larger than 10 MB. Export a smaller list or group of contacts.')
+      return
+    }
+    const list = parseVCards(await file.text())
+    if (list.length === 0) {
+      setError('No contacts were found in this file. Choose a contacts file (.vcf), as Contacts exports it.')
+      return
+    }
+    await open(list, false)
+  }
+
+  const changeRegion = async (value: string) => {
+    setRegion(value)
+    const known = await checkExisting(toCandidates(contacts, value))
+    if (known) setExisting(known)
+  }
+
+  const setShownSelected = (on: boolean) =>
+    setSelected((current) => {
+      const next = new Set(current)
+      for (const candidate of visible) {
+        if (on && selectable(candidate)) next.add(candidate.key)
+        if (!on) next.delete(candidate.key)
+      }
+      return next
+    })
+
+  const toggle = (key: string, on: boolean) =>
+    setSelected((current) => {
+      const next = new Set(current)
+      if (on) next.add(key)
+      else next.delete(key)
+      return next
+    })
+
+  const runImport = async () => {
+    const rows = toImportRows(chosen, { tag, groupsAsTags })
+    if (!rows.length) return
+    setError(null)
+    setStep('importing')
+    setTotal(rows.length)
+    setProgress(0)
+    const totals: ImportCounts = { inserted: 0, updated: 0, skipped: 0 }
+    for (let i = 0; i < rows.length; i += IMPORT_BATCH_SIZE) {
+      const batch = await importContactsBatch(rows.slice(i, i + IMPORT_BATCH_SIZE), updateExisting)
+      if (!batch.ok || !batch.data) {
+        setError(`Stopped after ${i} contacts: ${batch.ok ? 'no result' : batch.message}`)
+        break
+      }
+      totals.inserted += batch.data.inserted
+      totals.updated += batch.data.updated
+      totals.skipped += batch.data.skipped
+      setProgress(Math.min(rows.length, i + IMPORT_BATCH_SIZE))
+    }
+    await finishImport()
+    setResult(totals)
+    setStep('done')
+  }
+
+  const reset = () => {
+    setStep('choose')
+    setContacts([])
+    setSelected(new Set())
+    setResult(null)
+    setError(null)
+  }
+
+  return (
+    <div className="flex max-w-3xl flex-col gap-6">
+      {error ? (
+        <Alert variant="destructive">
+          <TriangleAlertIcon />
+          <AlertTitle>Import problem</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {step === 'choose' ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Contacts from your phone</CardTitle>
+            <CardDescription>Choose the people to add. Only they are read, and you check them before anything is saved.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {canPick ? (
+              <Button size="lg" className="w-full" disabled={busy} onClick={pick}>
+                {busy ? <Spinner /> : <BookUserIcon />}
+                Choose from this phone’s contacts
+              </Button>
+            ) : null}
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground hover:bg-muted/50">
+              {busy && !canPick ? <Spinner /> : <FileUpIcon className="size-6" />}
+              <span className="font-medium text-foreground">Open a contacts file (.vcf)</span>
+              <span>A list or group exported from Contacts</span>
+              <input
+                type="file"
+                accept=".vcf,.vcard,text/vcard,text/x-vcard,text/directory"
+                className="sr-only"
+                disabled={busy}
+                onChange={(event) => {
+                  void onFile(event.target.files?.[0])
+                  event.target.value = ''
+                }}
+              />
+            </label>
+            <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
+              <div>
+                <p className="font-medium text-foreground">iPhone</p>
+                <p>
+                  In Contacts, open Lists, touch and hold a list (or All Contacts), tap Export, then save the file to Files. Choose it
+                  here.
+                </p>
+              </div>
+              <div>
+                <p className="font-medium text-foreground">Android</p>
+                <p>
+                  {canPick ? 'Use the button above, or in' : 'In'} Contacts, select the people or a label, then Share or Export as
+                  a .vcf file.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {step === 'select' ? (
+        <>
+          <Card>
+            <CardHeader>
+              <CardTitle>Choose who to import</CardTitle>
+              <CardDescription>
+                {candidates.length} contact{candidates.length === 1 ? '' : 's'} · {chosen.length} selected
+                {existingCount ? ` · ${existingCount} already saved` : ''}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <div className="relative flex-1">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    aria-label="Search the contacts"
+                    className="pl-8"
+                    placeholder="Search, e.g. a word they share"
+                    value={query}
+                    onChange={(event) => {
+                      setQuery(event.target.value)
+                      setShown(PAGE)
+                    }}
+                  />
+                </div>
+                {groups.length ? (
+                  <NativeSelect
+                    aria-label="Group"
+                    value={group}
+                    onChange={(event) => {
+                      setGroup(event.target.value)
+                      setShown(PAGE)
+                    }}
+                  >
+                    <NativeSelectOption value="">All groups</NativeSelectOption>
+                    {groups.map((item) => (
+                      <NativeSelectOption key={item.name} value={item.name}>
+                        {item.name} ({item.count})
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" disabled={visibleSelectable.length === 0} onClick={() => setShownSelected(true)}>
+                  Select {query || group ? 'these' : 'all'} {visibleSelectable.length}
+                </Button>
+                <Button variant="ghost" size="sm" disabled={!visible.some((candidate) => selected.has(candidate.key))} onClick={() => setShownSelected(false)}>
+                  Unselect {query || group ? 'these' : 'all'}
+                </Button>
+              </div>
+
+              <ul className="divide-y rounded-lg border">
+                {visible.slice(0, shown).map((candidate) => {
+                  const saved = isExisting(candidate)
+                  const disabled = !selectable(candidate)
+                  return (
+                    <li key={candidate.key}>
+                      <label className={`flex items-start gap-3 px-3 py-2.5 ${disabled ? 'opacity-60' : 'cursor-pointer hover:bg-muted/40'}`}>
+                        <Checkbox
+                          className="mt-0.5"
+                          checked={selected.has(candidate.key) && !disabled}
+                          disabled={disabled}
+                          onCheckedChange={(checked) => toggle(candidate.key, checked === true)}
+                        />
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="truncate font-medium">{candidate.name ?? 'No name'}</span>
+                          <span className="truncate text-sm text-muted-foreground tabular-nums">{candidate.display || '—'}</span>
+                          <span className="flex flex-wrap gap-1">
+                            {candidate.problem ? <Badge variant="destructive">{candidate.problem}</Badge> : null}
+                            {saved ? <Badge variant="secondary">Already a contact</Badge> : null}
+                            {candidate.groups.slice(0, 3).map((name) => (
+                              <Badge key={name} variant="outline">
+                                {name}
+                              </Badge>
+                            ))}
+                          </span>
+                        </span>
+                      </label>
+                    </li>
+                  )
+                })}
+                {visible.length === 0 ? <li className="px-3 py-6 text-center text-sm text-muted-foreground">No contact matches.</li> : null}
+              </ul>
+              {visible.length > shown ? (
+                <Button variant="ghost" onClick={() => setShown((count) => count + PAGE)}>
+                  Show more ({visible.length - shown})
+                </Button>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Options</CardTitle>
+              <CardDescription>Imported contacts get no marketing consent: ask them before sending offers on WhatsApp.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-6 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="phone-region">Country for local numbers</FieldLabel>
+                <NativeSelect id="phone-region" value={region} onChange={(event) => void changeRegion(event.target.value)}>
+                  {countries.map((country) => (
+                    <NativeSelectOption key={country.value} value={country.value}>
+                      {country.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                <FieldDescription>Numbers saved without a country code are read as this country.</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="phone-tag">Tag every imported contact</FieldLabel>
+                <Input id="phone-tag" value={tag} maxLength={50} onChange={(event) => setTag(event.target.value)} />
+                <FieldDescription>Makes this import easy to find or target. Leave empty for none.</FieldDescription>
+              </Field>
+              {groups.length ? (
+                <Field orientation="horizontal">
+                  <Switch id="groups-as-tags" checked={groupsAsTags} onCheckedChange={setGroupsAsTags} />
+                  <FieldLabel htmlFor="groups-as-tags">Add each contact’s group as a tag</FieldLabel>
+                </Field>
+              ) : null}
+              {existingCount ? (
+                <Field orientation="horizontal">
+                  <Switch id="update-saved" checked={updateExisting} onCheckedChange={setUpdateExisting} />
+                  <div>
+                    <FieldLabel htmlFor="update-saved">Update the {existingCount} already saved</FieldLabel>
+                    <FieldDescription>Their name and email from the phone replace the saved ones; tags are added.</FieldDescription>
+                  </div>
+                </Field>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+            <Button variant="ghost" onClick={reset}>
+              Start again
+            </Button>
+            <Button disabled={chosen.length === 0} onClick={runImport}>
+              Import {chosen.length} contact{chosen.length === 1 ? '' : 's'}
+            </Button>
+          </div>
+        </>
+      ) : null}
+
+      {step === 'importing' ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Importing…</CardTitle>
+            <CardDescription>
+              {progress} of {total}. Keep this page open.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="h-2 overflow-hidden rounded-full bg-muted">
+              <div className="h-full bg-primary transition-all" style={{ width: `${(progress / Math.max(total, 1)) * 100}%` }} />
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {step === 'done' && result ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CheckCircle2Icon className="size-5 text-emerald-600" />
+              Import finished
+            </CardTitle>
+            <CardDescription>
+              {result.inserted} added, {result.updated} updated, {result.skipped} skipped (already in your contacts).
+            </CardDescription>
+          </CardHeader>
+          <CardFooter className="gap-2">
+            <Button nativeButton={false} render={<Link href="/contacts" />}>
+              View contacts
+            </Button>
+            <Button variant="ghost" onClick={reset}>
+              Import more
+            </Button>
+          </CardFooter>
+        </Card>
+      ) : null}
+    </div>
+  )
+}

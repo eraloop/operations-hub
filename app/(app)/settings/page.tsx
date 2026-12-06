@@ -1,0 +1,213 @@
+import type { Metadata } from 'next'
+import { Suspense } from 'react'
+
+import { ConnectionCheckCard } from '@/components/connection-check'
+import { PageBody, PageHeader } from '@/components/page-header'
+import { SocialCard } from '@/components/social-card'
+import { WhatsAppCard } from '@/components/whatsapp-card'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { requireStaff } from '@/lib/auth'
+import { countryOptions } from '@/lib/countries'
+import { customerLanguage } from '@/lib/customer-language.mjs'
+import { acceptedTerms } from '@/lib/legal/version'
+import { getBusinessSettings } from '@/lib/data/settings'
+import type { ConnectionReport } from '@/lib/meta/health'
+import { getChannelOAuthAvailability } from '@/lib/server/channel-credentials'
+import { getLoginConfigs } from '@/lib/server/meta'
+import { toSocialConnection, withoutIds } from '@/lib/social/connection'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { toConnection } from '@/lib/whatsapp/connection'
+
+import { BusinessHoursForm, BusinessProfileForm, WelcomeFlowForm } from './_components/business-forms'
+import { LinkedInConnectionCard, TikTokConnectionCard, WebsiteConnectionCard } from './_components/channel-connections'
+import { ConnectSocialDialog } from './_components/connect-social'
+import { ConnectWhatsAppDialog } from './_components/connect-whatsapp'
+import { PrivacyAndTermsCard } from './_components/privacy-and-terms'
+import {
+  chooseSocialPage,
+  disconnectSocial,
+  disconnectWhatsApp,
+  dismissSocialNotice,
+  dismissWhatsAppNotice,
+  finishWhatsAppSetup,
+  runConnectionCheck,
+} from './actions'
+import { readBusinessHours } from './hours'
+
+export const metadata: Metadata = { title: 'Settings' }
+
+/** Setting up a WhatsApp number takes a while. */
+export const maxDuration = 60
+
+export default function SettingsPage({ searchParams }: PageProps<'/settings'>) {
+  return (
+    <>
+      <PageHeader
+        title="Settings"
+        description="Your business, and its connections with WhatsApp, Facebook, Instagram, TikTok, LinkedIn and your website."
+      />
+      <PageBody>
+        <Suspense fallback={<SettingsSkeleton />}>
+          <SettingsContent searchParams={searchParams} />
+        </Suspense>
+      </PageBody>
+    </>
+  )
+}
+
+async function SettingsContent({ searchParams }: { searchParams: PageProps<'/settings'>['searchParams'] }) {
+  const user = await requireStaff()
+  const isOwner = user.role === 'owner'
+  const [settings, logins, oauthApps, params] = await Promise.all([
+    getBusinessSettings(await createSupabaseServerClient()),
+    isOwner ? getLoginConfigs() : null,
+    isOwner ? getChannelOAuthAvailability() : Promise.resolve({ tiktok: false, linkedin: false }),
+    searchParams,
+  ])
+  const whatsapp = toConnection(settings)
+  const connected = toSocialConnection(settings)
+  const social = isOwner && (connected.toChoose || connected.pages.length > 1) ? connected : withoutIds(connected)
+  const signup = logins?.whatsapp ?? null
+  const termsAccepted = acceptedTerms(settings.terms_version, settings.terms_accepted_at)
+  const businessName = settings.business_name ?? user.business.name
+  const linkedinTargets = Array.isArray(settings.linkedin_targets)
+    ? (settings.linkedin_targets as { urn: string; name: string }[])
+    : []
+  const openConnectionTab = Boolean(params.connected || params.oauth_error || params.tab === 'connection')
+
+  return (
+    <Tabs defaultValue={openConnectionTab ? 'connection' : 'business'} className="gap-6">
+      <TabsList>
+        <TabsTrigger value="business">Business</TabsTrigger>
+        <TabsTrigger value="connection">Connections</TabsTrigger>
+      </TabsList>
+
+      {typeof params.oauth_error === 'string' ? (
+        <Alert variant="destructive" className="max-w-3xl">
+          <AlertTitle>Connection could not be completed</AlertTitle>
+          <AlertDescription>{params.oauth_error}</AlertDescription>
+        </Alert>
+      ) : typeof params.connected === 'string' ? (
+        <Alert className="max-w-3xl">
+          <AlertTitle>Connected</AlertTitle>
+          <AlertDescription>
+            {params.connected === 'tiktok' ? 'TikTok is now connected.' : params.connected === 'linkedin' ? 'LinkedIn is now connected.' : 'Account connected.'}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {!isOwner ? (
+        <Alert>
+          <AlertTitle>Read-only</AlertTitle>
+          <AlertDescription>Only the business owner can change these settings.</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <TabsContent keepMounted value="business" className="grid max-w-3xl gap-6">
+        <BusinessProfileForm
+          disabled={!isOwner}
+          timezones={Intl.supportedValuesOf('timeZone')}
+          countries={countryOptions()}
+          initial={{
+            business_name: settings.business_name ?? '',
+            timezone: settings.timezone,
+            default_phone_region: settings.default_phone_region,
+            service_names: settings.service_names,
+            opt_out_keywords: settings.opt_out_keywords,
+            customer_language: customerLanguage(settings.customer_language),
+          }}
+        />
+        <BusinessHoursForm disabled={!isOwner} initial={readBusinessHours(settings.business_hours)} />
+        <WelcomeFlowForm
+          disabled={!isOwner}
+          initial={{
+            enabled: settings.welcome_flow_enabled,
+            message: settings.welcome_message ?? '',
+            flowId: settings.welcome_flow_id ?? '',
+          }}
+        />
+        <PrivacyAndTermsCard
+          disabled={!isOwner}
+          privacyPolicyUrl={settings.privacy_policy_url ?? ''}
+          terms={{ accepted: termsAccepted, acceptedAt: settings.terms_accepted_at, earlier: settings.terms_version !== null && !termsAccepted }}
+          businessName={businessName}
+          timeZone={settings.timezone}
+        />
+      </TabsContent>
+
+      <TabsContent keepMounted value="connection" className="grid max-w-3xl gap-6">
+        <WhatsAppCard
+          connection={whatsapp}
+          timeZone={settings.timezone}
+          actions={isOwner ? { finish: finishWhatsAppSetup, dismiss: dismissWhatsAppNotice, disconnect: disconnectWhatsApp } : null}
+          connect={
+            signup ? (
+              <ConnectWhatsAppDialog signup={signup} connected={whatsapp.number !== null} terms={termsAccepted ? null : businessName} />
+            ) : isOwner && !whatsapp.number ? (
+              <p className="text-sm text-muted-foreground">Connecting a number is not possible here yet. Contact us to connect it for you.</p>
+            ) : null
+          }
+        />
+        <SocialCard
+          connection={social}
+          timeZone={settings.timezone}
+          actions={isOwner ? { choose: chooseSocialPage, dismiss: dismissSocialNotice, disconnect: disconnectSocial } : null}
+          connect={
+            logins?.social ? (
+              <ConnectSocialDialog login={logins.social} connected={social.connected} terms={termsAccepted ? null : businessName} />
+            ) : isOwner && !social.connected ? (
+              <p className="text-sm text-muted-foreground">Connecting a Page is not possible here yet. Contact us to connect it for you.</p>
+            ) : null
+          }
+        />
+        <ConnectionCheckCard
+          canRun={isOwner}
+          run={runConnectionCheck}
+          viaSignup={whatsapp.viaSignup}
+          checkedAt={settings.health_checked_at}
+          timeZone={settings.timezone}
+          report={(settings.health_check_result as unknown as ConnectionReport | null) ?? null}
+        />
+        <TikTokConnectionCard
+          connected={Boolean(settings.tiktok_token_vault_id)}
+          username={settings.tiktok_username}
+          displayName={settings.tiktok_display_name}
+          privacyLevel={settings.tiktok_privacy_level}
+          oauthAvailable={oauthApps.tiktok}
+          isOwner={isOwner}
+        />
+        <LinkedInConnectionCard
+          connected={Boolean(settings.linkedin_token_vault_id && settings.linkedin_author_urn)}
+          authorUrn={settings.linkedin_author_urn}
+          authorName={settings.linkedin_author_name}
+          targets={linkedinTargets}
+          oauthAvailable={oauthApps.linkedin}
+          isOwner={isOwner}
+        />
+        <WebsiteConnectionCard
+          connected={Boolean(settings.website_provider && settings.website_url && settings.website_secret_vault_id)}
+          initial={{
+            provider: (settings.website_provider as 'wordpress' | 'ghost' | 'webhook' | null) ?? 'wordpress',
+            name: settings.website_name ?? '',
+            url: settings.website_url ?? '',
+            username: settings.website_username ?? '',
+            defaultStatus: settings.website_default_status === 'draft' ? 'draft' : 'publish',
+          }}
+          isOwner={isOwner}
+        />
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+function SettingsSkeleton() {
+  return (
+    <div className="grid max-w-3xl gap-6">
+      <Skeleton className="h-9 w-80" />
+      <Skeleton className="h-64 w-full" />
+      <Skeleton className="h-48 w-full" />
+    </div>
+  )
+}

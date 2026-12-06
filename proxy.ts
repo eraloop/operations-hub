@@ -1,0 +1,79 @@
+import { createServerClient } from '@supabase/ssr'
+import { NextResponse, type NextRequest } from 'next/server'
+
+/** Reachable without signing in: sign-in, email links, and the legal pages (Meta's crawlers read them too). */
+const PUBLIC_PREFIXES = [
+  '/login',
+  '/auth',
+  '/privacy',
+  '/terms',
+  '/data-deletion',
+  '/contact',
+  '/check-in',
+  '/api/media',
+  '/tiktok-developers-site-verification.txt',
+  '/.well-known',
+]
+
+const matches = (path: string, prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(`${p}/`))
+
+/** Read at request time: static `process.env.NEXT_PUBLIC_*` references are inlined at build time. */
+const runtimeEnv = (name: string) => process.env[name] ?? ''
+
+/**
+ * Refreshes the Supabase session on every request (mandatory with
+ * @supabase/ssr) and sends visitors without one to /login. Which businesses a
+ * user may work in is up to the database: pages, Server Actions and RLS check
+ * their membership on every request.
+ */
+export async function proxy(request: NextRequest) {
+  let response = NextResponse.next({ request })
+  const supabase = createServerClient(
+    runtimeEnv('NEXT_PUBLIC_SUPABASE_URL'),
+    runtimeEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
+    {
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll(cookiesToSet, headers) {
+          for (const { name, value } of cookiesToSet) request.cookies.set(name, value)
+          response = NextResponse.next({ request })
+          for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options)
+          // Responses that set auth cookies must never be cached by a CDN.
+          for (const [key, value] of Object.entries(headers)) response.headers.set(key, value)
+        },
+      },
+    },
+  )
+
+  const { data } = await supabase.auth.getClaims()
+  const claims = data?.claims
+  const path = request.nextUrl.pathname
+
+  if (matches(path, PUBLIC_PREFIXES)) {
+    return claims && path === '/login' ? redirectTo(request, response, '/') : response
+  }
+  if (!claims) {
+    return redirectTo(request, response, '/login', { next: path + request.nextUrl.search })
+  }
+  return response
+}
+
+/** Redirect that keeps any cookies and headers the session refresh just set. */
+function redirectTo(request: NextRequest, response: NextResponse, pathname: string, params: Record<string, string> = {}) {
+  const url = request.nextUrl.clone()
+  url.pathname = pathname
+  url.search = new URLSearchParams(params).toString()
+  const redirect = NextResponse.redirect(url)
+  for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie)
+  for (const key of ['cache-control', 'expires', 'pragma']) {
+    const value = response.headers.get(key)
+    if (value) redirect.headers.set(key, value)
+  }
+  return redirect
+}
+
+export const config = {
+  // Everything except static assets, the webhooks (Meta's signature, Fapshi's secret) and the
+  // jobs pg_cron calls (the worker secret): they check who calls themselves.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|api/webhooks|api/jobs|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'],
+}

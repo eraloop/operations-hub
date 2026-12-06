@@ -1,0 +1,93 @@
+import { ArrowLeftIcon } from 'lucide-react'
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
+
+import { PageBody, PageHeader } from '@/components/page-header'
+import { Button } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { requireStaff } from '@/lib/auth'
+import { getCommentReplyRule, getPost, getSocialSettings } from '@/lib/data/social'
+import { renderTime } from '@/lib/server/clock'
+import { commentRepliesFrom } from '@/lib/social/comment-replies'
+import { EDITABLE_STATUSES } from '@/lib/social/format'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+
+import { ComposerSkeleton } from '../../_components/composer-skeleton'
+import { PostComposer } from '../../_components/post-composer'
+
+export const metadata: Metadata = { title: 'Edit post' }
+
+export default function EditPostPage({ params }: PageProps<'/social/[id]/edit'>) {
+  return (
+    <Suspense
+      fallback={
+        <PageBody>
+          <ComposerSkeleton />
+        </PageBody>
+      }
+    >
+      <EditPost params={params} />
+    </Suspense>
+  )
+}
+
+async function EditPost({ params }: { params: PageProps<'/social/[id]/edit'>['params'] }) {
+  await requireStaff()
+  const { id } = await params
+  const supabase = await createSupabaseServerClient()
+  const [post, settings, rule] = await Promise.all([getPost(supabase, id), getSocialSettings(supabase), getCommentReplyRule(supabase, id)])
+  if (!post) notFound()
+  const back = (
+    <Button variant="ghost" nativeButton={false} render={<Link href={`/social/${post.id}`} />}>
+      <ArrowLeftIcon />
+      Back to the post
+    </Button>
+  )
+
+  if (!EDITABLE_STATUSES.includes(post.status)) {
+    return (
+      <>
+        <PageHeader title="Edit post" actions={back} />
+        <PageBody>
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyTitle>{post.status === 'publishing' ? 'This post is being published' : 'This post is published'}</EmptyTitle>
+              <EmptyDescription>
+                {post.status === 'publishing'
+                  ? 'It can be edited again if publishing fails.'
+                  : 'Published posts cannot change here. Duplicate it to post a new version.'}
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>{back}</EmptyContent>
+          </Empty>
+        </PageBody>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Edit post"
+        description={post.status === 'failed' ? 'Fix what failed, then publish it again.' : 'Changes apply to the next publish.'}
+        actions={back}
+      />
+      <PageBody>
+        <PostComposer
+          post={post}
+          accounts={settings.accounts}
+          businessName={settings.businessName}
+          timeZone={settings.timeZone}
+          renderedAt={renderTime()}
+          defaultDate={null}
+          commentReplies={{
+            value: commentRepliesFrom(rule, settings.commentReplies.language),
+            context: { whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed },
+          }}
+        />
+      </PageBody>
+    </>
+  )
+}

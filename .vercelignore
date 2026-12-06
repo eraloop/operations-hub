@@ -1,0 +1,8 @@
+# Files the Vercel CLI must never upload. Local env files hold tokens and keys
+# (.env.setup has the setup's credentials); Vercel gets the app's environment
+# from `npm run setup` instead.
+.env*
+!.env.example
+.vercel
+.next
+node_modules

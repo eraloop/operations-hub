@@ -1,0 +1,59 @@
+import type { Metadata } from 'next'
+import { Suspense } from 'react'
+
+import { PageBody, PageHeader } from '@/components/page-header'
+import { APPOINTMENT_TABS, SectionTabs } from '@/components/section-tabs'
+import { Skeleton } from '@/components/ui/skeleton'
+import { requireStaff } from '@/lib/auth'
+import { getBusinessTimeZone } from '@/lib/data/campaigns'
+import { getCheckinSettings, listCatalog } from '@/lib/data/catalog'
+import { listFloorAndRecentVisits } from '@/lib/data/visits'
+import { requestOrigin } from '@/lib/server/origin'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+
+import { FloorBoard } from './_components/floor-board'
+
+export const metadata: Metadata = { title: 'Visits & check-ins' }
+
+export default function VisitsPage() {
+  return (
+    <>
+      <PageHeader
+        title="Visits & floor queue"
+        description="Arriving clients, ongoing services and completed visits."
+      />
+      <SectionTabs label="Appointments & visits" tabs={APPOINTMENT_TABS} active="/visits" />
+      <PageBody>
+        <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+          <VisitsContent />
+        </Suspense>
+      </PageBody>
+    </>
+  )
+}
+
+async function VisitsContent() {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [timeZone, catalog, checkin, origin] = await Promise.all([
+    getBusinessTimeZone(supabase),
+    listCatalog(supabase, { includeArchived: false }),
+    getCheckinSettings(supabase),
+    requestOrigin(),
+  ])
+  const floor = await listFloorAndRecentVisits(supabase, timeZone)
+
+  return (
+    <FloorBoard
+      todayFloor={floor.todayFloor}
+      unfinishedEarlier={floor.unfinishedEarlier}
+      recentCompleted={floor.recentCompleted}
+      categories={catalog.categories}
+      catalogItems={catalog.items}
+      questions={checkin.questions}
+      checkinUrl={`${origin}/check-in/${checkin.slug}`}
+      timeZone={timeZone}
+    />
+  )
+}
+

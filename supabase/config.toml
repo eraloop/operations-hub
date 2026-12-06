@@ -1,0 +1,22 @@
+# Supabase CLI configuration. Settings not listed here use the CLI defaults.
+# For the hosted project, set the same in the dashboard (or `supabase config push`).
+project_id = "elegant"
+
+[auth]
+# People are invited (Authentication → Users → Invite user); nobody can sign
+# themselves up. Accounts that belong to no business see no data (RLS).
+enable_signup = false
+enable_anonymous_sign_ins = false
+# The app's own minimum when a password is set or reset.
+minimum_password_length = 8
+
+[auth.email]
+enable_signup = false
+# An address belongs to whoever reads its mail: invitations go by it.
+enable_confirmations = true
+double_confirm_changes = true
+
+[functions.process-scheduled-jobs]
+# Called by pg_cron through pg_net with an x-worker-secret header, not a user
+# JWT; the function verifies that header against its WORKER_SECRET secret.
+verify_jwt = false

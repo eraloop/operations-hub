@@ -1,0 +1,718 @@
+'use client'
+
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  FolderPlusIcon,
+  ImagePlusIcon,
+  PackageIcon,
+  PencilIcon,
+  PlusIcon,
+  ScissorsIcon,
+  Trash2Icon,
+  XIcon,
+} from 'lucide-react'
+import { useRef, useState, useTransition } from 'react'
+import { toast } from 'sonner'
+
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+import { ACCEPT_CATALOG_IMAGES, MediaError, uploadCatalogPhoto } from '@/lib/catalog/browser-media'
+import {
+  CATALOG_KIND_LABELS,
+  formatCatalogPrice,
+  formatDuration,
+  ITEM_TYPE_LABELS,
+  type CatalogCategory,
+  type CatalogItem,
+  type CatalogItemType,
+  type CatalogKind,
+  type PriceDisplay,
+} from '@/lib/catalog/format'
+
+import {
+  deleteCatalogCategory,
+  saveCatalogCategory,
+  saveCatalogItem,
+  setCatalogItemArchived,
+  toggleCatalogItemFlag,
+} from '../actions'
+
+export function CatalogManager({
+  categories,
+  items,
+  canEdit,
+}: {
+  categories: CatalogCategory[]
+  items: CatalogItem[]
+  canEdit: boolean
+}) {
+  const [selectedCategory, setSelectedCategory] = useState<string>('all')
+  const [typeFilter, setTypeFilter] = useState<'all' | CatalogItemType | 'archived'>('all')
+  const [categoryDialog, setCategoryDialog] = useState<{ open: true; category: CatalogCategory | null } | null>(null)
+  const [itemDialog, setItemDialog] = useState<{ open: true; item: CatalogItem | null; defaultType?: CatalogItemType } | null>(null)
+  const [pending, startTransition] = useTransition()
+
+  const categoryMap = new Map(categories.map((c) => [c.id, c]))
+  const visibleItems = items.filter((item) => {
+    if (typeFilter === 'archived') return item.archived_at !== null
+    if (item.archived_at !== null) return false
+    if (typeFilter !== 'all' && item.item_type !== typeFilter) return false
+    if (selectedCategory !== 'all' && item.category_id !== selectedCategory) return false
+    return true
+  })
+
+  function quickToggle(itemId: string, field: 'is_active' | 'in_stock', value: boolean) {
+    startTransition(async () => {
+      const res = await toggleCatalogItemFlag(itemId, field, value)
+      if (!res.ok) toast.error(res.message)
+    })
+  }
+
+  function archiveItem(itemId: string, archived: boolean) {
+    startTransition(async () => {
+      const res = await setCatalogItemArchived(itemId, archived)
+      if (res.ok) toast.success(res.message)
+      else toast.error(res.message)
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              ['all', 'All active'],
+              ['service', 'Services'],
+              ['product', 'Products'],
+              ['archived', 'Archived'],
+            ] as const
+          ).map(([key, label]) => (
+            <Button
+              key={key}
+              size="sm"
+              variant={typeFilter === key ? 'default' : 'outline'}
+              onClick={() => setTypeFilter(key)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        {canEdit ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setCategoryDialog({ open: true, category: null })}>
+              <FolderPlusIcon />
+              New category
+            </Button>
+            <Button
+              size="sm"
+              disabled={categories.length === 0}
+              onClick={() => setItemDialog({ open: true, item: null, defaultType: typeFilter === 'product' ? 'product' : 'service' })}
+            >
+              <PlusIcon />
+              Add service or product
+            </Button>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Category pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSelectedCategory('all')}
+          className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+            selectedCategory === 'all' ? 'border-primary bg-primary/10 text-foreground' : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          All categories ({categories.length})
+        </button>
+        {categories.map((cat) => (
+          <div
+            key={cat.id}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+              selectedCategory === cat.id ? 'border-primary bg-primary/10 text-foreground' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <button type="button" onClick={() => setSelectedCategory(cat.id)} className="flex items-center gap-1.5">
+              <span>{cat.name}</span>
+              {!cat.is_active ? <span className="opacity-60">(hidden)</span> : null}
+            </button>
+            {canEdit ? (
+              <button
+                type="button"
+                aria-label={`Edit category ${cat.name}`}
+                onClick={() => setCategoryDialog({ open: true, category: cat })}
+                className="ml-0.5 rounded p-0.5 hover:bg-muted"
+              >
+                <PencilIcon className="size-3" />
+              </button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+
+      {categories.length === 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Start your service & product catalog</CardTitle>
+            <CardDescription>
+              Create at least one category (for example “Hair Braiding”, “Nail Care” or “Hair Care Products”), then add services and products with photos and descriptions.
+            </CardDescription>
+          </CardHeader>
+          {canEdit ? (
+            <CardContent>
+              <Button onClick={() => setCategoryDialog({ open: true, category: null })}>
+                <FolderPlusIcon />
+                Create first category
+              </Button>
+            </CardContent>
+          ) : null}
+        </Card>
+      ) : visibleItems.length === 0 ? (
+        <Card>
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">
+            {typeFilter === 'archived'
+              ? 'No archived catalog items.'
+              : 'No items match this filter yet. Add services or products so clients can select them when checking in.'}
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {visibleItems.map((item) => {
+            const category = categoryMap.get(item.category_id)
+            const price = formatCatalogPrice(item.price_display, item.price_amount)
+            const duration = formatDuration(item.duration_mins)
+            const cover = item.image_urls[0] ?? null
+            return (
+              <Card key={item.id} className="overflow-hidden">
+                {cover ? (
+                  <div className="relative aspect-[16/10] w-full bg-muted">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={cover} alt={item.name} className="size-full object-cover" />
+                    {item.image_urls.length > 1 ? (
+                      <Badge variant="secondary" className="absolute right-2 bottom-2 text-xs">
+                        +{item.image_urls.length - 1}
+                      </Badge>
+                    ) : null}
+                  </div>
+                ) : null}
+                <CardHeader className="gap-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="secondary" className="gap-1">
+                        {item.item_type === 'service' ? <ScissorsIcon className="size-3" /> : <PackageIcon className="size-3" />}
+                        {ITEM_TYPE_LABELS[item.item_type]}
+                      </Badge>
+                      {category ? <Badge variant="outline">{category.name}</Badge> : null}
+                      {!item.is_active ? <Badge variant="outline">Hidden</Badge> : null}
+                      {item.item_type === 'product' && !item.in_stock ? <Badge variant="destructive">Out of stock</Badge> : null}
+                    </div>
+                    {canEdit ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button variant="ghost" size="icon-sm" aria-label={`Edit ${item.name}`} onClick={() => setItemDialog({ open: true, item })}>
+                          <PencilIcon />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={item.archived_at ? `Restore ${item.name}` : `Archive ${item.name}`}
+                          disabled={pending}
+                          onClick={() => archiveItem(item.id, item.archived_at === null)}
+                        >
+                          {item.archived_at ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                  <CardTitle className="text-base">{item.name}</CardTitle>
+                  {price || duration ? (
+                    <p className="text-sm font-medium text-foreground/90">
+                      {[price, duration].filter(Boolean).join(' · ')}
+                    </p>
+                  ) : null}
+                  {item.description ? <CardDescription className="line-clamp-3">{item.description}</CardDescription> : null}
+                </CardHeader>
+                {canEdit && !item.archived_at ? (
+                  <CardContent className="flex flex-wrap items-center gap-4 border-t pt-3 text-xs text-muted-foreground">
+                    <label className="flex items-center gap-1.5">
+                      <Switch
+                        checked={item.is_active}
+                        disabled={pending}
+                        onCheckedChange={(checked) => quickToggle(item.id, 'is_active', checked)}
+                      />
+                      Active
+                    </label>
+                    {item.item_type === 'product' ? (
+                      <label className="flex items-center gap-1.5">
+                        <Switch
+                          checked={item.in_stock}
+                          disabled={pending}
+                          onCheckedChange={(checked) => quickToggle(item.id, 'in_stock', checked)}
+                        />
+                        In stock
+                      </label>
+                    ) : (
+                      <span>{item.bookable_on_whatsapp ? 'WhatsApp bookable' : 'Check-in only'}</span>
+                    )}
+                  </CardContent>
+                ) : null}
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
+      {categoryDialog ? (
+        <CategoryDialog
+          category={categoryDialog.category}
+          defaultSortOrder={categories.length}
+          onClose={() => setCategoryDialog(null)}
+        />
+      ) : null}
+
+      {itemDialog ? (
+        <CatalogItemDialog
+          item={itemDialog.item}
+          defaultType={itemDialog.defaultType ?? 'service'}
+          categories={categories}
+          defaultCategoryId={selectedCategory !== 'all' ? selectedCategory : (categories[0]?.id ?? '')}
+          defaultSortOrder={items.length}
+          onClose={() => setItemDialog(null)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function CategoryDialog({
+  category,
+  defaultSortOrder,
+  onClose,
+}: {
+  category: CatalogCategory | null
+  defaultSortOrder: number
+  onClose: () => void
+}) {
+  const [name, setName] = useState(category?.name ?? '')
+  const [kind, setKind] = useState<CatalogKind>(category?.kind ?? 'service')
+  const [messageLabel, setMessageLabel] = useState(category?.message_label ?? '')
+  const [description, setDescription] = useState(category?.description ?? '')
+  const [inactivityDays, setInactivityDays] = useState(category?.inactivity_days ? String(category.inactivity_days) : '')
+  const [winbackEligible, setWinbackEligible] = useState(category?.winback_eligible ?? true)
+  const [isActive, setIsActive] = useState(category?.is_active ?? true)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [pending, startTransition] = useTransition()
+
+  function save() {
+    setErrors({})
+    startTransition(async () => {
+      const res = await saveCatalogCategory({
+        id: category?.id,
+        name,
+        kind,
+        messageLabel,
+        description,
+        imageUrl: category?.image_url ?? '',
+        inactivityDays: inactivityDays.trim() ? Number(inactivityDays) : null,
+        winbackEligible,
+        sortOrder: category?.sort_order ?? defaultSortOrder,
+        isActive,
+      })
+      if (res.ok) {
+        toast.success(res.message)
+        onClose()
+      } else {
+        setErrors(res.fieldErrors ?? {})
+        toast.error(res.message)
+      }
+    })
+  }
+
+  function remove() {
+    if (!category) return
+    startTransition(async () => {
+      const res = await deleteCatalogCategory(category.id)
+      if (res.ok) {
+        toast.success(res.message)
+        onClose()
+      } else toast.error(res.message)
+    })
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{category ? 'Edit category' : 'New category'}</DialogTitle>
+          <DialogDescription>
+            Categories group items on your client check-in form and provide clean labels for WhatsApp win-back messages.
+          </DialogDescription>
+        </DialogHeader>
+        <FieldGroup>
+          <Field data-invalid={Boolean(errors.name)}>
+            <FieldLabel htmlFor="cat-name">Category name</FieldLabel>
+            <Input id="cat-name" value={name} maxLength={80} placeholder="e.g. Hair Braiding or Hair Care Products" onChange={(e) => setName(e.target.value)} />
+            {errors.name ? <FieldError>{errors.name}</FieldError> : null}
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="cat-kind">Contains</FieldLabel>
+            <NativeSelect id="cat-kind" value={kind} onChange={(e) => setKind(e.target.value as CatalogKind)}>
+              {(Object.keys(CATALOG_KIND_LABELS) as CatalogKind[]).map((k) => (
+                <NativeSelectOption key={k} value={k}>
+                  {CATALOG_KIND_LABELS[k]}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+
+          <Field data-invalid={Boolean(errors.messageLabel)}>
+            <FieldLabel htmlFor="cat-msg-label">WhatsApp message phrase (optional)</FieldLabel>
+            <Input
+              id="cat-msg-label"
+              value={messageLabel}
+              maxLength={80}
+              placeholder="e.g. hair braiding appointment"
+              onChange={(e) => setMessageLabel(e.target.value)}
+            />
+            <FieldDescription>
+              Used when personalizing win-back discount messages by category (especially for products). Defaults to the category name.
+            </FieldDescription>
+            {errors.messageLabel ? <FieldError>{errors.messageLabel}</FieldError> : null}
+          </Field>
+
+          <Field data-invalid={Boolean(errors.description)}>
+            <FieldLabel htmlFor="cat-desc">Description (optional)</FieldLabel>
+            <Textarea id="cat-desc" rows={2} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </Field>
+
+          <Field data-invalid={Boolean(errors.inactivityDays)}>
+            <FieldLabel htmlFor="cat-inactivity">Custom return cycle in days (optional)</FieldLabel>
+            <Input
+              id="cat-inactivity"
+              type="number"
+              min={7}
+              max={365}
+              placeholder="Leave blank to use default win-back threshold"
+              value={inactivityDays}
+              onChange={(e) => setInactivityDays(e.target.value)}
+            />
+            <FieldDescription>For example, 30 days for trims/nails or 60 days for braids.</FieldDescription>
+            {errors.inactivityDays ? <FieldError>{errors.inactivityDays}</FieldError> : null}
+          </Field>
+
+          <Field orientation="horizontal">
+            <Checkbox id="cat-winback" checked={winbackEligible} onCheckedChange={(c) => setWinbackEligible(c === true)} />
+            <div>
+              <FieldLabel htmlFor="cat-winback">Include in automated win-back offers</FieldLabel>
+              <FieldDescription>Turn off if visits in this category should not qualify for inactivity discounts.</FieldDescription>
+            </div>
+          </Field>
+
+          <Field orientation="horizontal">
+            <Checkbox id="cat-active" checked={isActive} onCheckedChange={(c) => setIsActive(c === true)} />
+            <FieldLabel htmlFor="cat-active">Show category on client check-in form</FieldLabel>
+          </Field>
+        </FieldGroup>
+        <DialogFooter className="justify-between">
+          {category ? (
+            <Button type="button" variant="ghost" className="text-destructive" disabled={pending} onClick={remove}>
+              <Trash2Icon />
+              Delete
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button onClick={save} disabled={pending}>
+            {pending ? <Spinner /> : null}
+            {category ? 'Save changes' : 'Create category'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function CatalogItemDialog({
+  item,
+  defaultType,
+  categories,
+  defaultCategoryId,
+  defaultSortOrder,
+  onClose,
+}: {
+  item: CatalogItem | null
+  defaultType: CatalogItemType
+  categories: CatalogCategory[]
+  defaultCategoryId: string
+  defaultSortOrder: number
+  onClose: () => void
+}) {
+  const [itemType, setItemType] = useState<CatalogItemType>(item?.item_type ?? defaultType)
+  const [categoryId, setCategoryId] = useState(item?.category_id ?? defaultCategoryId)
+  const [name, setName] = useState(item?.name ?? '')
+  const [description, setDescription] = useState(item?.description ?? '')
+  const [imageUrls, setImageUrls] = useState<string[]>(item?.image_urls ?? [])
+  const [uploading, setUploading] = useState(false)
+  const [priceDisplay, setPriceDisplay] = useState<PriceDisplay>(item?.price_display ?? 'hidden')
+  const [priceAmount, setPriceAmount] = useState(item?.price_amount !== null && item?.price_amount !== undefined ? String(item.price_amount) : '')
+  const [durationMins, setDurationMins] = useState(item?.duration_mins ? String(item.duration_mins) : '60')
+  const [bufferMins, setBufferMins] = useState(String(item?.buffer_mins ?? 0))
+  const [visibleOnCheckin, setVisibleOnCheckin] = useState(item?.visible_on_checkin ?? true)
+  const [bookableOnWhatsapp, setBookableOnWhatsapp] = useState(item?.bookable_on_whatsapp ?? true)
+  const [inStock, setInStock] = useState(item?.in_stock ?? true)
+  const [isActive, setIsActive] = useState(item?.is_active ?? true)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [pending, startTransition] = useTransition()
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  async function onFilesChosen(files: FileList | null) {
+    if (!files || files.length === 0) return
+    const remaining = 4 - imageUrls.length
+    if (remaining <= 0) return
+    setUploading(true)
+    try {
+      const chosen = Array.from(files).slice(0, remaining)
+      const uploaded: string[] = []
+      for (const file of chosen) {
+        uploaded.push(await uploadCatalogPhoto(file))
+      }
+      setImageUrls((prev) => [...prev, ...uploaded])
+    } catch (error) {
+      toast.error(error instanceof MediaError ? error.message : 'Could not upload photo.')
+    } finally {
+      setUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  function save() {
+    setErrors({})
+    startTransition(async () => {
+      const res = await saveCatalogItem({
+        id: item?.id,
+        categoryId,
+        itemType,
+        name,
+        description,
+        imageUrls,
+        priceDisplay,
+        priceAmount: priceDisplay === 'hidden' || priceAmount.trim() === '' ? null : Number(priceAmount),
+        durationMins: itemType === 'service' && durationMins.trim() !== '' ? Number(durationMins) : null,
+        bufferMins: itemType === 'service' ? Number(bufferMins) || 0 : 0,
+        visibleOnCheckin,
+        bookableOnWhatsapp,
+        inStock,
+        sortOrder: item?.sort_order ?? defaultSortOrder,
+        isActive,
+      })
+      if (res.ok) {
+        toast.success(res.message)
+        onClose()
+      } else {
+        setErrors(res.fieldErrors ?? {})
+        toast.error(res.message)
+      }
+    })
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{item ? `Edit ${item.name}` : 'Add service or product'}</DialogTitle>
+          <DialogDescription>Add photos and a clear description so clients can see exactly what you offer.</DialogDescription>
+        </DialogHeader>
+        <FieldGroup>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="item-type">Type</FieldLabel>
+              <NativeSelect id="item-type" value={itemType} onChange={(e) => setItemType(e.target.value as CatalogItemType)}>
+                <NativeSelectOption value="service">Service</NativeSelectOption>
+                <NativeSelectOption value="product">Product</NativeSelectOption>
+              </NativeSelect>
+            </Field>
+            <Field data-invalid={Boolean(errors.categoryId)}>
+              <FieldLabel htmlFor="item-category">Category</FieldLabel>
+              <NativeSelect id="item-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                {categories.map((cat) => (
+                  <NativeSelectOption key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              {errors.categoryId ? <FieldError>{errors.categoryId}</FieldError> : null}
+            </Field>
+          </div>
+
+          <Field data-invalid={Boolean(errors.name)}>
+            <FieldLabel htmlFor="item-name">Name</FieldLabel>
+            <Input
+              id="item-name"
+              value={name}
+              maxLength={100}
+              placeholder={itemType === 'service' ? 'e.g. Medium Knotless Braids' : 'e.g. Argan Scalp Oil (250ml)'}
+              onChange={(e) => setName(e.target.value)}
+            />
+            {errors.name ? <FieldError>{errors.name}</FieldError> : null}
+          </Field>
+
+          <Field data-invalid={Boolean(errors.description)}>
+            <FieldLabel htmlFor="item-desc">Description</FieldLabel>
+            <Textarea
+              id="item-desc"
+              rows={3}
+              maxLength={1000}
+              placeholder={
+                itemType === 'service'
+                  ? 'What is included, hair length/extensions details, or how clients should prepare…'
+                  : 'Key ingredients, size, or what hair/skin type it suits…'
+              }
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+            {errors.description ? <FieldError>{errors.description}</FieldError> : null}
+          </Field>
+
+          <Field>
+            <FieldLabel>Photos (up to 4)</FieldLabel>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {imageUrls.map((url, idx) => (
+                <div key={url} className="relative size-20 overflow-hidden rounded-lg border bg-muted">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt="" className="size-full object-cover" />
+                  <button
+                    type="button"
+                    aria-label="Remove photo"
+                    onClick={() => setImageUrls((prev) => prev.filter((_, i) => i !== idx))}
+                    className="absolute top-1 right-1 rounded-full bg-background/90 p-0.5 shadow"
+                  >
+                    <XIcon className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+              {imageUrls.length < 4 ? (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept={ACCEPT_CATALOG_IMAGES}
+                    multiple
+                    className="hidden"
+                    onChange={(e) => void onFilesChosen(e.target.files)}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-20 w-24 flex-col gap-1 text-xs"
+                    disabled={uploading}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {uploading ? <Spinner /> : <ImagePlusIcon className="size-5" />}
+                    {uploading ? 'Uploading…' : 'Add photo'}
+                  </Button>
+                </>
+              ) : null}
+            </div>
+          </Field>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="item-price-mode">Price display</FieldLabel>
+              <NativeSelect id="item-price-mode" value={priceDisplay} onChange={(e) => setPriceDisplay(e.target.value as PriceDisplay)}>
+                <NativeSelectOption value="hidden">Price on consultation / hidden</NativeSelectOption>
+                <NativeSelectOption value="fixed">Fixed price</NativeSelectOption>
+                <NativeSelectOption value="from">Starting from…</NativeSelectOption>
+              </NativeSelect>
+            </Field>
+            {priceDisplay !== 'hidden' ? (
+              <Field data-invalid={Boolean(errors.priceAmount)}>
+                <FieldLabel htmlFor="item-price">Amount (XAF)</FieldLabel>
+                <Input
+                  id="item-price"
+                  type="number"
+                  min={0}
+                  step={100}
+                  value={priceAmount}
+                  placeholder="15000"
+                  onChange={(e) => setPriceAmount(e.target.value)}
+                />
+                {errors.priceAmount ? <FieldError>{errors.priceAmount}</FieldError> : null}
+              </Field>
+            ) : null}
+          </div>
+
+          {itemType === 'service' ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field data-invalid={Boolean(errors.durationMins)}>
+                <FieldLabel htmlFor="item-duration">Typical duration (minutes)</FieldLabel>
+                <Input
+                  id="item-duration"
+                  type="number"
+                  min={5}
+                  max={480}
+                  step={5}
+                  value={durationMins}
+                  onChange={(e) => setDurationMins(e.target.value)}
+                />
+                {errors.durationMins ? <FieldError>{errors.durationMins}</FieldError> : null}
+              </Field>
+              <Field data-invalid={Boolean(errors.bufferMins)}>
+                <FieldLabel htmlFor="item-buffer">Prep / clean-up buffer (min)</FieldLabel>
+                <Input
+                  id="item-buffer"
+                  type="number"
+                  min={0}
+                  max={240}
+                  step={5}
+                  value={bufferMins}
+                  onChange={(e) => setBufferMins(e.target.value)}
+                />
+              </Field>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-2.5 pt-1">
+            <Field orientation="horizontal">
+              <Checkbox id="item-checkin" checked={visibleOnCheckin} onCheckedChange={(c) => setVisibleOnCheckin(c === true)} />
+              <FieldLabel htmlFor="item-checkin">Selectable on the client check-in form</FieldLabel>
+            </Field>
+            {itemType === 'service' ? (
+              <Field orientation="horizontal">
+                <Checkbox id="item-wa" checked={bookableOnWhatsapp} onCheckedChange={(c) => setBookableOnWhatsapp(c === true)} />
+                <FieldLabel htmlFor="item-wa">Selectable when booking appointments on WhatsApp</FieldLabel>
+              </Field>
+            ) : (
+              <Field orientation="horizontal">
+                <Checkbox id="item-stock" checked={inStock} onCheckedChange={(c) => setInStock(c === true)} />
+                <FieldLabel htmlFor="item-stock">Currently in stock</FieldLabel>
+              </Field>
+            )}
+            <Field orientation="horizontal">
+              <Checkbox id="item-active" checked={isActive} onCheckedChange={(c) => setIsActive(c === true)} />
+              <FieldLabel htmlFor="item-active">Active in catalog</FieldLabel>
+            </Field>
+          </div>
+        </FieldGroup>
+        <DialogFooter>
+          <Button onClick={save} disabled={pending || uploading}>
+            {pending ? <Spinner /> : null}
+            {item ? 'Save changes' : itemType === 'service' ? 'Add service' : 'Add product'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+

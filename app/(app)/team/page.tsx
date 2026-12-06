@@ -1,0 +1,44 @@
+import type { Metadata } from 'next'
+import { Suspense } from 'react'
+
+import { PageBody, PageHeader } from '@/components/page-header'
+import { TeamCard } from '@/components/team'
+import { Skeleton } from '@/components/ui/skeleton'
+import { requireStaff } from '@/lib/auth'
+import { getTeam } from '@/lib/data/platform'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+
+import { changeRole, inviteAgain, invitePerson, removePerson } from './actions'
+
+export const metadata: Metadata = { title: 'Team' }
+
+export default function TeamPage() {
+  return (
+    <>
+      <PageHeader title="Team" description="Who works in this business here." />
+      <PageBody className="max-w-3xl">
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <Team />
+        </Suspense>
+      </PageBody>
+    </>
+  )
+}
+
+async function Team() {
+  const user = await requireStaff()
+  const people = await getTeam(await createSupabaseServerClient(), user.business.id)
+  const isOwner = user.role === 'owner'
+  return (
+    <TeamCard
+      people={people}
+      you={user.id}
+      actions={isOwner ? { invite: invitePerson, setRole: changeRole, remove: removePerson, resend: inviteAgain } : null}
+      description={
+        isOwner
+          ? 'Staff work with customers, campaigns and posts. Owners also change the settings and this list.'
+          : 'Only an owner can add people or change this list.'
+      }
+    />
+  )
+}
