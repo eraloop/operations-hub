@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { connection } from 'next/server'
+
 import { supabaseAdmin } from './supabase-admin'
 
 export interface ChannelAppCredentials {
@@ -11,6 +13,7 @@ export interface ChannelAppCredentials {
 }
 
 export async function getChannelAppCredentials(): Promise<ChannelAppCredentials> {
+  await connection()
   const { data, error } = await supabaseAdmin().rpc('get_channel_app_credentials').maybeSingle()
   if (error) throw new Error(`Could not load OAuth app credentials: ${error.message}`)
   return {

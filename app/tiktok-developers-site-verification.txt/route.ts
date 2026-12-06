@@ -1,7 +1,10 @@
+import { connection } from 'next/server'
+
 import { getChannelAppCredentials } from '@/lib/server/channel-credentials'
 
 /** Serves TikTok's URL-prefix domain verification token when configured in Platform Settings. */
 export async function GET() {
+  await connection()
   const { tiktokDomainVerification } = await getChannelAppCredentials()
   if (!tiktokDomainVerification) {
     return new Response('Not configured', { status: 404 })
