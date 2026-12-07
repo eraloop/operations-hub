@@ -19,7 +19,7 @@ export default function PublicCheckinPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ mode?: string }>
+  searchParams: Promise<{ mode?: string; utm_source?: string | string[]; source?: string | string[] }>
 }) {
   return (
     <div className="min-h-svh bg-muted/30">
@@ -37,9 +37,11 @@ async function CheckinContent({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ mode?: string }>
+  searchParams: Promise<{ mode?: string; utm_source?: string | string[]; source?: string | string[] }>
 }) {
   const [{ slug }, query] = await Promise.all([params, searchParams])
+  const pick = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
+  const source = (pick(query.utm_source) || pick(query.source) || '').slice(0, 40)
   const kiosk = query.mode === 'kiosk'
   const signedInKioskWarning = kiosk
     ? (await cookies()).getAll().some((cookie) => cookie.name.includes('-auth-token') && Boolean(cookie.value))
@@ -65,6 +67,7 @@ async function CheckinContent({
         catalog={catalog}
         countries={countryOptions()}
         kiosk={kiosk}
+        source={source}
         signedInKioskWarning={signedInKioskWarning}
       />
     </div>

@@ -87,6 +87,11 @@ const itemSchema = z
     visibleOnCheckin: z.boolean(),
     bookableOnWhatsapp: z.boolean(),
     inStock: z.boolean(),
+    stockQuantity: z.number().int().min(0, 'Cannot be negative').max(1_000_000).nullable().optional(),
+    lowStockThreshold: z.number().int().min(0).max(10_000).optional(),
+    depositAmount: z.number().int().min(0, 'Cannot be negative').max(100_000_000).nullable().optional(),
+    aftercareNotes: z.string().trim().max(1000, 'At most 1,000 characters').optional(),
+    rebookDays: z.number().int().min(3, 'At least 3 days').max(365, 'At most 365 days').nullable().optional(),
     sortOrder: z.number().int().min(0).max(9999),
     isActive: z.boolean(),
   })
@@ -105,6 +110,7 @@ export async function saveCatalogItem(input: CatalogItemInput): Promise<ActionRe
   const supabase = await createSupabaseServerClient(user.business.id)
 
   const isService = parsed.data.itemType === 'service'
+  const trackedStock = isService ? null : (parsed.data.stockQuantity ?? null)
   const row = {
     category_id: parsed.data.categoryId,
     item_type: parsed.data.itemType,
@@ -117,7 +123,12 @@ export async function saveCatalogItem(input: CatalogItemInput): Promise<ActionRe
     buffer_mins: isService ? parsed.data.bufferMins : 0,
     visible_on_checkin: parsed.data.visibleOnCheckin,
     bookable_on_whatsapp: isService ? parsed.data.bookableOnWhatsapp : false,
-    in_stock: isService ? true : parsed.data.inStock,
+    in_stock: isService ? true : trackedStock !== null ? trackedStock > 0 : parsed.data.inStock,
+    stock_quantity: trackedStock,
+    low_stock_threshold: parsed.data.lowStockThreshold ?? 3,
+    deposit_amount: isService ? (parsed.data.depositAmount ?? null) : null,
+    aftercare_notes: parsed.data.aftercareNotes?.trim() || null,
+    rebook_days: parsed.data.rebookDays ?? null,
     sort_order: parsed.data.sortOrder,
     is_active: parsed.data.isActive,
   }

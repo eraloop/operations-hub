@@ -1,4 +1,4 @@
-import { DownloadIcon, StoreIcon } from 'lucide-react'
+import { AlertTriangleIcon, CreditCardIcon, DownloadIcon, StoreIcon, UsersIcon, WifiIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
@@ -6,6 +6,7 @@ import { Suspense } from 'react'
 import { PageHeader, PlainBody } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -13,8 +14,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { requirePlatformAdmin } from '@/lib/auth'
 import { countryOptions } from '@/lib/countries'
 import { listClients } from '@/lib/data/platform'
-import { renderTime } from '@/lib/server/clock'
 import { formatDate } from '@/lib/format'
+import { formatXaf } from '@/lib/plans'
+import { renderTime } from '@/lib/server/clock'
 import { createSessionClient } from '@/lib/supabase/session'
 
 import { AddClientDialog } from './_components/add-client'
@@ -68,19 +70,86 @@ async function ClientList({ searchParams }: { searchParams: PageProps<'/clients'
   const { q } = await searchParams
   const query = typeof q === 'string' ? q.trim() : ''
   const supabase = await createSessionClient()
-  const [all, { data: plans }, { data: planNames }] = await Promise.all([
+  const [all, { data: plans }, { data: planRows }] = await Promise.all([
     listClients(supabase),
     supabase.from('business_plans').select('business_id, plan_code, paid_until'),
-    supabase.from('plans').select('code, name'),
+    supabase.from('plans').select('code, name, price_month'),
   ])
-  const names = new Map((planNames ?? []).map((plan) => [plan.code, plan.name]))
+  const names = new Map((planRows ?? []).map((plan) => [plan.code, plan.name]))
+  const monthlyPrices = new Map((planRows ?? []).map((plan) => [plan.code, plan.price_month]))
   const now = renderTime()
   const planOf = new Map((plans ?? []).map((plan) => [plan.business_id, plan]))
   const matches = (value: string) => value.toLowerCase().includes(query.toLowerCase())
   const clients = query ? all.filter((client) => matches(client.name) || client.owners.some(matches)) : all
 
+  const activeClients = all.filter((c) => c.status === 'active')
+  const sevenDaysMs = 7 * 86_400_000
+  let paidCount = 0
+  let mrrXaf = 0
+  let expiringSoon = 0
+  for (const client of activeClients) {
+    const plan = planOf.get(client.id)
+    const paidEnd = plan && plan.plan_code !== 'free' && plan.paid_until ? Date.parse(plan.paid_until) : NaN
+    if (Number.isFinite(paidEnd) && paidEnd > now) {
+      paidCount++
+      mrrXaf += monthlyPrices.get(plan!.plan_code) ?? 0
+      if (paidEnd - now <= sevenDaysMs) expiringSoon++
+    }
+  }
+  const whatsappConnected = activeClients.filter((c) => c.has_whatsapp).length
+  const needsAttentionCount = all.filter((c) => c.needs_attention).length
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">Active tenants</CardTitle>
+            <UsersIcon className="size-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold tabular-nums">{activeClients.length}</p>
+            <p className="text-xs text-muted-foreground">{all.length} total accounts</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">Estimated MRR</CardTitle>
+            <CreditCardIcon className="size-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold tabular-nums">{formatXaf(mrrXaf)}</p>
+            <p className="text-xs text-muted-foreground">
+              {paidCount} paid subscriber{paidCount === 1 ? '' : 's'} · {expiringSoon} expiring in 7d
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">WhatsApp onboarded</CardTitle>
+            <WifiIcon className="size-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold tabular-nums">
+              {whatsappConnected}/{activeClients.length}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {activeClients.length ? Math.round((whatsappConnected / activeClients.length) * 100) : 0}% of active tenants
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">Needs attention</CardTitle>
+            <AlertTriangleIcon className="size-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold tabular-nums">{needsAttentionCount}</p>
+            <p className="text-xs text-muted-foreground">Disconnected or failing health checks</p>
+          </CardContent>
+        </Card>
+      </div>
+
       <form action="/clients" className="flex flex-wrap items-center gap-2">
         <Input name="q" defaultValue={query} placeholder="Search name or owner" className="w-full sm:w-72" aria-label="Search" />
         <Button type="submit" variant="secondary">

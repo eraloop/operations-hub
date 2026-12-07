@@ -7,6 +7,7 @@ export interface CheckinSettings {
   businessName: string
   slug: string
   enabled: boolean
+  webBookingEnabled: boolean
   headline: string
   matchHours: number
   questions: CheckinQuestion[]
@@ -31,13 +32,14 @@ export async function listCatalog(
 export async function getCheckinSettings(supabase: ServerClient): Promise<CheckinSettings> {
   const { data, error } = await supabase
     .from('business_settings')
-    .select('business_name, checkin_slug, checkin_enabled, checkin_headline, checkin_match_hours, checkin_questions')
+    .select('business_name, checkin_slug, checkin_enabled, web_booking_enabled, checkin_headline, checkin_match_hours, checkin_questions')
     .single()
   if (error) throw new Error(`Could not load check-in settings: ${error.message}`)
   return {
     businessName: data.business_name ?? 'Your business',
     slug: data.checkin_slug,
     enabled: data.checkin_enabled,
+    webBookingEnabled: data.web_booking_enabled,
     headline: data.checkin_headline ?? '',
     matchHours: data.checkin_match_hours,
     questions: readCheckinQuestions(data.checkin_questions),

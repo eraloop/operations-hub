@@ -425,7 +425,19 @@ async function publishPost(
       if (!channels?.websiteProvider || !channels.websiteUrl || !channels.websiteSecret) {
         throw new ChannelApiError('Website / Blog is not connected (Settings)', { retryable: false })
       }
-      const blog = buildBlogPostPayload(post)
+      const baseSiteUrl = channels.siteUrl?.startsWith('https://') ? channels.siteUrl.replace(/\/+$/, '') : null
+      const bookingUrl =
+        channels.blogCtaEnabled && channels.webBookingEnabled && channels.checkinSlug && baseSiteUrl
+          ? `${baseSiteUrl}/book/${channels.checkinSlug}?utm_source=website`
+          : null
+      const waDigits = channels.whatsappNumber?.replace(/\D/g, '') ?? ''
+      const whatsappUrl = channels.blogCtaEnabled && waDigits ? `https://wa.me/${waDigits}` : null
+      const blog = buildBlogPostPayload(post, {
+        businessName: channels.businessName,
+        bookingUrl,
+        whatsappUrl,
+        language: channels.customerLanguage,
+      })
       const result = await publishToWebsite(
         {
           provider: channels.websiteProvider,

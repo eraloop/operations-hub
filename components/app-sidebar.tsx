@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  BarChart3Icon,
   CalendarDaysIcon,
   ClipboardCheckIcon,
   CreditCardIcon,
@@ -48,6 +49,7 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { title: 'Overview', href: '/', icon: LayoutDashboardIcon },
+  { title: 'Analytics', href: '/analytics', icon: BarChart3Icon },
   { title: 'Inbox', href: '/inbox', icon: MessagesSquareIcon, badge: 'unread' },
   { title: 'Contacts', href: '/contacts', icon: UsersIcon },
   { title: 'Visits', href: '/visits', icon: ClipboardCheckIcon, badge: 'visits' },

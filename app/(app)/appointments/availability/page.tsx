@@ -10,6 +10,7 @@ import { localTime } from '@/lib/appointments/calendar'
 import { requireStaff } from '@/lib/auth'
 import { getAppointmentSettings, listAvailability } from '@/lib/data/appointments'
 import { renderTime } from '@/lib/server/clock'
+import { requestOrigin } from '@/lib/server/origin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { AvailabilityEditor } from '../_components/availability-editor'
@@ -35,9 +36,10 @@ export default function AvailabilityPage() {
 async function Availability() {
   const user = await requireStaff()
   const supabase = await createSupabaseServerClient()
-  const settings = await getAppointmentSettings(supabase)
+  const [settings, origin] = await Promise.all([getAppointmentSettings(supabase), requestOrigin()])
   const { rules, closed } = await listAvailability(supabase, settings.timezone)
   const today = localTime(renderTime(), settings.timezone).date
+  const bookingUrl = `${origin}/book/${settings.checkin_slug}`
 
   return (
     <>
@@ -45,7 +47,7 @@ async function Availability() {
         <CardHeader>
           <CardTitle>Booking hours</CardTitle>
           <CardDescription>
-            When appointments can be booked on WhatsApp, cut into slots ({settings.timezone}). A gap after each slot gives you time between
+            When appointments can be booked online or on WhatsApp, cut into slots ({settings.timezone}). A gap after each slot gives you time between
             customers. Staff can still book any time from the calendar.
           </CardDescription>
         </CardHeader>
@@ -64,7 +66,7 @@ async function Availability() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>WhatsApp booking</CardTitle>
+          <CardTitle>Online & WhatsApp self-booking</CardTitle>
           <CardDescription>
             Confirmations and notices to customers are set up in{' '}
             <Link href="/campaigns/automations" className="underline underline-offset-4">
@@ -74,7 +76,7 @@ async function Availability() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <BookingSettingsForm settings={settings} canEdit={user.role === 'owner'} />
+          <BookingSettingsForm settings={settings} bookingUrl={bookingUrl} canEdit={user.role === 'owner'} />
         </CardContent>
       </Card>
     </>

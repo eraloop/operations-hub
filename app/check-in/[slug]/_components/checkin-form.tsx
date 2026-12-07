@@ -86,12 +86,14 @@ export function PublicCheckinForm({
   catalog,
   countries,
   kiosk,
+  source = '',
   signedInKioskWarning = false,
 }: {
   slug: string
   catalog: PublicCheckinCatalog
   countries: CountryOption[]
   kiosk: boolean
+  source?: string
   signedInKioskWarning?: boolean
 }) {
   const t = COPY[catalog.language]
@@ -187,6 +189,7 @@ export function PublicCheckinForm({
         items,
         requestNotes,
         intakeAnswers: answers,
+        source: source || (kiosk ? 'kiosk' : undefined),
         website,
       })
       if (res.ok && res.data) {

@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 import { PageBusiness } from '@/components/page-header'
 import { requireStaff } from '@/lib/auth'
 import { getTagCounts } from '@/lib/data/contacts'
+import { getTeam } from '@/lib/data/platform'
 import { fetchConversations } from '@/lib/inbox/queries'
 import { renderTime } from '@/lib/server/clock'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -32,17 +33,20 @@ export default function InboxLayout({ children }: LayoutProps<'/inbox'>) {
 }
 
 async function InboxList() {
-  await requireStaff()
+  const user = await requireStaff()
   const supabase = await createSupabaseServerClient()
-  const [conversations, tags, settings] = await Promise.all([
+  const [conversations, tags, settings, team] = await Promise.all([
     fetchConversations(supabase, { view: 'active', search: '', tag: '' }),
     getTagCounts(supabase),
     supabase.from('business_settings').select('timezone').maybeSingle(),
+    getTeam(supabase, user.business.id),
   ])
   return (
     <ConversationList
       initialConversations={conversations}
       tags={tags.map((t) => t.tag)}
+      teamMembers={team.map((m) => ({ id: m.user_id, label: m.email.split('@')[0] || m.email }))}
+      currentUserId={user.id}
       timeZone={settings.data?.timezone ?? 'UTC'}
       renderedAt={renderTime()}
     />

@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  AlertTriangleIcon,
   ArchiveIcon,
   ArchiveRestoreIcon,
   FolderPlusIcon,
@@ -15,6 +16,7 @@ import {
 import { useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -38,6 +40,7 @@ import {
   type CatalogKind,
   type PriceDisplay,
 } from '@/lib/catalog/format'
+import { formatXaf } from '@/lib/plans'
 
 import {
   deleteCatalogCategory,
@@ -86,8 +89,33 @@ export function CatalogManager({
     })
   }
 
+  const lowStockProducts = items.filter(
+    (item) =>
+      !item.archived_at &&
+      item.is_active &&
+      item.item_type === 'product' &&
+      item.stock_quantity !== null &&
+      item.stock_quantity <= item.low_stock_threshold,
+  )
+
   return (
     <div className="flex flex-col gap-6">
+      {lowStockProducts.length > 0 ? (
+        <Alert>
+          <AlertTriangleIcon />
+          <AlertTitle>
+            {lowStockProducts.length} product{lowStockProducts.length === 1 ? ' is' : 's are'} low or out of stock
+          </AlertTitle>
+          <AlertDescription>
+            {lowStockProducts
+              .slice(0, 6)
+              .map((p) => `${p.name} (${p.stock_quantity} left)`)
+              .join(', ')}
+            {lowStockProducts.length > 6 ? ` and ${lowStockProducts.length - 6} more` : ''}.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {(
@@ -217,6 +245,14 @@ export function CatalogManager({
                       {category ? <Badge variant="outline">{category.name}</Badge> : null}
                       {!item.is_active ? <Badge variant="outline">Hidden</Badge> : null}
                       {item.item_type === 'product' && !item.in_stock ? <Badge variant="destructive">Out of stock</Badge> : null}
+                      {item.item_type === 'product' && item.stock_quantity !== null && item.in_stock ? (
+                        <Badge variant={item.stock_quantity <= item.low_stock_threshold ? 'destructive' : 'outline'}>
+                          {item.stock_quantity} in stock
+                        </Badge>
+                      ) : null}
+                      {item.item_type === 'service' && item.deposit_amount ? (
+                        <Badge variant="outline">Deposit {formatXaf(item.deposit_amount)}</Badge>
+                      ) : null}
                     </div>
                     {canEdit ? (
                       <div className="flex shrink-0 items-center gap-1">
@@ -472,6 +508,17 @@ function CatalogItemDialog({
   const [visibleOnCheckin, setVisibleOnCheckin] = useState(item?.visible_on_checkin ?? true)
   const [bookableOnWhatsapp, setBookableOnWhatsapp] = useState(item?.bookable_on_whatsapp ?? true)
   const [inStock, setInStock] = useState(item?.in_stock ?? true)
+  const [stockQuantity, setStockQuantity] = useState(
+    item?.stock_quantity !== null && item?.stock_quantity !== undefined ? String(item.stock_quantity) : '',
+  )
+  const [lowStockThreshold, setLowStockThreshold] = useState(String(item?.low_stock_threshold ?? 3))
+  const [depositAmount, setDepositAmount] = useState(
+    item?.deposit_amount !== null && item?.deposit_amount !== undefined ? String(item.deposit_amount) : '',
+  )
+  const [rebookDays, setRebookDays] = useState(
+    item?.rebook_days !== null && item?.rebook_days !== undefined ? String(item.rebook_days) : '',
+  )
+  const [aftercareNotes, setAftercareNotes] = useState(item?.aftercare_notes ?? '')
   const [isActive, setIsActive] = useState(item?.is_active ?? true)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [pending, startTransition] = useTransition()
@@ -514,6 +561,11 @@ function CatalogItemDialog({
         visibleOnCheckin,
         bookableOnWhatsapp,
         inStock,
+        stockQuantity: itemType === 'product' && stockQuantity.trim() !== '' ? Number(stockQuantity) : null,
+        lowStockThreshold: Number(lowStockThreshold) || 3,
+        depositAmount: itemType === 'service' && depositAmount.trim() !== '' ? Number(depositAmount) : null,
+        rebookDays: rebookDays.trim() !== '' ? Number(rebookDays) : null,
+        aftercareNotes,
         sortOrder: item?.sort_order ?? defaultSortOrder,
         isActive,
       })
@@ -654,34 +706,107 @@ function CatalogItemDialog({
           </div>
 
           {itemType === 'service' ? (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field data-invalid={Boolean(errors.durationMins)}>
+                  <FieldLabel htmlFor="item-duration">Typical duration (minutes)</FieldLabel>
+                  <Input
+                    id="item-duration"
+                    type="number"
+                    min={5}
+                    max={480}
+                    step={5}
+                    value={durationMins}
+                    onChange={(e) => setDurationMins(e.target.value)}
+                  />
+                  {errors.durationMins ? <FieldError>{errors.durationMins}</FieldError> : null}
+                </Field>
+                <Field data-invalid={Boolean(errors.bufferMins)}>
+                  <FieldLabel htmlFor="item-buffer">Prep / clean-up buffer (min)</FieldLabel>
+                  <Input
+                    id="item-buffer"
+                    type="number"
+                    min={0}
+                    max={240}
+                    step={5}
+                    value={bufferMins}
+                    onChange={(e) => setBufferMins(e.target.value)}
+                  />
+                </Field>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field data-invalid={Boolean(errors.depositAmount)}>
+                  <FieldLabel htmlFor="item-deposit">Booking deposit (XAF, optional)</FieldLabel>
+                  <Input
+                    id="item-deposit"
+                    type="number"
+                    min={0}
+                    step={500}
+                    placeholder="e.g. 5000"
+                    value={depositAmount}
+                    onChange={(e) => setDepositAmount(e.target.value)}
+                  />
+                  <FieldDescription>Shown on web &amp; WhatsApp booking confirmations.</FieldDescription>
+                  {errors.depositAmount ? <FieldError>{errors.depositAmount}</FieldError> : null}
+                </Field>
+                <Field data-invalid={Boolean(errors.rebookDays)}>
+                  <FieldLabel htmlFor="item-rebook">Recommended re-book cycle (days)</FieldLabel>
+                  <Input
+                    id="item-rebook"
+                    type="number"
+                    min={3}
+                    max={365}
+                    placeholder="e.g. 28"
+                    value={rebookDays}
+                    onChange={(e) => setRebookDays(e.target.value)}
+                  />
+                  {errors.rebookDays ? <FieldError>{errors.rebookDays}</FieldError> : null}
+                </Field>
+              </div>
+            </>
+          ) : (
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field data-invalid={Boolean(errors.durationMins)}>
-                <FieldLabel htmlFor="item-duration">Typical duration (minutes)</FieldLabel>
+              <Field data-invalid={Boolean(errors.stockQuantity)}>
+                <FieldLabel htmlFor="item-stock-qty">Stock quantity (optional)</FieldLabel>
                 <Input
-                  id="item-duration"
-                  type="number"
-                  min={5}
-                  max={480}
-                  step={5}
-                  value={durationMins}
-                  onChange={(e) => setDurationMins(e.target.value)}
-                />
-                {errors.durationMins ? <FieldError>{errors.durationMins}</FieldError> : null}
-              </Field>
-              <Field data-invalid={Boolean(errors.bufferMins)}>
-                <FieldLabel htmlFor="item-buffer">Prep / clean-up buffer (min)</FieldLabel>
-                <Input
-                  id="item-buffer"
+                  id="item-stock-qty"
                   type="number"
                   min={0}
-                  max={240}
-                  step={5}
-                  value={bufferMins}
-                  onChange={(e) => setBufferMins(e.target.value)}
+                  step={1}
+                  placeholder="Leave blank if unlimited"
+                  value={stockQuantity}
+                  onChange={(e) => setStockQuantity(e.target.value)}
                 />
+                <FieldDescription>Automatically deducted when visits complete.</FieldDescription>
+                {errors.stockQuantity ? <FieldError>{errors.stockQuantity}</FieldError> : null}
+              </Field>
+              <Field data-invalid={Boolean(errors.lowStockThreshold)}>
+                <FieldLabel htmlFor="item-low-stock">Low-stock alert at</FieldLabel>
+                <Input
+                  id="item-low-stock"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={lowStockThreshold}
+                  onChange={(e) => setLowStockThreshold(e.target.value)}
+                />
+                {errors.lowStockThreshold ? <FieldError>{errors.lowStockThreshold}</FieldError> : null}
               </Field>
             </div>
-          ) : null}
+          )}
+
+          <Field data-invalid={Boolean(errors.aftercareNotes)}>
+            <FieldLabel htmlFor="item-aftercare">Post-visit care / usage tips (optional)</FieldLabel>
+            <Textarea
+              id="item-aftercare"
+              rows={2}
+              maxLength={1000}
+              placeholder="Included automatically on digital WhatsApp receipts when a client completes this service or buys this product…"
+              value={aftercareNotes}
+              onChange={(e) => setAftercareNotes(e.target.value)}
+            />
+            {errors.aftercareNotes ? <FieldError>{errors.aftercareNotes}</FieldError> : null}
+          </Field>
 
           <div className="flex flex-col gap-2.5 pt-1">
             <Field orientation="horizontal">

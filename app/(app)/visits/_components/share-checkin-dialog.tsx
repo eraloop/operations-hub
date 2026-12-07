@@ -16,33 +16,48 @@ import { Input } from '@/components/ui/input'
 
 export function ShareCheckinDialog({
   checkinUrl,
+  bookingUrl,
   businessName,
   checkinEnabled = true,
+  webBookingEnabled = true,
+  defaultTab = 'checkin',
   label = 'Share link / QR',
   variant = 'outline',
   size = 'sm',
 }: {
   checkinUrl: string
+  bookingUrl?: string
   businessName: string
   checkinEnabled?: boolean
+  webBookingEnabled?: boolean
+  defaultTab?: 'checkin' | 'booking'
   label?: string
   variant?: 'default' | 'outline' | 'secondary'
   size?: 'default' | 'sm'
 }) {
   const [open, setOpen] = useState(false)
+  const [tab, setTab] = useState<'checkin' | 'booking'>(bookingUrl && defaultTab === 'booking' ? 'booking' : 'checkin')
   const [contact, setContact] = useState<PickedContact | null>(null)
   const [manualPhone, setManualPhone] = useState('')
   const [showKiosk, setShowKiosk] = useState(false)
 
-  const inviteText = `Hi! Please use this link to check in for your visit at ${businessName}: ${checkinUrl}`
+  const activeUrl = tab === 'booking' && bookingUrl ? bookingUrl : checkinUrl
+  const activeEnabled = tab === 'booking' ? webBookingEnabled : checkinEnabled
+  const inviteText =
+    tab === 'booking'
+      ? `Hi! You can pick your service and book an appointment online with ${businessName} here: ${activeUrl}`
+      : `Hi! Please use this link to check in for your visit at ${businessName}: ${activeUrl}`
 
   async function shareNative() {
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `${businessName} check-in`,
-          text: `Please check in for your visit at ${businessName}:`,
-          url: checkinUrl,
+          title: tab === 'booking' ? `Book at ${businessName}` : `${businessName} check-in`,
+          text:
+            tab === 'booking'
+              ? `Book your appointment at ${businessName}:`
+              : `Please check in for your visit at ${businessName}:`,
+          url: activeUrl,
         })
         return
       } catch (error) {
@@ -72,20 +87,47 @@ export function ShareCheckinDialog({
       </DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Share client check-in link</DialogTitle>
+          <DialogTitle>{bookingUrl ? 'Share client booking & check-in links' : 'Share client check-in link'}</DialogTitle>
           <DialogDescription>
-            Clients check in on their own phone without ever touching your logged-in device or seeing your business account.
+            Clients book or check in on their own phone without ever touching your logged-in device or seeing your business account.
           </DialogDescription>
         </DialogHeader>
 
-        {!checkinEnabled ? (
+        {bookingUrl ? (
+          <div className="grid grid-cols-2 gap-1 rounded-lg border bg-muted/40 p-1">
+            <button
+              type="button"
+              onClick={() => setTab('checkin')}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                tab === 'checkin' ? 'bg-background shadow-xs' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Arrival check-in
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('booking')}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                tab === 'booking' ? 'bg-background shadow-xs' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Online booking
+            </button>
+          </div>
+        ) : null}
+
+        {!activeEnabled ? (
           <Alert variant="destructive">
             <ShieldAlertIcon />
-            <AlertTitle>Public check-in is paused</AlertTitle>
+            <AlertTitle>{tab === 'booking' ? 'Online booking page is off' : 'Public check-in is paused'}</AlertTitle>
             <AlertDescription>
-              Enable public check-in in{' '}
-              <Link href="/settings" className="underline underline-offset-4" onClick={() => setOpen(false)}>
-                Settings
+              Enable it in{' '}
+              <Link
+                href={tab === 'booking' ? '/appointments/availability' : '/settings'}
+                className="underline underline-offset-4"
+                onClick={() => setOpen(false)}
+              >
+                {tab === 'booking' ? 'Appointments → Availability' : 'Settings'}
               </Link>{' '}
               so clients can open this link.
             </AlertDescription>
@@ -93,23 +135,31 @@ export function ShareCheckinDialog({
         ) : null}
 
         <div className="flex flex-col gap-5">
-          {/* Option 1: QR code for walk-ins to scan on their own phone */}
+          {/* Option 1: QR code for clients to scan on their own phone */}
           <div className="flex flex-col items-center gap-3 rounded-xl border bg-muted/20 p-4 text-center">
-            <QrCode value={checkinUrl} size={192} alt={`Check-in QR code for ${businessName}`} />
+            <QrCode
+              value={activeUrl}
+              size={192}
+              alt={`${tab === 'booking' ? 'Online booking' : 'Check-in'} QR code for ${businessName}`}
+            />
             <p className="text-xs text-muted-foreground">
-              Have walk-in clients scan this with their own phone camera to open the check-in form securely.
+              {tab === 'booking'
+                ? 'Share this link on Instagram, TikTok, Google Maps or print the QR so clients can book future slots 24/7.'
+                : 'Have arriving clients scan this with their own phone camera to open the arrival check-in form securely.'}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => void downloadQrCodePng(checkinUrl, 'client-checkin-qr.png')}
+                onClick={() =>
+                  void downloadQrCodePng(activeUrl, tab === 'booking' ? 'client-booking-qr.png' : 'client-checkin-qr.png')
+                }
               >
                 <DownloadIcon />
                 Download QR
               </Button>
-              <CopyButton value={checkinUrl} label="Copy link" />
+              <CopyButton value={activeUrl} label="Copy link" />
               <Button type="button" size="sm" onClick={() => void shareNative()}>
                 <Share2Icon />
                 Share link
@@ -158,38 +208,40 @@ export function ShareCheckinDialog({
           </div>
 
           {/* Option 3: Dedicated kiosk reception device (guarded) */}
-          <div className="border-t pt-3">
-            <button
-              type="button"
-              onClick={() => setShowKiosk((v) => !v)}
-              className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
-            >
-              {showKiosk ? 'Hide reception kiosk option' : 'Using a dedicated reception tablet (Kiosk mode)?'}
-            </button>
-            {showKiosk ? (
-              <Alert className="mt-3">
-                <ShieldAlertIcon />
-                <AlertTitle>Reception tablet only</AlertTitle>
-                <AlertDescription className="flex flex-col gap-2 text-xs">
-                  <p>
-                    Only open Kiosk mode on a dedicated front-desk device that is <strong>signed out</strong> of your account (or in a
-                    Private/Incognito window). Never hand a phone logged into your account to a client—share the link or QR code above instead.
-                  </p>
-                  <div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      nativeButton={false}
-                      render={<Link href={`${checkinUrl}?mode=kiosk`} target="_blank" />}
-                    >
-                      <ExternalLinkIcon />
-                      Open Kiosk mode
-                    </Button>
-                  </div>
-                </AlertDescription>
-              </Alert>
-            ) : null}
-          </div>
+          {tab === 'checkin' ? (
+            <div className="border-t pt-3">
+              <button
+                type="button"
+                onClick={() => setShowKiosk((v) => !v)}
+                className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              >
+                {showKiosk ? 'Hide reception kiosk option' : 'Using a dedicated reception tablet (Kiosk mode)?'}
+              </button>
+              {showKiosk ? (
+                <Alert className="mt-3">
+                  <ShieldAlertIcon />
+                  <AlertTitle>Reception tablet only</AlertTitle>
+                  <AlertDescription className="flex flex-col gap-2 text-xs">
+                    <p>
+                      Only open Kiosk mode on a dedicated front-desk device that is <strong>signed out</strong> of your account (or in a
+                      Private/Incognito window). Never hand a phone logged into your account to a client—share the link or QR code above instead.
+                    </p>
+                    <div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        nativeButton={false}
+                        render={<Link href={`${checkinUrl}?mode=kiosk`} target="_blank" />}
+                      >
+                        <ExternalLinkIcon />
+                        Open Kiosk mode
+                      </Button>
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

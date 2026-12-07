@@ -17,10 +17,24 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { clock, localTime } from '@/lib/appointments/calendar'
+import { formatXaf } from '@/lib/plans'
 import { utcToZonedLocal } from '@/lib/time'
 
 import { saveAppointment, setAppointmentStatus } from '../actions'
 import { isActiveAppointmentStatus, STATUS_LABELS, type CalendarItem } from './status'
+
+export interface CatalogServiceOption {
+  id: string
+  name: string
+  duration_mins: number | null
+  price_amount: number | null
+  deposit_amount: number | null
+}
+
+export interface TeamMemberOption {
+  id: string
+  email: string
+}
 
 export type DialogState =
   | { kind: 'new'; startLocal: string; durationMins: number; contact: PickedContact | null }
@@ -32,20 +46,39 @@ export function AppointmentDialog({
   state,
   onClose,
   services,
+  catalogServices,
+  teamMembers,
   timeZone,
 }: {
   state: DialogState | null
   onClose: () => void
   services: string[]
+  catalogServices: CatalogServiceOption[]
+  teamMembers: TeamMemberOption[]
   timeZone: string
 }) {
   return (
     <Dialog open={state !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         {state?.kind === 'new' ? (
-          <AppointmentForm key={`new-${state.startLocal}`} initial={state} services={services} onDone={onClose} />
+          <AppointmentForm
+            key={`new-${state.startLocal}`}
+            initial={state}
+            services={services}
+            catalogServices={catalogServices}
+            teamMembers={teamMembers}
+            onDone={onClose}
+          />
         ) : state?.kind === 'open' ? (
-          <AppointmentDetails key={state.appointment.id} appointment={state.appointment} services={services} timeZone={timeZone} onDone={onClose} />
+          <AppointmentDetails
+            key={state.appointment.id}
+            appointment={state.appointment}
+            services={services}
+            catalogServices={catalogServices}
+            teamMembers={teamMembers}
+            timeZone={timeZone}
+            onDone={onClose}
+          />
         ) : null}
       </DialogContent>
     </Dialog>
@@ -56,33 +89,89 @@ function AppointmentForm({
   initial,
   existing,
   services,
+  catalogServices,
+  teamMembers,
   onDone,
 }: {
-  initial: { startLocal: string; durationMins: number; contact: PickedContact | null; serviceName?: string | null; notes?: string | null }
+  initial: {
+    startLocal: string
+    durationMins: number
+    contact: PickedContact | null
+    serviceName?: string | null
+    catalogItemId?: string | null
+    assignedTo?: string | null
+    quotedPrice?: number | null
+    depositAmount?: number | null
+    depositPaid?: boolean
+    notes?: string | null
+  }
   /** Editing this appointment (contact and status are not edited here). */
   existing?: CalendarItem
   services: string[]
+  catalogServices: CatalogServiceOption[]
+  teamMembers: TeamMemberOption[]
   onDone: () => void
 }) {
+  // Merge active catalog services with any legacy service_names
+  const catalogByName = new Map(catalogServices.map((s) => [s.name.toLowerCase(), s]))
+  const allOptions: { key: string; name: string; catalog?: CatalogServiceOption }[] = [
+    ...catalogServices.map((s) => ({ key: `cat:${s.id}`, name: s.name, catalog: s })),
+    ...services.filter((name) => !catalogByName.has(name.toLowerCase())).map((name) => ({ key: `name:${name}`, name })),
+  ]
+
+  const initialOption = initial.catalogItemId
+    ? allOptions.find((o) => o.catalog?.id === initial.catalogItemId)
+    : initial.serviceName
+      ? allOptions.find((o) => o.name.toLowerCase() === initial.serviceName!.toLowerCase())
+      : null
+
   const [contact, setContact] = useState<PickedContact | null>(initial.contact)
-  const knownService = !initial.serviceName || services.includes(initial.serviceName)
-  const [service, setService] = useState(knownService ? (initial.serviceName ?? '') : '__other')
-  const [otherService, setOtherService] = useState(knownService ? '' : (initial.serviceName ?? ''))
+  const [selectedKey, setSelectedKey] = useState(
+    initialOption ? initialOption.key : initial.serviceName ? '__other' : '',
+  )
+  const [otherService, setOtherService] = useState(initialOption ? '' : (initial.serviceName ?? ''))
   const [startLocal, setStartLocal] = useState(initial.startLocal)
   const [duration, setDuration] = useState(initial.durationMins)
+  const [assignedTo, setAssignedTo] = useState(initial.assignedTo ?? '')
+  const [quotedPrice, setQuotedPrice] = useState(initial.quotedPrice != null ? String(initial.quotedPrice) : '')
+  const [depositAmount, setDepositAmount] = useState(initial.depositAmount != null ? String(initial.depositAmount) : '')
+  const [depositPaid, setDepositPaid] = useState(initial.depositPaid ?? false)
   const [status, setStatus] = useState<'confirmed' | 'pending'>('confirmed')
   const [notes, setNotes] = useState(initial.notes ?? '')
   const [notify, setNotify] = useState(true)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [pending, startTransition] = useTransition()
 
+  function handleServiceChange(key: string) {
+    setSelectedKey(key)
+    const found = allOptions.find((o) => o.key === key)
+    if (found?.catalog) {
+      if (found.catalog.duration_mins) setDuration(found.catalog.duration_mins)
+      setQuotedPrice(found.catalog.price_amount != null ? String(found.catalog.price_amount) : '')
+      setDepositAmount(found.catalog.deposit_amount != null ? String(found.catalog.deposit_amount) : '')
+    } else if (!key) {
+      setQuotedPrice('')
+      setDepositAmount('')
+    }
+  }
+
   function save() {
     setErrors({})
+    const chosen = allOptions.find((o) => o.key === selectedKey)
+    const finalServiceName = selectedKey === '__other' ? otherService : (chosen?.name ?? '')
+    const parsedPrice = quotedPrice.trim() ? Math.max(0, Math.round(Number(quotedPrice))) : null
+    const parsedDeposit = depositAmount.trim() ? Math.max(0, Math.round(Number(depositAmount))) : null
+
     startTransition(async () => {
       const result = await saveAppointment({
         id: existing?.id,
         contactId: contact?.id ?? '',
-        serviceName: service === '__other' ? otherService : service,
+        serviceName: finalServiceName,
+        catalogItemId: chosen?.catalog?.id ?? null,
+        assignedTo: assignedTo || null,
+        quotedPrice: Number.isFinite(parsedPrice) ? parsedPrice : null,
+        depositAmount: Number.isFinite(parsedDeposit) ? parsedDeposit : null,
+        depositPaid,
         startLocal,
         durationMins: duration,
         status: existing ? undefined : status,
@@ -116,16 +205,18 @@ function AppointmentForm({
         ) : null}
         <Field data-invalid={Boolean(errors.serviceName)}>
           <FieldLabel htmlFor="appointment-service">Service</FieldLabel>
-          <NativeSelect id="appointment-service" value={service} onChange={(e) => setService(e.target.value)}>
+          <NativeSelect id="appointment-service" value={selectedKey} onChange={(e) => handleServiceChange(e.target.value)}>
             <NativeSelectOption value="">No service</NativeSelectOption>
-            {services.map((name) => (
-              <NativeSelectOption key={name} value={name}>
-                {name}
+            {allOptions.map((opt) => (
+              <NativeSelectOption key={opt.key} value={opt.key}>
+                {opt.name}
+                {opt.catalog?.duration_mins ? ` (${opt.catalog.duration_mins}m)` : ''}
+                {opt.catalog?.price_amount != null ? ` · ${formatXaf(opt.catalog.price_amount)}` : ''}
               </NativeSelectOption>
             ))}
             <NativeSelectOption value="__other">Other…</NativeSelectOption>
           </NativeSelect>
-          {service === '__other' ? (
+          {selectedKey === '__other' ? (
             <Input aria-label="Service name" value={otherService} maxLength={60} onChange={(e) => setOtherService(e.target.value)} placeholder="Service" />
           ) : null}
           {errors.serviceName ? <FieldError>{errors.serviceName}</FieldError> : null}
@@ -147,6 +238,52 @@ function AppointmentForm({
             </NativeSelect>
           </Field>
         </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="appointment-staff">Assigned staff (optional)</FieldLabel>
+            <NativeSelect id="appointment-staff" value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
+              <NativeSelectOption value="">Any available staff</NativeSelectOption>
+              {teamMembers.map((member) => (
+                <NativeSelectOption key={member.id} value={member.id}>
+                  {member.email}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="appointment-price">Quoted price (XAF)</FieldLabel>
+            <Input
+              id="appointment-price"
+              type="number"
+              min={0}
+              placeholder="Optional"
+              value={quotedPrice}
+              onChange={(e) => setQuotedPrice(e.target.value)}
+            />
+          </Field>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="appointment-deposit">Deposit required (XAF)</FieldLabel>
+            <Input
+              id="appointment-deposit"
+              type="number"
+              min={0}
+              placeholder="0"
+              value={depositAmount}
+              onChange={(e) => setDepositAmount(e.target.value)}
+            />
+          </Field>
+          {Number(depositAmount) > 0 ? (
+            <Field orientation="horizontal" className="items-center pt-6">
+              <Checkbox id="appointment-deposit-paid" checked={depositPaid} onCheckedChange={(checked) => setDepositPaid(checked === true)} />
+              <FieldLabel htmlFor="appointment-deposit-paid">Deposit received</FieldLabel>
+            </Field>
+          ) : null}
+        </div>
+
         {!existing ? (
           <Field>
             <FieldLabel htmlFor="appointment-status">Status</FieldLabel>
@@ -181,11 +318,15 @@ function AppointmentForm({
 function AppointmentDetails({
   appointment,
   services,
+  catalogServices,
+  teamMembers,
   timeZone,
   onDone,
 }: {
   appointment: CalendarItem
   services: string[]
+  catalogServices: CatalogServiceOption[]
+  teamMembers: TeamMemberOption[]
   timeZone: string
   onDone: () => void
 }) {
@@ -197,6 +338,7 @@ function AppointmentDetails({
   const end = localTime(appointment.end_time, timeZone)
   const active = isActiveAppointmentStatus(appointment.status)
   const durationMins = Math.round((Date.parse(appointment.end_time) - Date.parse(appointment.start_time)) / 60_000)
+  const assignedEmail = appointment.assigned_to ? teamMembers.find((m) => m.id === appointment.assigned_to)?.email : null
 
   const setStatus = (status: CalendarItem['status'], notifyCustomer = false) =>
     startTransition(async () => {
@@ -218,9 +360,16 @@ function AppointmentDetails({
           durationMins,
           contact: { id: appointment.contact_id, name: appointment.display_name },
           serviceName: appointment.service_name,
+          catalogItemId: appointment.catalog_item_id,
+          assignedTo: appointment.assigned_to,
+          quotedPrice: appointment.quoted_price,
+          depositAmount: appointment.deposit_amount,
+          depositPaid: appointment.deposit_paid,
           notes: appointment.notes,
         }}
         services={services}
+        catalogServices={catalogServices}
+        teamMembers={teamMembers}
         onDone={onDone}
       />
     )
@@ -235,6 +384,7 @@ function AppointmentDetails({
           </Link>
           <Badge variant="outline">{STATUS_LABELS[appointment.status]}</Badge>
           {appointment.source === 'whatsapp' ? <Badge variant="secondary">Booked on WhatsApp</Badge> : null}
+          {appointment.source === 'web' ? <Badge variant="secondary">Booked online</Badge> : null}
         </DialogTitle>
         <DialogDescription>
           {start.date === end.date ? `${clock(start.minutes)}–${clock(end.minutes)}` : `${clock(start.minutes)} → ${end.date} ${clock(end.minutes)}`} ·{' '}
@@ -244,10 +394,39 @@ function AppointmentDetails({
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Service</dt>
         <dd>{appointment.service_name ?? '—'}</dd>
+        {appointment.quoted_price != null ? (
+          <>
+            <dt className="text-muted-foreground">Quoted price</dt>
+            <dd>{formatXaf(appointment.quoted_price)}</dd>
+          </>
+        ) : null}
+        {appointment.deposit_amount != null && appointment.deposit_amount > 0 ? (
+          <>
+            <dt className="text-muted-foreground">Deposit</dt>
+            <dd className="flex items-center gap-2">
+              <span>{formatXaf(appointment.deposit_amount)}</span>
+              <Badge variant={appointment.deposit_paid ? 'default' : 'outline'} className="text-[11px]">
+                {appointment.deposit_paid ? 'Received' : 'Pending'}
+              </Badge>
+            </dd>
+          </>
+        ) : null}
+        {assignedEmail ? (
+          <>
+            <dt className="text-muted-foreground">Assigned to</dt>
+            <dd>{assignedEmail}</dd>
+          </>
+        ) : null}
         {appointment.phone_e164 ? (
           <>
             <dt className="text-muted-foreground">Phone</dt>
             <dd>{appointment.phone_e164}</dd>
+          </>
+        ) : null}
+        {appointment.acquisition_source ? (
+          <>
+            <dt className="text-muted-foreground">Source</dt>
+            <dd>{appointment.acquisition_source}</dd>
           </>
         ) : null}
         {appointment.notes ? (

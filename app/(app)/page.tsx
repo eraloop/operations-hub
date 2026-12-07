@@ -53,6 +53,9 @@ export default function OverviewPage() {
         <Suspense fallback={null}>
           <ConnectionAlert />
         </Suspense>
+        <Suspense fallback={null}>
+          <LowStockAlert />
+        </Suspense>
         <Suspense fallback={<OverviewSkeleton />}>
           <Overview />
         </Suspense>
@@ -114,6 +117,38 @@ async function ConnectionAlert() {
         </Alert>
       ))}
     </>
+  )
+}
+
+async function LowStockAlert() {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const { data } = await supabase
+    .from('catalog_items')
+    .select('id, name, stock_quantity, low_stock_threshold')
+    .eq('item_type', 'product')
+    .eq('is_active', true)
+    .is('archived_at', null)
+    .not('stock_quantity', 'is', null)
+  const low = (data ?? []).filter((p) => p.stock_quantity !== null && p.stock_quantity <= p.low_stock_threshold)
+  if (low.length === 0) return null
+  return (
+    <Alert>
+      <CircleAlertIcon />
+      <AlertTitle>
+        {low.length} product{low.length === 1 ? ' is' : 's are'} low or out of stock
+      </AlertTitle>
+      <AlertDescription>
+        {low
+          .slice(0, 5)
+          .map((p) => `${p.name} (${p.stock_quantity} left)`)
+          .join(', ')}
+        {low.length > 5 ? ` and ${low.length - 5} more` : ''}.{' '}
+        <Link href="/catalog" className="underline underline-offset-4">
+          Update Catalog
+        </Link>
+      </AlertDescription>
+    </Alert>
   )
 }
 

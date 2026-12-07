@@ -1,8 +1,16 @@
 import type { Database } from '@/lib/supabase/database.types'
 
 export type AppointmentStatus = Database['public']['Enums']['appointment_status']
-/** A row of appointments_in_range(): the appointment with its contact. */
-export type CalendarItem = Database['public']['Functions']['appointments_in_range']['Returns'][number]
+/** A row of appointments_in_range() enriched with catalog, staff assignment and deposit metadata. */
+type RawCalendarItem = Database['public']['Functions']['appointments_in_range']['Returns'][number]
+export interface CalendarItem extends RawCalendarItem {
+  catalog_item_id: string | null
+  assigned_to: string | null
+  quoted_price: number | null
+  deposit_amount: number | null
+  deposit_paid: boolean
+  acquisition_source: string | null
+}
 
 export const STATUS_LABELS: Record<AppointmentStatus, string> = {
   pending: 'Pending',

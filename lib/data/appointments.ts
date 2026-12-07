@@ -4,13 +4,22 @@ import { localTime } from '@/lib/appointments/calendar'
 import type { Database } from '@/lib/supabase/database.types'
 import type { ServerClient } from '@/lib/supabase/server'
 
-export type CalendarAppointment = Database['public']['Functions']['appointments_in_range']['Returns'][number]
+type RawCalendarAppointment = Database['public']['Functions']['appointments_in_range']['Returns'][number]
+
+export interface CalendarAppointment extends RawCalendarAppointment {
+  catalog_item_id: string | null
+  assigned_to: string | null
+  quoted_price: number | null
+  deposit_amount: number | null
+  deposit_paid: boolean
+  acquisition_source: string | null
+}
 
 export async function getAppointmentSettings(supabase: ServerClient) {
   const { data, error } = await supabase
     .from('business_settings')
     .select(
-      'timezone, business_name, business_hours, service_names, booking_enabled, booking_keywords, booking_auto_confirm, booking_lead_minutes, booking_horizon_days',
+      'timezone, business_name, business_hours, service_names, checkin_slug, booking_enabled, booking_keywords, booking_auto_confirm, booking_lead_minutes, booking_horizon_days, booking_capacity, web_booking_enabled, booking_deposit_instructions',
     )
     .single()
   if (error) throw new Error(`Could not load settings: ${error.message}`)
@@ -20,7 +29,29 @@ export async function getAppointmentSettings(supabase: ServerClient) {
 export async function appointmentsInRange(supabase: ServerClient, from: Date, to: Date): Promise<CalendarAppointment[]> {
   const { data, error } = await supabase.rpc('appointments_in_range', { p_from: from.toISOString(), p_to: to.toISOString() })
   if (error) throw new Error(`Could not load appointments: ${error.message}`)
-  return data ?? []
+  const rows = data ?? []
+  if (!rows.length) return []
+
+  const { data: extras } = await supabase
+    .from('appointments')
+    .select('id, catalog_item_id, assigned_to, quoted_price, deposit_amount, deposit_paid, acquisition_source')
+    .in(
+      'id',
+      rows.map((r) => r.id),
+    )
+  const extraById = new Map((extras ?? []).map((e) => [e.id, e]))
+  return rows.map((row) => {
+    const extra = extraById.get(row.id)
+    return {
+      ...row,
+      catalog_item_id: extra?.catalog_item_id ?? null,
+      assigned_to: extra?.assigned_to ?? null,
+      quoted_price: extra?.quoted_price ?? null,
+      deposit_amount: extra?.deposit_amount ?? null,
+      deposit_paid: extra?.deposit_paid ?? false,
+      acquisition_source: extra?.acquisition_source ?? null,
+    }
+  })
 }
 
 /** Upcoming appointments waiting for staff to confirm (WhatsApp requests, mostly). */

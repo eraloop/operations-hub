@@ -59,16 +59,23 @@ export function ratingList(input: { appointmentId: string | null; body: string; 
   })
 }
 
-/** Sent once per review, right after the first rating; the reply (within an hour) becomes the comment. */
-export function thankYouText(rating: number, language: CustomerLanguage = 'en'): string {
+/** Sent once per review, right after the first rating; 4–5★ reviews also get an optional Google review invite. */
+export function thankYouText(rating: number, language: CustomerLanguage = 'en', googleReviewUrl?: string | null): string {
+  const reviewUrl = googleReviewUrl?.trim() || null
   if (language === 'fr') {
     if (rating > ATTENTION_MAX_RATING) {
-      return `Merci pour votre note de ${rating}★ ! Si vous voulez nous en dire plus, répondez simplement à ce message.`
+      const base = `Merci pour votre note de ${rating}★ ! Si vous voulez nous en dire plus, répondez simplement à ce message.`
+      return reviewUrl
+        ? `${base}\n\nSi vous avez 30 secondes, partager votre avis sur Google nous aide beaucoup : ${reviewUrl}`
+        : base
     }
     return 'Merci pour votre retour. Nous sommes désolés que votre expérience n’ait pas été meilleure. Qu’aurions-nous pu faire autrement ? Répondez simplement à ce message.'
   }
   if (rating > ATTENTION_MAX_RATING) {
-    return `Thank you for the ${rating}★ rating! If you'd like to tell us more, just reply to this message.`
+    const base = `Thank you for the ${rating}★ rating! If you'd like to tell us more, just reply to this message.`
+    return reviewUrl
+      ? `${base}\n\nIf you have 30 seconds, sharing your review on Google helps other clients find us: ${reviewUrl}`
+      : base
   }
   return "Thank you for your feedback. We're sorry your experience wasn't better. What could we have done differently? Just reply to this message."
 }

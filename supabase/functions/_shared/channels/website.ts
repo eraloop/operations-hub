@@ -128,15 +128,25 @@ export function markdownToSafeHtml(markdown: string, extraMediaUrls: string[] = 
   return htmlParts.join('\n')
 }
 
-export function buildBlogPostPayload(post: {
-  id: string
-  caption: string | null
-  media_urls: string[]
-  blog_title: string | null
-  blog_slug: string | null
-  blog_excerpt: string | null
-  blog_body: string | null
-}): PreparedBlogPost {
+export interface BlogCtaOptions {
+  businessName?: string | null
+  bookingUrl?: string | null
+  whatsappUrl?: string | null
+  language?: 'en' | 'fr'
+}
+
+export function buildBlogPostPayload(
+  post: {
+    id: string
+    caption: string | null
+    media_urls: string[]
+    blog_title: string | null
+    blog_slug: string | null
+    blog_excerpt: string | null
+    blog_body: string | null
+  },
+  cta?: BlogCtaOptions,
+): PreparedBlogPost {
   const caption = (post.caption ?? '').trim()
   const firstLine = caption
     .split('\n')
@@ -144,7 +154,7 @@ export function buildBlogPostPayload(post: {
     .find(Boolean)
   const title = post.blog_title?.trim() || (firstLine ? firstLine.slice(0, 110) : 'Latest update')
   const slug = slugifyTitle(post.blog_slug?.trim() || title) || `post-${post.id.slice(0, 8)}`
-  const markdown = post.blog_body?.trim() || caption
+  let markdown = post.blog_body?.trim() || caption
   const excerpt =
     post.blog_excerpt?.trim() ||
     markdown
@@ -155,7 +165,31 @@ export function buildBlogPostPayload(post: {
 
   const firstImage = post.media_urls.find((u) => /\.(jpe?g|png|webp)(\?|$)/i.test(u)) ?? null
   const remainingMedia = post.media_urls.filter((u) => u !== firstImage)
-  const html = markdownToSafeHtml(markdown, remainingMedia)
+  let html = markdownToSafeHtml(markdown, remainingMedia)
+
+  const bookingUrl = cta?.bookingUrl?.trim() || null
+  const whatsappUrl = cta?.whatsappUrl?.trim() || null
+  if (bookingUrl || whatsappUrl) {
+    const fr = cta?.language === 'fr'
+    const name = cta?.businessName?.trim() || (fr ? 'notre équipe' : 'us')
+    const heading = fr ? `Réservez avec ${name}` : `Book with ${name}`
+    const bookLabel = fr ? 'Prendre rendez-vous en ligne' : 'Book an appointment online'
+    const chatLabel = fr ? 'Discuter sur WhatsApp' : 'Chat with us on WhatsApp'
+
+    const ctaLinksHtml: string[] = []
+    const ctaLinksMd: string[] = [`\n---\n### ${heading}`]
+    if (bookingUrl) {
+      ctaLinksHtml.push(`<a href="${escapeHtml(bookingUrl)}" rel="noopener noreferrer"><strong>${escapeHtml(bookLabel)}</strong></a>`)
+      ctaLinksMd.push(`- [${bookLabel}](${bookingUrl})`)
+    }
+    if (whatsappUrl) {
+      ctaLinksHtml.push(`<a href="${escapeHtml(whatsappUrl)}" rel="noopener noreferrer">${escapeHtml(chatLabel)}</a>`)
+      ctaLinksMd.push(`- [${chatLabel}](${whatsappUrl})`)
+    }
+    html = `${html}\n<hr />\n<div><p><strong>${escapeHtml(heading)}</strong></p><p>${ctaLinksHtml.join(' &nbsp;·&nbsp; ')}</p></div>`
+    markdown = `${markdown}\n${ctaLinksMd.join('\n')}`
+  }
+
   const tags = [...new Set((caption.match(/#([\p{L}\p{N}_]+)/gu) ?? []).map((t) => t.slice(1).toLowerCase()))]
 
   return {

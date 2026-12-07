@@ -9,6 +9,7 @@ const PUBLIC_PREFIXES = [
   '/terms',
   '/data-deletion',
   '/contact',
+  '/book',
   '/check-in',
   '/api/media',
   '/tiktok-developers-site-verification.txt',

@@ -1,12 +1,14 @@
 'use client'
 
-import { ArchiveIcon, ArchiveRestoreIcon, ArrowLeftIcon, LayoutTemplateIcon } from 'lucide-react'
+import { ArchiveIcon, ArchiveRestoreIcon, ArrowLeftIcon, LayoutTemplateIcon, PanelRightIcon } from 'lucide-react'
 import Link from 'next/link'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useNow } from '@/hooks/use-now'
 import { useTableChanges } from '@/hooks/use-table-changes'
 import { cn } from '@/lib/utils'
@@ -20,11 +22,12 @@ import {
   MESSAGES_PAGE_SIZE,
   signMediaPaths,
 } from '@/lib/inbox/queries'
-import type { InboxConversation, InboxMessage } from '@/lib/inbox/types'
+import type { ConversationNote, InboxContactContext, InboxConversation, InboxMessage, QuickReply } from '@/lib/inbox/types'
 import { supabaseBrowser } from '@/lib/supabase/client'
 
-import { markConversationRead, retryMessage, setArchived } from '../actions'
-import { Composer } from './composer'
+import { assignConversationAction, markConversationRead, retryMessage, setArchived } from '../actions'
+import { Composer, type ComposerCatalogItem } from './composer'
+import { ContextDrawer } from './context-drawer'
 import { MessageBubble } from './message-bubble'
 import { TemplateDialog } from './template-dialog'
 
@@ -43,6 +46,13 @@ export function ConversationView({
   hasOlder: initialHasOlder,
   timeZone,
   renderedAt,
+  teamMembers,
+  initialQuickReplies,
+  initialNotes,
+  contactContext,
+  catalogItems,
+  bookingUrl,
+  checkinUrl,
   banner,
 }: {
   conversation: InboxConversation
@@ -53,6 +63,13 @@ export function ConversationView({
   hasOlder: boolean
   timeZone: string
   renderedAt: number
+  teamMembers: { id: string; label: string }[]
+  initialQuickReplies: QuickReply[]
+  initialNotes: ConversationNote[]
+  contactContext: InboxContactContext
+  catalogItems: ComposerCatalogItem[]
+  bookingUrl: string | null
+  checkinUrl: string | null
   /** Shown under the header, e.g. feedback that needs attention (rendered on the server). */
   banner?: React.ReactNode
 }) {
@@ -63,6 +80,9 @@ export function ConversationView({
   const [hasOlder, setHasOlder] = useState(initialHasOlder)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(true)
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+  const [assignPending, startAssign] = useTransition()
   const now = useNow(renderedAt, 30_000)
 
   const latest = useRef({ messages, hasOlder })
@@ -211,6 +231,19 @@ export function ConversationView({
     void refreshConversation()
   }
 
+  function changeAssignee(next: string) {
+    startAssign(async () => {
+      const value = next || null
+      setConversation((curr) => ({ ...curr, assigned_to: value }))
+      const result = await assignConversationAction(id, value)
+      if (result.ok) toast.success(result.message)
+      else {
+        toast.error(result.message)
+        void refreshConversation()
+      }
+    })
+  }
+
   async function retry(messageId: string) {
     const result = await retryMessage(messageId)
     if (!result.ok) toast.error(result.message)
@@ -232,112 +265,204 @@ export function ConversationView({
   const days = groupByDay(messages, now, timeZone)
 
   return (
-    <div data-thread className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 border-b px-3 py-2.5">
-        <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href="/inbox" />} className="md:hidden" aria-label="Back to conversations">
-          <ArrowLeftIcon />
-        </Button>
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-medium">
-          {initials(conversation.display_name)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <Link href={`/contacts/${conversation.contact_id}`} className="block truncate font-medium hover:underline">
-            {conversation.display_name}
-          </Link>
-          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-            <span className="truncate">{phoneLabel}</span>
-            {conversation.tags.slice(0, 3).map((tag) => (
-              <Badge key={tag} variant="outline" className="hidden h-4 px-1.5 text-[10px] sm:inline-flex">
-                {tag}
-              </Badge>
+    <div data-thread className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-2 border-b px-3 py-2.5 sm:gap-3">
+          <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href="/inbox" />} className="md:hidden" aria-label="Back to conversations">
+            <ArrowLeftIcon />
+          </Button>
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-medium">
+            {initials(conversation.display_name)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <Link href={`/contacts/${conversation.contact_id}`} className="block truncate font-medium hover:underline">
+              {conversation.display_name}
+            </Link>
+            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              <span className="truncate">{phoneLabel}</span>
+              {conversation.tags.slice(0, 3).map((tag) => (
+                <Badge key={tag} variant="outline" className="hidden h-4 px-1.5 text-[10px] sm:inline-flex">
+                  {tag}
+                </Badge>
+              ))}
+            </div>
+          </div>
+          {teamMembers.length > 0 ? (
+            <NativeSelect
+              value={conversation.assigned_to ?? ''}
+              onChange={(e) => changeAssignee(e.target.value)}
+              disabled={assignPending}
+              aria-label="Assign conversation"
+              className="hidden w-32 text-xs sm:inline-flex"
+            >
+              <NativeSelectOption value="">Unassigned</NativeSelectOption>
+              {teamMembers.map((member) => (
+                <NativeSelectOption key={member.id} value={member.id}>
+                  {member.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          ) : null}
+          <Badge
+            variant="outline"
+            className={cn(
+              'hidden shrink-0 xl:inline-flex',
+              replyWindow.open ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground',
+            )}
+          >
+            {replyWindow.open ? `Reply window open · ${formatDuration(replyWindow.closesAt! - now)} left` : 'Reply window closed'}
+          </Badge>
+          <span
+            className={cn('size-2 shrink-0 rounded-full', status === 'live' ? 'bg-emerald-500' : 'animate-pulse bg-amber-500')}
+            title={status === 'live' ? 'Live' : 'Reconnecting…'}
+          />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => void toggleArchived()}
+            aria-label={conversation.is_archived ? 'Move back to the inbox' : 'Archive conversation'}
+            title={conversation.is_archived ? 'Move back to the inbox' : 'Archive'}
+          >
+            {conversation.is_archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+          </Button>
+          <Button
+            variant={drawerOpen ? 'secondary' : 'ghost'}
+            size="icon-sm"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="hidden lg:inline-flex"
+            aria-label="Toggle client context"
+            title="Client context & team notes"
+          >
+            <PanelRightIcon />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setMobileDrawerOpen(true)}
+            className="lg:hidden"
+            aria-label="Open client context"
+            title="Client context & team notes"
+          >
+            <PanelRightIcon />
+          </Button>
+        </header>
+        {banner}
+
+        <div
+          ref={scroller}
+          onScroll={(event) => {
+            const element = event.currentTarget
+            nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 120
+          }}
+          className="min-h-0 flex-1 overflow-y-auto bg-muted/30 px-3 py-4 md:px-6"
+          aria-live="polite"
+          aria-label={`Messages with ${conversation.display_name}`}
+          role="log"
+        >
+          {hasOlder ? (
+            <div className="mb-4 flex justify-center">
+              <Button variant="outline" size="sm" onClick={() => void loadOlder()} disabled={loadingOlder}>
+                {loadingOlder ? 'Loading…' : 'Load earlier messages'}
+              </Button>
+            </div>
+          ) : null}
+          {messages.length === 0 ? (
+            <p className="mt-10 text-center text-sm text-muted-foreground">No messages yet.</p>
+          ) : null}
+          <div className="flex flex-col gap-1.5">
+            {days.map((day) => (
+              <section key={day.key} className="flex flex-col gap-1.5" aria-label={day.label}>
+                <div className="sticky top-0 z-10 my-2 flex justify-center">
+                  <span className="rounded-full border bg-background px-2.5 py-0.5 text-xs text-muted-foreground shadow-xs">{day.label}</span>
+                </div>
+                {day.messages.map((message) => (
+                  <MessageBubble
+                    key={message.id}
+                    message={message}
+                    mediaUrl={message.media_url ? mediaUrls[message.media_url] : undefined}
+                    quoted={message.context_wamid ? byWamid.get(message.context_wamid) : undefined}
+                    timeZone={timeZone}
+                    onRetry={(messageId) => void retry(messageId)}
+                    onMediaError={onMediaError}
+                    onMediaLoad={stickToBottom}
+                  />
+                ))}
+              </section>
             ))}
           </div>
         </div>
-        <Badge
-          variant="outline"
-          className={cn(
-            'hidden shrink-0 sm:inline-flex',
-            replyWindow.open ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground',
-          )}
-        >
-          {replyWindow.open ? `Reply window open · ${formatDuration(replyWindow.closesAt! - now)} left` : 'Reply window closed'}
-        </Badge>
-        <span
-          className={cn('size-2 shrink-0 rounded-full', status === 'live' ? 'bg-emerald-500' : 'animate-pulse bg-amber-500')}
-          title={status === 'live' ? 'Live' : 'Reconnecting…'}
-        />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => void toggleArchived()}
-          aria-label={conversation.is_archived ? 'Move back to the inbox' : 'Archive conversation'}
-          title={conversation.is_archived ? 'Move back to the inbox' : 'Archive'}
-        >
-          {conversation.is_archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-        </Button>
-      </header>
-      {banner}
 
-      <div
-        ref={scroller}
-        onScroll={(event) => {
-          const element = event.currentTarget
-          nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 120
-        }}
-        className="min-h-0 flex-1 overflow-y-auto bg-muted/30 px-3 py-4 md:px-6"
-        aria-live="polite"
-        aria-label={`Messages with ${conversation.display_name}`}
-        role="log"
-      >
-        {hasOlder ? (
-          <div className="mb-4 flex justify-center">
-            <Button variant="outline" size="sm" onClick={() => void loadOlder()} disabled={loadingOlder}>
-              {loadingOlder ? 'Loading…' : 'Load earlier messages'}
+        {replyWindow.open ? (
+          <Composer
+            conversationId={id}
+            customerName={conversation.display_name}
+            initialQuickReplies={initialQuickReplies}
+            catalogItems={catalogItems}
+            bookingUrl={bookingUrl}
+            checkinUrl={checkinUrl}
+            onSent={() => void reloadLatest(20)}
+            onOpenTemplates={() => setTemplatesOpen(true)}
+          />
+        ) : (
+          <div className="flex flex-col items-start gap-3 border-t bg-background p-4 sm:flex-row sm:items-center">
+            <p className="flex-1 text-sm text-muted-foreground">
+              {replyWindow.closesAt
+                ? `The 24-hour reply window closed ${relativeTime(new Date(replyWindow.closesAt).toISOString(), new Date(now))}. `
+                : `${conversation.display_name} has not messaged you yet. `}
+              WhatsApp only delivers approved templates until the customer writes again.
+            </p>
+            <Button onClick={() => setTemplatesOpen(true)}>
+              <LayoutTemplateIcon />
+              Choose a template
             </Button>
           </div>
-        ) : null}
-        {messages.length === 0 ? (
-          <p className="mt-10 text-center text-sm text-muted-foreground">No messages yet.</p>
-        ) : null}
-        <div className="flex flex-col gap-1.5">
-          {days.map((day) => (
-            <section key={day.key} className="flex flex-col gap-1.5" aria-label={day.label}>
-              <div className="sticky top-0 z-10 my-2 flex justify-center">
-                <span className="rounded-full border bg-background px-2.5 py-0.5 text-xs text-muted-foreground shadow-xs">{day.label}</span>
-              </div>
-              {day.messages.map((message) => (
-                <MessageBubble
-                  key={message.id}
-                  message={message}
-                  mediaUrl={message.media_url ? mediaUrls[message.media_url] : undefined}
-                  quoted={message.context_wamid ? byWamid.get(message.context_wamid) : undefined}
-                  timeZone={timeZone}
-                  onRetry={(messageId) => void retry(messageId)}
-                  onMediaError={onMediaError}
-                  onMediaLoad={stickToBottom}
-                />
-              ))}
-            </section>
-          ))}
-        </div>
+        )}
       </div>
 
-      {replyWindow.open ? (
-        <Composer conversationId={id} onSent={() => void reloadLatest(20)} onOpenTemplates={() => setTemplatesOpen(true)} />
-      ) : (
-        <div className="flex flex-col items-start gap-3 border-t bg-background p-4 sm:flex-row sm:items-center">
-          <p className="flex-1 text-sm text-muted-foreground">
-            {replyWindow.closesAt
-              ? `The 24-hour reply window closed ${relativeTime(new Date(replyWindow.closesAt).toISOString(), new Date(now))}. `
-              : `${conversation.display_name} has not messaged you yet. `}
-            WhatsApp only delivers approved templates until the customer writes again.
-          </p>
-          <Button onClick={() => setTemplatesOpen(true)}>
-            <LayoutTemplateIcon />
-            Choose a template
-          </Button>
-        </div>
-      )}
+      {drawerOpen ? (
+        <aside className="hidden w-72 shrink-0 border-l bg-background lg:flex xl:w-80">
+          <ContextDrawer
+            conversation={conversation}
+            contactContext={contactContext}
+            initialNotes={initialNotes}
+            timeZone={timeZone}
+          />
+        </aside>
+      ) : null}
+
+      <Sheet open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
+        <SheetContent side="right" className="flex w-80 flex-col p-0">
+          <SheetHeader className="border-b">
+            <SheetTitle>{conversation.display_name}</SheetTitle>
+          </SheetHeader>
+          {teamMembers.length > 0 ? (
+            <div className="border-b px-4 py-2.5">
+              <NativeSelect
+                value={conversation.assigned_to ?? ''}
+                onChange={(e) => changeAssignee(e.target.value)}
+                disabled={assignPending}
+                aria-label="Assign conversation"
+                className="w-full text-xs"
+              >
+                <NativeSelectOption value="">Unassigned</NativeSelectOption>
+                {teamMembers.map((member) => (
+                  <NativeSelectOption key={member.id} value={member.id}>
+                    Assigned: {member.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          ) : null}
+          <div className="min-h-0 flex-1">
+            <ContextDrawer
+              conversation={conversation}
+              contactContext={contactContext}
+              initialNotes={initialNotes}
+              timeZone={timeZone}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <TemplateDialog open={templatesOpen} onOpenChange={setTemplatesOpen} conversation={conversation} onSent={() => void reloadLatest(20)} />
     </div>

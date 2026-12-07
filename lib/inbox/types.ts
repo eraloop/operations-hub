@@ -15,6 +15,7 @@ export interface InboxFilters {
 export interface InboxConversation {
   id: string
   contact_id: string
+  assigned_to: string | null
   sort_at: string
   last_message_at: string | null
   last_message_preview: string | null
@@ -29,6 +30,45 @@ export interface InboxConversation {
   marketing_opt_in: boolean
   /** Anchor of the 24-hour customer-service window. */
   last_customer_message_at: string | null
+}
+
+export interface QuickReply {
+  id: string
+  shortcut: string
+  title: string
+  body: string
+  sort_order: number
+}
+
+export interface ConversationNote {
+  id: string
+  conversation_id: string
+  author_id: string | null
+  author_label: string
+  body: string
+  created_at: string
+}
+
+export interface InboxContactContext {
+  total_visits_count: number
+  total_spent_amount: number | null
+  last_service_name: string | null
+  last_visit_at: string | null
+  acquisition_source: string | null
+  notes: string | null
+  upcomingAppointment: {
+    id: string
+    service_name: string | null
+    start_time: string
+    status: Enums['appointment_status']
+  } | null
+  activeOffer: {
+    id: string
+    code: string
+    discount_percent: number
+    service_or_category: string
+    valid_until: string
+  } | null
 }
 
 export interface InboxMessage {

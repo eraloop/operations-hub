@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
 import { getBusinessTimeZone } from '@/lib/data/campaigns'
 import { getCheckinSettings, listCatalog } from '@/lib/data/catalog'
+import { getTeam } from '@/lib/data/platform'
 import { listFloorAndRecentVisits } from '@/lib/data/visits'
 import { requestOrigin } from '@/lib/server/origin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -20,7 +21,7 @@ export default function VisitsPage() {
     <>
       <PageHeader
         title="Visits & floor queue"
-        description="Arriving clients, ongoing services and completed visits."
+        description="Arriving clients, ongoing services, checkout and completed visits."
       />
       <SectionTabs label="Appointments & visits" tabs={APPOINTMENT_TABS} active="/visits" />
       <PageBody>
@@ -33,13 +34,14 @@ export default function VisitsPage() {
 }
 
 async function VisitsContent() {
-  await requireStaff()
+  const user = await requireStaff()
   const supabase = await createSupabaseServerClient()
-  const [timeZone, catalog, checkin, origin] = await Promise.all([
+  const [timeZone, catalog, checkin, origin, team] = await Promise.all([
     getBusinessTimeZone(supabase),
     listCatalog(supabase, { includeArchived: false }),
     getCheckinSettings(supabase),
     requestOrigin(),
+    getTeam(supabase, user.business.id),
   ])
   const floor = await listFloorAndRecentVisits(supabase, timeZone)
 
@@ -54,6 +56,8 @@ async function VisitsContent() {
       checkinUrl={`${origin}/check-in/${checkin.slug}`}
       checkinEnabled={checkin.enabled}
       businessName={checkin.businessName}
+      teamMembers={team.map((m) => ({ id: m.user_id, email: m.email }))}
+      currentUserId={user.id}
       timeZone={timeZone}
     />
   )

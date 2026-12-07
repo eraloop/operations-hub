@@ -63,6 +63,8 @@ const checkinSubmissionSchema = z.object({
   items: z.array(z.object({ item_id: z.uuid(), quantity: z.number().int().min(1).max(50) })).max(30),
   requestNotes: z.string().trim().max(1500),
   intakeAnswers: z.record(z.string().max(40), z.string().max(500)),
+  /** Acquisition attribution (?utm_source / ?source). */
+  source: z.string().trim().max(40).optional(),
   /** Anti-bot honeypot: real visitors never fill this. */
   website: z.string().max(200).optional(),
 })
@@ -120,6 +122,7 @@ export async function submitPublicCheckinAction(
     p_items: parsed.data.items as unknown as Json,
     p_request_notes: parsed.data.requestNotes || null,
     p_intake_answers: cleanAnswers as unknown as Json,
+    p_source: parsed.data.source || null,
   })
 
   if (error) {

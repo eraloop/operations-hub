@@ -1,14 +1,15 @@
 'use server'
 
+import { refresh } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { z } from 'zod'
 
 import { authorize, isActionResult } from '@/lib/auth'
-import { fail, ok, type ActionResult } from '@/lib/forms'
+import { fail, invalid, ok, type ActionResult } from '@/lib/forms'
 import { serviceWindow } from '@/lib/format'
 import { fetchConversation, MEDIA_BUCKET, MESSAGE_COLUMNS } from '@/lib/inbox/queries'
-import type { InboxConversation, InboxMessage } from '@/lib/inbox/types'
+import type { ConversationNote, InboxConversation, InboxMessage, QuickReply } from '@/lib/inbox/types'
 import { checkUpload, isOutboundMediaPath, uploadKindOf, type UploadKind } from '@/lib/inbox/uploads'
 import { MetaApiError } from '@/lib/meta/graph'
 import {
@@ -369,4 +370,118 @@ export async function syncTemplates(): Promise<ActionResult> {
   } catch (error) {
     return fail(errorMessage(error))
   }
+}
+
+// ---------------------------------------------------------------------------
+// Thread assignment, quick replies & internal team notes
+// ---------------------------------------------------------------------------
+
+export async function assignConversationAction(conversationId: string, assignedTo: string | null): Promise<ActionResult> {
+  const user = await authorize()
+  if (isActionResult(user)) return user
+  const id = uuid.safeParse(conversationId)
+  if (!id.success) return fail('Conversation not found.')
+  const assignee = assignedTo ? uuid.safeParse(assignedTo) : null
+  if (assignee && !assignee.success) return fail('Invalid team member.')
+
+  const supabase = await createSupabaseServerClient(user.business.id)
+  const { data, error } = await supabase
+    .from('conversations')
+    .update({ assigned_to: assignee ? assignee.data : null })
+    .eq('id', id.data)
+    .select('id')
+  if (error) return fail(error.message)
+  if (!data?.length) return fail('Conversation not found.')
+  refresh()
+  return ok(assignee ? 'Conversation assigned.' : 'Conversation unassigned.')
+}
+
+const quickReplySchema = z.object({
+  id: z.uuid().optional(),
+  shortcut: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((s) => s.replace(/^\/+/, ''))
+    .refine((s) => /^[a-z0-9][a-z0-9_-]{0,31}$/.test(s), 'Use 1–32 letters, numbers, - or _'),
+  title: z.string().trim().min(1, 'Enter a title').max(80, 'At most 80 characters'),
+  body: z.string().trim().min(1, 'Enter the reply text').max(2000, 'At most 2,000 characters'),
+})
+
+export async function saveQuickReplyAction(input: z.input<typeof quickReplySchema>): Promise<ActionResult<QuickReply>> {
+  const user = await authorize()
+  if (isActionResult(user)) return user
+  const parsed = quickReplySchema.safeParse(input)
+  if (!parsed.success) return invalid(parsed.error)
+
+  const supabase = await createSupabaseServerClient(user.business.id)
+  const payload = {
+    shortcut: parsed.data.shortcut,
+    title: parsed.data.title,
+    body: parsed.data.body,
+  }
+
+  const query = parsed.data.id
+    ? supabase.from('quick_replies').update(payload).eq('id', parsed.data.id).select('id, shortcut, title, body, sort_order').single()
+    : supabase.from('quick_replies').insert(payload).select('id, shortcut, title, body, sort_order').single()
+
+  const { data, error } = await query
+  if (error) {
+    if (error.code === '23505') return fail(`Shortcut /${parsed.data.shortcut} already exists.`, { shortcut: 'Already used' })
+    return fail(error.message)
+  }
+  refresh()
+  return ok('Quick reply saved.', data)
+}
+
+export async function deleteQuickReplyAction(replyId: string): Promise<ActionResult> {
+  const user = await authorize()
+  if (isActionResult(user)) return user
+  const id = uuid.safeParse(replyId)
+  if (!id.success) return fail('Quick reply not found.')
+  const supabase = await createSupabaseServerClient(user.business.id)
+  const { error } = await supabase.from('quick_replies').delete().eq('id', id.data)
+  if (error) return fail(error.message)
+  refresh()
+  return ok('Quick reply deleted.')
+}
+
+const noteSchema = z.object({
+  conversationId: z.uuid(),
+  body: z.string().trim().min(1, 'Write a note first').max(2000, 'At most 2,000 characters'),
+})
+
+export async function addConversationNoteAction(conversationId: string, body: string): Promise<ActionResult<ConversationNote>> {
+  const user = await authorize()
+  if (isActionResult(user)) return user
+  const parsed = noteSchema.safeParse({ conversationId, body })
+  if (!parsed.success) return invalid(parsed.error)
+
+  const authorLabel = (user.email ? user.email.split('@')[0] : 'Team').slice(0, 160)
+  const supabase = await createSupabaseServerClient(user.business.id)
+  const { data, error } = await supabase
+    .from('conversation_notes')
+    .insert({
+      conversation_id: parsed.data.conversationId,
+      author_id: user.id,
+      author_label: authorLabel,
+      body: parsed.data.body,
+    })
+    .select('id, conversation_id, author_id, author_label, body, created_at')
+    .single()
+  if (error) return fail(error.message)
+  refresh()
+  return ok('Note added.', data)
+}
+
+export async function deleteConversationNoteAction(noteId: string): Promise<ActionResult> {
+  const user = await authorize()
+  if (isActionResult(user)) return user
+  const id = uuid.safeParse(noteId)
+  if (!id.success) return fail('Note not found.')
+  const supabase = await createSupabaseServerClient(user.business.id)
+  const { error } = await supabase.from('conversation_notes').delete().eq('id', id.data)
+  if (error) return fail(error.message)
+  refresh()
+  return ok('Note removed.')
 }

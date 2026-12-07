@@ -15,7 +15,7 @@ import { zonedLocalToUtc } from '@/lib/time'
 type AppointmentStatus = Database['public']['Enums']['appointment_status']
 
 const uuid = z.uuid()
-const OVERLAP = 'That time overlaps another pending or confirmed appointment.'
+const OVERLAP = 'That time reaches your concurrent booking capacity (or the assigned staff member is already booked).'
 
 async function businessTimeZone(supabase: BusinessClient) {
   const { data } = await supabase.from('business_settings').select('timezone').maybeSingle()
@@ -33,6 +33,11 @@ const appointmentSchema = z.object({
   id: z.uuid().optional(),
   contactId: z.uuid({ message: 'Choose a contact' }),
   serviceName: z.string().trim().max(60, 'At most 60 characters'),
+  catalogItemId: z.uuid().nullable().optional(),
+  assignedTo: z.uuid().nullable().optional(),
+  quotedPrice: z.number().int().min(0).max(100_000_000).nullable().optional(),
+  depositAmount: z.number().int().min(0).max(100_000_000).nullable().optional(),
+  depositPaid: z.boolean().optional(),
   /** Business-local "YYYY-MM-DDTHH:mm". */
   startLocal: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Choose the date and time'),
   durationMins: z.number().int().min(5, 'At least 5 minutes').max(480, 'At most 8 hours'),
@@ -46,20 +51,40 @@ export type AppointmentInput = z.input<typeof appointmentSchema>
 
 /**
  * Books (staff can book any time, inside booking hours or not) or updates an
- * appointment. Overlapping pending/confirmed bookings are refused by the
- * database (appointments_no_overlap).
+ * appointment. Concurrent capacity and per-staff double-booking are enforced
+ * by the database (enforce_appointment_capacity).
  */
 export async function saveAppointment(input: AppointmentInput): Promise<ActionResult<{ id: string }>> {
   const supabase = await staffClient()
   if ('ok' in supabase) return supabase
   const parsed = appointmentSchema.safeParse(input)
   if (!parsed.success) return invalid(parsed.error)
-  const { id, contactId, serviceName, startLocal, durationMins, status, notes } = parsed.data
+  const {
+    id,
+    contactId,
+    serviceName,
+    catalogItemId,
+    assignedTo,
+    quotedPrice,
+    depositAmount,
+    depositPaid,
+    startLocal,
+    durationMins,
+    status,
+    notes,
+  } = parsed.data
 
   const start = zonedLocalToUtc(startLocal, await businessTimeZone(supabase))
   if (!start) return fail('Choose the date and time.', { startLocal: 'Choose the date and time' })
   const end = new Date(start.getTime() + durationMins * 60_000)
   const times = { start_time: start.toISOString(), end_time: end.toISOString() }
+  const extraFields = {
+    catalog_item_id: catalogItemId ?? null,
+    assigned_to: assignedTo ?? null,
+    quoted_price: quotedPrice ?? null,
+    deposit_amount: depositAmount ?? null,
+    deposit_paid: depositPaid ?? false,
+  }
 
   if (id) {
     const { data: before, error: loadError } = await supabase.from('appointments').select('status, start_time').eq('id', id).maybeSingle()
@@ -67,9 +92,9 @@ export async function saveAppointment(input: AppointmentInput): Promise<ActionRe
     if (!before) return fail('Appointment not found.')
     const { error } = await supabase
       .from('appointments')
-      .update({ ...times, service_name: serviceName || null, notes: notes || null })
+      .update({ ...times, service_name: serviceName || null, notes: notes || null, ...extraFields })
       .eq('id', id)
-    if (error) return fail(error.code === '23P01' ? OVERLAP : error.message, error.code === '23P01' ? { startLocal: 'Overlaps another appointment' } : undefined)
+    if (error) return fail(error.code === '23P01' ? OVERLAP : error.message, error.code === '23P01' ? { startLocal: 'Slot at capacity or staff busy' } : undefined)
     const moved = Date.parse(before.start_time) !== start.getTime()
     const told = moved && parsed.data.notify && (before.status === 'pending' || before.status === 'confirmed') ? ` ${await notify(supabase, id, 'rescheduled')}` : ''
     refresh()
@@ -78,11 +103,19 @@ export async function saveAppointment(input: AppointmentInput): Promise<ActionRe
 
   const { data, error } = await supabase
     .from('appointments')
-    .insert({ contact_id: contactId, ...times, status: status ?? 'confirmed', source: 'manual', service_name: serviceName || null, notes: notes || null })
+    .insert({
+      contact_id: contactId,
+      ...times,
+      status: status ?? 'confirmed',
+      source: 'manual',
+      service_name: serviceName || null,
+      notes: notes || null,
+      ...extraFields,
+    })
     .select('id')
     .single()
   if (error) {
-    if (error.code === '23P01') return fail(OVERLAP, { startLocal: 'Overlaps another appointment' })
+    if (error.code === '23P01') return fail(OVERLAP, { startLocal: 'Slot at capacity or staff busy' })
     if (error.code === '23503') return fail('Contact not found.', { contactId: 'Choose a contact' })
     return fail(error.message)
   }
@@ -209,6 +242,8 @@ export async function removeClosedDates(closedId: string): Promise<ActionResult>
 
 const bookingSchema = z.object({
   enabled: z.boolean(),
+  webBookingEnabled: z.boolean(),
+  capacity: z.number().int().min(1, 'At least 1 concurrent slot').max(50, 'At most 50 concurrent slots'),
   keywords: z
     .array(z.string().trim().toLowerCase().min(1).max(30, 'Keywords are limited to 30 characters'))
     .min(1, 'Add at least one keyword')
@@ -216,6 +251,7 @@ const bookingSchema = z.object({
   autoConfirm: z.boolean(),
   leadMinutes: z.number().int().min(0).max(10080, 'At most 7 days'),
   horizonDays: z.number().int().min(1, 'At least 1 day').max(92, 'At most 92 days'),
+  depositInstructions: z.string().trim().max(500, 'At most 500 characters').optional(),
 })
 
 export type BookingSettingsInput = z.input<typeof bookingSchema>
@@ -230,15 +266,18 @@ export async function saveBookingSettings(input: BookingSettingsInput): Promise<
     .from('business_settings')
     .update({
       booking_enabled: parsed.data.enabled,
+      web_booking_enabled: parsed.data.webBookingEnabled,
+      booking_capacity: parsed.data.capacity,
       booking_keywords: [...new Set(parsed.data.keywords)],
       booking_auto_confirm: parsed.data.autoConfirm,
       booking_lead_minutes: parsed.data.leadMinutes,
       booking_horizon_days: parsed.data.horizonDays,
+      booking_deposit_instructions: parsed.data.depositInstructions || null,
     })
     .eq('business_id', user.business.id)
     .select('business_id')
   if (error) return fail(error.message)
   if (!data?.length) return fail('Only the business owner can change this.')
   refresh()
-  return ok(parsed.data.enabled ? 'WhatsApp booking is on.' : 'WhatsApp booking settings saved (booking is off).')
+  return ok('Booking settings saved.')
 }

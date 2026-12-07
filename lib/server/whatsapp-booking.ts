@@ -65,8 +65,30 @@ async function step(event: InboundMessageEvent, target: Target): Promise<void> {
   const text = BOOKING_TEXTS[language]
   const describe = (appointment: { start_time: string; service_name: string | null }) =>
     describeAppointment(appointmentFields(appointment, timeZone, settings!.business_name, language), language)
-  const services = settings.service_names
-  const serviceName = (index: number) => (index >= 0 && index < services.length ? services[index] : null)
+
+  const { data: catalogRows } = await db
+    .from('catalog_items')
+    .select('name, duration_mins')
+    .eq('item_type', 'service')
+    .eq('is_active', true)
+    .is('archived_at', null)
+    .order('sort_order')
+    .order('name')
+
+  const serviceOptions: { name: string; durationMins: number | null }[] = (catalogRows ?? []).map((row) => ({
+    name: row.name,
+    durationMins: row.duration_mins,
+  }))
+  const seenNames = new Set(serviceOptions.map((s) => s.name.toLowerCase()))
+  for (const fallbackName of settings.service_names) {
+    if (!seenNames.has(fallbackName.toLowerCase())) {
+      serviceOptions.push({ name: fallbackName, durationMins: null })
+      seenNames.add(fallbackName.toLowerCase())
+    }
+  }
+  const services = serviceOptions.map((s) => s.name)
+  const serviceName = (index: number) => (index >= 0 && index < serviceOptions.length ? serviceOptions[index].name : null)
+  const serviceDuration = (index: number) => (index >= 0 && index < serviceOptions.length ? serviceOptions[index].durationMins : null)
   const today = localTime(Date.now(), timeZone).date
   const lastDay = addDays(today, settings.booking_horizon_days)
 
@@ -82,11 +104,13 @@ async function step(event: InboundMessageEvent, target: Target): Promise<void> {
     })
   const say = (text: string, extra?: { dedupeKey?: string; appointmentId?: string }) => send(messages.text(text), text, extra)
 
-  async function slots(from: string, days: number): Promise<Slot[]> {
+  async function slots(from: string, days: number, serviceIndex = -1): Promise<Slot[]> {
+    const duration = serviceDuration(serviceIndex)
     const { data, error: slotsError } = await db.rpc('available_slots', {
       p_from: from,
       p_days: Math.min(Math.max(days, 1), 92),
       p_business_id: target.businessId,
+      ...(duration ? { p_duration_mins: duration } : {}),
     })
     if (slotsError) throw slotsError
     return (data ?? []).filter((slot) => slot.local_date <= lastDay)
@@ -94,7 +118,7 @@ async function step(event: InboundMessageEvent, target: Target): Promise<void> {
 
   async function offerDays(serviceIndex: number, from: string) {
     const start = from < today ? today : from
-    const found = start > lastDay ? [] : summarizeDays(await slots(start, daysBetween(start, lastDay) + 1))
+    const found = start > lastDay ? [] : summarizeDays(await slots(start, daysBetween(start, lastDay) + 1, serviceIndex))
     if (found.length === 0) return say(text.noTimes(settings!.booking_horizon_days))
     const service = serviceName(serviceIndex)
     return send(dayList(found, serviceIndex, service, language), text.chooseDay(service))
@@ -102,7 +126,7 @@ async function step(event: InboundMessageEvent, target: Target): Promise<void> {
 
   async function offerTimes(serviceIndex: number, date: string, offset: number, intro?: string) {
     if (date < today || date > lastDay) return offerDays(serviceIndex, today)
-    const daySlots = await slots(date, 1)
+    const daySlots = await slots(date, 1, serviceIndex)
     if (daySlots.length === 0) {
       await say(intro ? `${intro} ${text.noTimesThatDay}` : text.noTimesThatDay)
       return offerDays(serviceIndex, today)

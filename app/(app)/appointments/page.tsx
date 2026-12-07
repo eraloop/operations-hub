@@ -10,7 +10,8 @@ import { calendarRange, CALENDAR_VIEWS, isDate, localTime, type CalendarView } f
 import { requireStaff } from '@/lib/auth'
 import { contactDisplayName } from '@/lib/data/contacts'
 import { appointmentsInRange, getAppointmentSettings, listAvailability, pendingRequests } from '@/lib/data/appointments'
-import { getCheckinSettings } from '@/lib/data/catalog'
+import { getCheckinSettings, listCatalog } from '@/lib/data/catalog'
+import { getTeam } from '@/lib/data/platform'
 import { renderTime } from '@/lib/server/clock'
 import { requestOrigin } from '@/lib/server/origin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -26,13 +27,13 @@ export default function AppointmentsPage({ searchParams }: PageProps<'/appointme
     <>
       <PageHeader
         title="Appointments"
-        description="Bookings from staff and from WhatsApp, with your booking hours."
+        description="Bookings from staff, WhatsApp and your online booking link."
         actions={
           <Suspense
             fallback={
               <Button variant="outline" size="sm" disabled>
                 <QrCodeIcon />
-                Client check-in link
+                Booking & check-in links
               </Button>
             }
           >
@@ -57,15 +58,18 @@ async function ShareCheckinAction() {
   return (
     <ShareCheckinDialog
       checkinUrl={`${origin}/check-in/${checkin.slug}`}
+      bookingUrl={`${origin}/book/${checkin.slug}`}
       businessName={checkin.businessName}
       checkinEnabled={checkin.enabled}
-      label="Client check-in link"
+      webBookingEnabled={checkin.webBookingEnabled}
+      defaultTab="booking"
+      label="Booking & check-in links"
     />
   )
 }
 
 async function Calendar({ searchParams }: { searchParams: PageProps<'/appointments'>['searchParams'] }) {
-  await requireStaff()
+  const user = await requireStaff()
   const params = await searchParams
   const supabase = await createSupabaseServerClient()
   const settings = await getAppointmentSettings(supabase)
@@ -79,14 +83,26 @@ async function Calendar({ searchParams }: { searchParams: PageProps<'/appointmen
   const to = zonedLocalToUtc(`${range.end}T00:00`, timeZone)!
 
   const newFor = typeof params.new === 'string' && /^[0-9a-f-]{36}$/i.test(params.new) ? params.new : null
-  const [appointments, pending, availability, contact] = await Promise.all([
+  const [appointments, pending, availability, catalog, team, contact] = await Promise.all([
     appointmentsInRange(supabase, from, to),
     pendingRequests(supabase),
     listAvailability(supabase, timeZone),
+    listCatalog(supabase, { includeArchived: false }),
+    getTeam(supabase, user.business.id),
     newFor
       ? supabase.from('contacts').select('id, full_name, whatsapp_profile_name, phone_e164, whatsapp_username').eq('id', newFor).maybeSingle()
       : Promise.resolve({ data: null }),
   ])
+
+  const catalogServices = catalog.items
+    .filter((item) => item.item_type === 'service' && item.is_active)
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      duration_mins: item.duration_mins,
+      price_amount: item.price_amount,
+      deposit_amount: item.deposit_amount,
+    }))
 
   return (
     <AppointmentsCalendar
@@ -101,6 +117,8 @@ async function Calendar({ searchParams }: { searchParams: PageProps<'/appointmen
       rules={availability.rules}
       closed={availability.closed}
       services={settings.service_names}
+      catalogServices={catalogServices}
+      teamMembers={team.map((m) => ({ id: m.user_id, email: m.email }))}
       showCancelled={params.cancelled === '1'}
       initialContact={contact.data ? { id: contact.data.id, name: contactDisplayName(contact.data), detail: contact.data.phone_e164 } : null}
     />

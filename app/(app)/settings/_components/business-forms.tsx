@@ -14,7 +14,7 @@ import { useActionToast } from '@/components/use-action-toast'
 import { useKeepTyped } from '@/components/use-keep-typed'
 import { CUSTOMER_LANGUAGES, LANGUAGE_NAMES, type CustomerLanguage } from '@/lib/customer-language.mjs'
 
-import { saveBusinessHours, saveBusinessProfile, saveWelcomeFlow } from '../actions'
+import { saveBusinessHours, saveBusinessProfile, saveGrowthSettings, saveWelcomeFlow } from '../actions'
 import { DAY_LABELS, DAYS, type BusinessHours, type Day } from '../hours'
 
 function useErrors(state: Awaited<ReturnType<typeof saveBusinessProfile>> | null) {
@@ -279,6 +279,74 @@ export function WelcomeFlowForm({
         <CardFooter className="justify-end">
           <SubmitButton disabled={disabled} pendingLabel="Saving…">
             Save welcome
+          </SubmitButton>
+        </CardFooter>
+      </form>
+    </Card>
+  )
+}
+
+export function GrowthSettingsForm({
+  initial,
+  disabled,
+}: {
+  initial: { googleReviewUrl: string; blogCtaEnabled: boolean }
+  disabled: boolean
+}) {
+  const [state, action] = useActionState(saveGrowthSettings, null)
+  useActionToast(state)
+  const keepTyped = useKeepTyped()
+  const errors = state && !state.ok ? (state.fieldErrors ?? {}) : {}
+
+  return (
+    <Card>
+      <form ref={keepTyped} action={action} className="flex flex-col gap-(--card-spacing)">
+        <CardHeader>
+          <CardTitle>Reputation & blog conversion</CardTitle>
+          <CardDescription>
+            Turn happy clients into public Google reviews and convert website blog readers into booked appointments.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <fieldset disabled={disabled}>
+            <FieldGroup>
+              <Field data-invalid={Boolean(errors.google_review_url)}>
+                <FieldLabel htmlFor="google_review_url">Google Business Profile review link (optional)</FieldLabel>
+                <Input
+                  id="google_review_url"
+                  name="google_review_url"
+                  type="url"
+                  maxLength={500}
+                  defaultValue={initial.googleReviewUrl}
+                  placeholder="https://g.page/r/..."
+                />
+                <FieldDescription>
+                  Automatically sent after 4★ and 5★ WhatsApp ratings. 1–3★ ratings stay private so you can follow up directly.
+                </FieldDescription>
+                {errors.google_review_url ? <FieldError>{errors.google_review_url}</FieldError> : null}
+              </Field>
+              <Field orientation="horizontal">
+                <Switch
+                  id="blog_cta_enabled"
+                  name="blog_cta_enabled"
+                  value="on"
+                  uncheckedValue="off"
+                  defaultChecked={initial.blogCtaEnabled}
+                  disabled={disabled}
+                />
+                <div>
+                  <FieldLabel htmlFor="blog_cta_enabled">Append booking & WhatsApp call-to-action to blog articles</FieldLabel>
+                  <FieldDescription>
+                    Adds a tracked footer button linking to your online booking page and WhatsApp on every post published to your website.
+                  </FieldDescription>
+                </div>
+              </Field>
+            </FieldGroup>
+          </fieldset>
+        </CardContent>
+        <CardFooter className="justify-end">
+          <SubmitButton disabled={disabled} pendingLabel="Saving…">
+            Save conversion settings
           </SubmitButton>
         </CardFooter>
       </form>

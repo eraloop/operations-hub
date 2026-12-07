@@ -31,21 +31,27 @@ const VIEWS: { value: InboxView; label: string }[] = [
 export function ConversationList({
   initialConversations,
   tags,
+  teamMembers,
+  currentUserId,
   timeZone,
   renderedAt,
 }: {
   initialConversations: InboxConversation[]
   tags: string[]
+  teamMembers: { id: string; label: string }[]
+  currentUserId: string
   timeZone: string
   renderedAt: number
 }) {
   const selectedId = useSelectedLayoutSegment()
   const now = useNow(renderedAt, 60_000)
   const [filters, setFilters] = useState<InboxFilters>({ view: 'active', search: '', tag: '' })
+  const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'mine' | 'unassigned'>('all')
   const [searchText, setSearchText] = useState('')
   const [conversations, setConversations] = useState(initialConversations)
   const [hasMore, setHasMore] = useState(initialConversations.length === CONVERSATIONS_PAGE_SIZE)
   const [loadingMore, setLoadingMore] = useState(false)
+  const teamMap = new Map(teamMembers.map((m) => [m.id, m.label]))
 
   // Latest request wins: a slow response for old filters must not overwrite a newer one.
   const latestRequest = useRef(0)
@@ -111,7 +117,12 @@ export function ConversationList({
     }
   }
 
-  const filtered = Boolean(filters.search || filters.tag)
+  const displayed = conversations.filter((c) => {
+    if (assigneeFilter === 'mine') return c.assigned_to === currentUserId
+    if (assigneeFilter === 'unassigned') return !c.assigned_to
+    return true
+  })
+  const filtered = Boolean(filters.search || filters.tag || assigneeFilter !== 'all')
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -162,10 +173,25 @@ export function ConversationList({
             ))}
           </NativeSelect>
         </div>
+        <div className="flex items-center gap-1 text-xs">
+          {(['all', 'mine', 'unassigned'] as const).map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              onClick={() => setAssigneeFilter(opt)}
+              className={cn(
+                'rounded-full px-2.5 py-0.5 font-medium transition',
+                assigneeFilter === opt ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {opt === 'all' ? 'All staff' : opt === 'mine' ? 'Mine' : 'Unassigned'}
+            </button>
+          ))}
+        </div>
       </header>
 
       <nav className="min-h-0 flex-1 overflow-y-auto" aria-label="Conversations">
-        {conversations.length === 0 ? (
+        {displayed.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">
             {filtered
               ? 'No conversations match.'
@@ -177,9 +203,15 @@ export function ConversationList({
           </p>
         ) : (
           <ul>
-            {conversations.map((conversation) => (
+            {displayed.map((conversation) => (
               <li key={conversation.id}>
-                <ConversationRow conversation={conversation} selected={conversation.id === selectedId} now={now} timeZone={timeZone} />
+                <ConversationRow
+                  conversation={conversation}
+                  assigneeLabel={conversation.assigned_to ? (teamMap.get(conversation.assigned_to) ?? null) : null}
+                  selected={conversation.id === selectedId}
+                  now={now}
+                  timeZone={timeZone}
+                />
               </li>
             ))}
           </ul>
@@ -198,11 +230,13 @@ export function ConversationList({
 
 function ConversationRow({
   conversation,
+  assigneeLabel,
   selected,
   now,
   timeZone,
 }: {
   conversation: InboxConversation
+  assigneeLabel: string | null
   selected: boolean
   now: number
   timeZone: string
@@ -246,8 +280,13 @@ function ConversationRow({
         </div>
         <div className="mt-0.5 flex items-center gap-2">
           <span className={cn('truncate text-sm', unread ? 'text-foreground' : 'text-muted-foreground')}>{preview}</span>
+          {assigneeLabel ? (
+            <Badge variant="outline" className="ml-auto h-4 shrink-0 px-1.5 text-[10px] text-muted-foreground">
+              {assigneeLabel}
+            </Badge>
+          ) : null}
           {unread ? (
-            <Badge className="ml-auto h-5 min-w-5 shrink-0 justify-center rounded-full px-1.5 tabular-nums">
+            <Badge className={cn('h-5 min-w-5 shrink-0 justify-center rounded-full px-1.5 tabular-nums', !assigneeLabel && 'ml-auto')}>
               {conversation.unread_count > 99 ? '99+' : conversation.unread_count}
             </Badge>
           ) : null}

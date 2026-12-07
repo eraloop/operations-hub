@@ -3,7 +3,7 @@ import 'server-only'
 import { localTime } from '@/lib/appointments/calendar'
 import { contactDisplayName } from '@/lib/data/contacts'
 import type { ServerClient } from '@/lib/supabase/server'
-import type { VisitItemRow, VisitSource, VisitStatus, WinbackOfferRow } from '@/lib/visits/format'
+import type { VisitItemRow, VisitPaymentMethod, VisitSource, VisitStatus, WinbackOfferRow } from '@/lib/visits/format'
 
 export interface FloorVisit {
   id: string
@@ -13,9 +13,17 @@ export interface FloorVisit {
   appointmentId: string | null
   status: VisitStatus
   source: VisitSource
+  servedBy: string | null
   requestNotes: string | null
   staffNotes: string | null
   intakeAnswers: Record<string, string>
+  subtotalAmount: number | null
+  discountAmount: number
+  amountPaid: number | null
+  paymentMethod: VisitPaymentMethod | null
+  paymentReference: string | null
+  checkedOutAt: string | null
+  receiptSentAt: string | null
   checkedInAt: string
   startedAt: string | null
   completedAt: string | null
@@ -106,9 +114,17 @@ export async function listFloorAndRecentVisits(
       appointmentId: row.appointment_id,
       status: row.status,
       source: row.source,
+      servedBy: row.served_by,
       requestNotes: row.request_notes,
       staffNotes: row.staff_notes,
       intakeAnswers: readIntakeAnswers(row.intake_answers),
+      subtotalAmount: row.subtotal_amount,
+      discountAmount: row.discount_amount ?? 0,
+      amountPaid: row.amount_paid,
+      paymentMethod: row.payment_method,
+      paymentReference: row.payment_reference,
+      checkedOutAt: row.checked_out_at,
+      receiptSentAt: row.receipt_sent_at,
       checkedInAt: row.checked_in_at,
       startedAt: row.started_at,
       completedAt: row.completed_at,
@@ -168,9 +184,17 @@ export async function listContactVisitHistory(
     appointmentId: row.appointment_id,
     status: row.status,
     source: row.source,
+    servedBy: row.served_by,
     requestNotes: row.request_notes,
     staffNotes: row.staff_notes,
     intakeAnswers: readIntakeAnswers(row.intake_answers),
+    subtotalAmount: row.subtotal_amount,
+    discountAmount: row.discount_amount ?? 0,
+    amountPaid: row.amount_paid,
+    paymentMethod: row.payment_method,
+    paymentReference: row.payment_reference,
+    checkedOutAt: row.checked_out_at,
+    receiptSentAt: row.receipt_sent_at,
     checkedInAt: row.checked_in_at,
     startedAt: row.started_at,
     completedAt: row.completed_at,

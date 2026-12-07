@@ -184,6 +184,28 @@ export async function savePrivacyPolicy(_previous: ActionResult | null, formData
   return updateSettings(user, { privacy_policy_url: parsed.data.privacy_policy_url || null })
 }
 
+const growthSchema = z.object({
+  google_review_url: z
+    .string()
+    .max(500, 'At most 500 characters')
+    .refine((value) => value === '' || isHttpsUrl(value), 'Enter the full Google review link starting with https://'),
+  blog_cta_enabled: z.boolean(),
+})
+
+export async function saveGrowthSettings(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const user = await authorize('owner')
+  if (isActionResult(user)) return user
+  const parsed = growthSchema.safeParse({
+    google_review_url: text(formData, 'google_review_url'),
+    blog_cta_enabled: formData.get('blog_cta_enabled') === 'on',
+  })
+  if (!parsed.success) return invalid(parsed.error)
+  return updateSettings(user, {
+    google_review_url: parsed.data.google_review_url || null,
+    blog_cta_enabled: parsed.data.blog_cta_enabled,
+  })
+}
+
 /** The owner accepts the platform's Terms of Service for the business. */
 export async function acceptTerms(): Promise<ActionResult> {
   const user = await authorize('owner')

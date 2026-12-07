@@ -46,6 +46,11 @@ export interface ChannelCredentials {
   websiteUsername: string | null
   websiteDefaultStatus: 'publish' | 'draft'
   websiteSecret: string | null
+  checkinSlug: string | null
+  webBookingEnabled: boolean
+  blogCtaEnabled: boolean
+  whatsappNumber: string | null
+  customerLanguage: 'en' | 'fr'
 }
 
 export interface TemplateWork {
@@ -296,7 +301,14 @@ export function createSupabaseJobStore(db: SupabaseClient<Database>): JobStore {
     },
 
     async getBusinessChannelCredentials(businessId) {
-      const { data, error } = await db.rpc('get_business_channel_credentials', { p_business_id: businessId }).maybeSingle()
+      const [{ data, error }, { data: meta }] = await Promise.all([
+        db.rpc('get_business_channel_credentials', { p_business_id: businessId }).maybeSingle(),
+        db
+          .from('business_settings')
+          .select('checkin_slug, web_booking_enabled, blog_cta_enabled, whatsapp_phone_number_id, whatsapp_display_phone_number, customer_language')
+          .eq('business_id', businessId)
+          .maybeSingle(),
+      ])
       check(error, "load the business's channel credentials")
       return {
         businessName: data?.business_name || null,
@@ -323,6 +335,11 @@ export function createSupabaseJobStore(db: SupabaseClient<Database>): JobStore {
         websiteUsername: data?.website_username || null,
         websiteDefaultStatus: data?.website_default_status === 'draft' ? 'draft' : 'publish',
         websiteSecret: data?.website_secret || null,
+        checkinSlug: meta?.checkin_slug || null,
+        webBookingEnabled: meta?.web_booking_enabled === true,
+        blogCtaEnabled: meta?.blog_cta_enabled !== false,
+        whatsappNumber: meta?.whatsapp_phone_number_id ? meta.whatsapp_display_phone_number || null : null,
+        customerLanguage: meta?.customer_language === 'fr' ? 'fr' : 'en',
       }
     },
 

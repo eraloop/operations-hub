@@ -20,7 +20,7 @@ import { toSocialConnection, withoutIds } from '@/lib/social/connection'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { toConnection } from '@/lib/whatsapp/connection'
 
-import { BusinessHoursForm, BusinessProfileForm, WelcomeFlowForm } from './_components/business-forms'
+import { BusinessHoursForm, BusinessProfileForm, GrowthSettingsForm, WelcomeFlowForm } from './_components/business-forms'
 import { LinkedInConnectionCard, TikTokConnectionCard, WebsiteConnectionCard } from './_components/channel-connections'
 import { ConnectSocialDialog } from './_components/connect-social'
 import { ConnectWhatsAppDialog } from './_components/connect-whatsapp'
@@ -126,6 +126,13 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
             enabled: settings.welcome_flow_enabled,
             message: settings.welcome_message ?? '',
             flowId: settings.welcome_flow_id ?? '',
+          }}
+        />
+        <GrowthSettingsForm
+          disabled={!isOwner}
+          initial={{
+            googleReviewUrl: settings.google_review_url ?? '',
+            blogCtaEnabled: settings.blog_cta_enabled,
           }}
         />
         <PrivacyAndTermsCard

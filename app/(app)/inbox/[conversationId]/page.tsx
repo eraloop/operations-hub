@@ -4,9 +4,20 @@ import { Suspense } from 'react'
 
 import { RealtimeRefresh } from '@/components/realtime-refresh'
 import { requireStaff } from '@/lib/auth'
-import { fetchConversation, fetchLatestMessages, MESSAGES_PAGE_SIZE, signMediaPaths } from '@/lib/inbox/queries'
+import { listCatalog } from '@/lib/data/catalog'
+import { getTeam } from '@/lib/data/platform'
+import {
+  fetchContactContext,
+  fetchConversation,
+  fetchConversationNotes,
+  fetchLatestMessages,
+  fetchQuickReplies,
+  MESSAGES_PAGE_SIZE,
+  signMediaPaths,
+} from '@/lib/inbox/queries'
 import { formatPhone } from '@/lib/phone'
 import { renderTime } from '@/lib/server/clock'
+import { requestOrigin } from '@/lib/server/origin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { ConversationView } from '../_components/conversation-view'
@@ -24,21 +35,33 @@ export default function ConversationPage({ params }: PageProps<'/inbox/[conversa
 }
 
 async function Thread({ params }: { params: PageProps<'/inbox/[conversationId]'>['params'] }) {
-  await requireStaff()
+  const user = await requireStaff()
   const { conversationId } = await params
   if (!/^[0-9a-f-]{36}$/i.test(conversationId)) notFound()
   const supabase = await createSupabaseServerClient()
-  const [conversation, messages, settings] = await Promise.all([
+  const [conversation, messages, settings, team, quickReplies, notes, catalog, origin] = await Promise.all([
     fetchConversation(supabase, conversationId),
     fetchLatestMessages(supabase, conversationId),
-    supabase.from('business_settings').select('timezone').maybeSingle(),
+    supabase.from('business_settings').select('timezone, checkin_slug, checkin_enabled, web_booking_enabled').maybeSingle(),
+    getTeam(supabase, user.business.id),
+    fetchQuickReplies(supabase),
+    fetchConversationNotes(supabase, conversationId),
+    listCatalog(supabase, { includeArchived: false }),
+    requestOrigin(),
   ])
   if (!conversation) notFound()
   const timeZone = settings.data?.timezone ?? 'UTC'
-  const mediaUrls = await signMediaPaths(
-    supabase,
-    messages.map((message) => message.media_url).filter((path): path is string => Boolean(path)),
-  )
+  const [mediaUrls, contactContext] = await Promise.all([
+    signMediaPaths(
+      supabase,
+      messages.map((message) => message.media_url).filter((path): path is string => Boolean(path)),
+    ),
+    fetchContactContext(supabase, conversation.contact_id, user.role === 'owner'),
+  ])
+
+  const slug = settings.data?.checkin_slug
+  const bookingUrl = slug && settings.data?.web_booking_enabled ? `${origin}/book/${slug}` : null
+  const checkinUrl = slug && settings.data?.checkin_enabled ? `${origin}/check-in/${slug}` : null
 
   return (
     <ConversationView
@@ -50,6 +73,22 @@ async function Thread({ params }: { params: PageProps<'/inbox/[conversationId]'>
       hasOlder={messages.length === MESSAGES_PAGE_SIZE}
       timeZone={timeZone}
       renderedAt={renderTime()}
+      teamMembers={team.map((m) => ({ id: m.user_id, label: m.email.split('@')[0] || m.email }))}
+      initialQuickReplies={quickReplies}
+      initialNotes={notes}
+      contactContext={contactContext}
+      catalogItems={catalog.items
+        .filter((i) => i.is_active)
+        .map((i) => ({
+          id: i.id,
+          name: i.name,
+          item_type: i.item_type,
+          price_display: i.price_display,
+          price_amount: i.price_amount,
+          duration_mins: i.duration_mins,
+        }))}
+      bookingUrl={bookingUrl}
+      checkinUrl={checkinUrl}
       banner={
         <>
           <RealtimeRefresh table="reviews" filter={`contact_id=eq.${conversation.contact_id}`} />

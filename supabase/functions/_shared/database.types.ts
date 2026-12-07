@@ -78,6 +78,12 @@ export type Database = {
           notes: string | null
           created_at: string
           updated_at: string
+          catalog_item_id: string | null
+          assigned_to: string | null
+          quoted_price: number | null
+          deposit_amount: number | null
+          deposit_paid: boolean
+          acquisition_source: string | null
         }
         Insert: {
           id?: string
@@ -93,6 +99,12 @@ export type Database = {
           notes?: string | null
           created_at?: string
           updated_at?: string
+          catalog_item_id?: string | null
+          assigned_to?: string | null
+          quoted_price?: number | null
+          deposit_amount?: number | null
+          deposit_paid?: boolean
+          acquisition_source?: string | null
         }
         Update: {
           id?: string
@@ -108,6 +120,12 @@ export type Database = {
           notes?: string | null
           created_at?: string
           updated_at?: string
+          catalog_item_id?: string | null
+          assigned_to?: string | null
+          quoted_price?: number | null
+          deposit_amount?: number | null
+          deposit_paid?: boolean
+          acquisition_source?: string | null
         }
         Relationships: [
           {
@@ -444,6 +462,11 @@ export type Database = {
           website_connected_at: string | null
           website_secret_vault_id: string | null
           website_notice: string | null
+          booking_capacity: number
+          web_booking_enabled: boolean
+          booking_deposit_instructions: string | null
+          google_review_url: string | null
+          blog_cta_enabled: boolean
         }
         Insert: {
           business_id: string
@@ -530,6 +553,11 @@ export type Database = {
           website_connected_at?: string | null
           website_secret_vault_id?: string | null
           website_notice?: string | null
+          booking_capacity?: number
+          web_booking_enabled?: boolean
+          booking_deposit_instructions?: string | null
+          google_review_url?: string | null
+          blog_cta_enabled?: boolean
         }
         Update: {
           business_id?: string
@@ -616,6 +644,11 @@ export type Database = {
           website_connected_at?: string | null
           website_secret_vault_id?: string | null
           website_notice?: string | null
+          booking_capacity?: number
+          web_booking_enabled?: boolean
+          booking_deposit_instructions?: string | null
+          google_review_url?: string | null
+          blog_cta_enabled?: boolean
         }
         Relationships: [
           {
@@ -1036,6 +1069,8 @@ export type Database = {
           last_service_category_name: string | null
           last_product_category_id: string | null
           last_product_category_name: string | null
+          total_spent_amount: number
+          acquisition_source: string | null
         }
         Insert: {
           id?: string
@@ -1068,6 +1103,8 @@ export type Database = {
           last_service_category_name?: string | null
           last_product_category_id?: string | null
           last_product_category_name?: string | null
+          total_spent_amount?: number
+          acquisition_source?: string | null
         }
         Update: {
           id?: string
@@ -1100,6 +1137,8 @@ export type Database = {
           last_service_category_name?: string | null
           last_product_category_id?: string | null
           last_product_category_name?: string | null
+          total_spent_amount?: number
+          acquisition_source?: string | null
         }
         Relationships: [
           {
@@ -1123,6 +1162,7 @@ export type Database = {
           is_archived: boolean
           created_at: string
           updated_at: string
+          assigned_to: string | null
         }
         Insert: {
           id?: string
@@ -1135,6 +1175,7 @@ export type Database = {
           is_archived?: boolean
           created_at?: string
           updated_at?: string
+          assigned_to?: string | null
         }
         Update: {
           id?: string
@@ -1147,6 +1188,7 @@ export type Database = {
           is_archived?: boolean
           created_at?: string
           updated_at?: string
+          assigned_to?: string | null
         }
         Relationships: [
           {
@@ -1989,6 +2031,11 @@ export type Database = {
           archived_at: string | null
           created_at: string
           updated_at: string
+          stock_quantity: number | null
+          low_stock_threshold: number
+          deposit_amount: number | null
+          aftercare_notes: string | null
+          rebook_days: number | null
         }
         Insert: {
           id?: string
@@ -2010,6 +2057,11 @@ export type Database = {
           archived_at?: string | null
           created_at?: string
           updated_at?: string
+          stock_quantity?: number | null
+          low_stock_threshold?: number
+          deposit_amount?: number | null
+          aftercare_notes?: string | null
+          rebook_days?: number | null
         }
         Update: {
           id?: string
@@ -2031,6 +2083,11 @@ export type Database = {
           archived_at?: string | null
           created_at?: string
           updated_at?: string
+          stock_quantity?: number | null
+          low_stock_threshold?: number
+          deposit_amount?: number | null
+          aftercare_notes?: string | null
+          rebook_days?: number | null
         }
         Relationships: [
           {
@@ -2067,6 +2124,14 @@ export type Database = {
           cancelled_at: string | null
           created_at: string
           updated_at: string
+          subtotal_amount: number | null
+          discount_amount: number
+          amount_paid: number | null
+          payment_method: Database["public"]["Enums"]["visit_payment_method"] | null
+          payment_reference: string | null
+          checked_out_at: string | null
+          receipt_sent_at: string | null
+          stock_deducted: boolean
         }
         Insert: {
           id?: string
@@ -2085,6 +2150,14 @@ export type Database = {
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
+          subtotal_amount?: number | null
+          discount_amount?: number
+          amount_paid?: number | null
+          payment_method?: Database["public"]["Enums"]["visit_payment_method"] | null
+          payment_reference?: string | null
+          checked_out_at?: string | null
+          receipt_sent_at?: string | null
+          stock_deducted?: boolean
         }
         Update: {
           id?: string
@@ -2103,6 +2176,14 @@ export type Database = {
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
+          subtotal_amount?: number | null
+          discount_amount?: number
+          amount_paid?: number | null
+          payment_method?: Database["public"]["Enums"]["visit_payment_method"] | null
+          payment_reference?: string | null
+          checked_out_at?: string | null
+          receipt_sent_at?: string | null
+          stock_deducted?: boolean
         }
         Relationships: [
           {
@@ -2250,6 +2331,85 @@ export type Database = {
           },
         ]
       }
+      quick_replies: {
+        Row: {
+          id: string
+          business_id: string
+          shortcut: string
+          title: string
+          body: string
+          sort_order: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          business_id?: string
+          shortcut: string
+          title: string
+          body: string
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          shortcut?: string
+          title?: string
+          body?: string
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quick_replies_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      conversation_notes: {
+        Row: {
+          id: string
+          business_id: string
+          conversation_id: string
+          author_id: string | null
+          author_label: string
+          body: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id?: string
+          conversation_id: string
+          author_id?: string | null
+          author_label: string
+          body: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          conversation_id?: string
+          author_id?: string | null
+          author_label?: string
+          body?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversation_notes_conversation_fkey"
+            columns: ["business_id", "conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -2380,6 +2540,36 @@ export type Database = {
           p_items?: Json
           p_request_notes?: string | null
           p_intake_answers?: Json
+          p_source?: string | null
+        }
+        Returns: Json
+      }
+      public_booking_catalog: {
+        Args: {
+          p_slug: string
+        }
+        Returns: Json
+      }
+      public_booking_slots: {
+        Args: {
+          p_slug: string
+          p_from?: string | null
+          p_days?: number
+          p_duration_mins?: number | null
+        }
+        Returns: Json
+      }
+      submit_public_booking: {
+        Args: {
+          p_slug: string
+          p_full_name: string
+          p_phone_e164: string
+          p_slot_start: string
+          p_service_id?: string | null
+          p_email?: string | null
+          p_notes?: string | null
+          p_marketing_opt_in?: boolean
+          p_source?: string | null
         }
         Returns: Json
       }
@@ -2392,6 +2582,11 @@ export type Database = {
           p_request_notes?: string | null
           p_staff_notes?: string | null
           p_redeem_offer_id?: string | null
+          p_served_by?: string | null
+          p_payment_method?: Database["public"]["Enums"]["visit_payment_method"] | null
+          p_amount_paid?: number | null
+          p_discount_amount?: number | null
+          p_payment_reference?: string | null
         }
         Returns: string
       }
@@ -2530,6 +2725,7 @@ export type Database = {
           p_days?: number
           p_ignore_appointment_id?: string
           p_business_id?: string
+          p_duration_mins?: number | null
         }
         Returns: {
           slot_start: string
@@ -3417,6 +3613,7 @@ export type Database = {
       appointment_source:
         | "manual"
         | "whatsapp"
+        | "web"
       appointment_status:
         | "pending"
         | "confirmed"
@@ -3546,6 +3743,13 @@ export type Database = {
         | "deleted"
         | "limit_exceeded"
         | "archived"
+      visit_payment_method:
+        | "cash"
+        | "mtn_momo"
+        | "orange_money"
+        | "card"
+        | "bank_transfer"
+        | "other"
       visit_source:
         | "appointment"
         | "checkin_form"
@@ -3577,7 +3781,7 @@ export type Enums<T extends keyof PublicSchema["Enums"]> = PublicSchema["Enums"]
 export const Constants = {
   public: {
     Enums: {
-      appointment_source: ["manual", "whatsapp"],
+      appointment_source: ["manual", "whatsapp", "web"],
       appointment_status: ["pending", "confirmed", "checked_in", "in_progress", "completed", "cancelled", "no_show"],
       catalog_item_type: ["service", "product"],
       catalog_kind: ["service", "product", "mixed"],
@@ -3602,6 +3806,7 @@ export const Constants = {
       social_post_status: ["draft", "scheduled", "publishing", "published", "failed"],
       template_category: ["marketing", "utility", "authentication"],
       template_status: ["approved", "pending", "rejected", "paused", "disabled", "in_appeal", "pending_deletion", "deleted", "limit_exceeded", "archived"],
+      visit_payment_method: ["cash", "mtn_momo", "orange_money", "card", "bank_transfer", "other"],
       visit_source: ["appointment", "checkin_form", "manual"],
       visit_status: ["checked_in", "in_progress", "completed", "cancelled"],
       winback_offer_status: ["issued", "redeemed", "expired", "cancelled"],

@@ -54,8 +54,11 @@ export async function thankForRating(input: {
   recipient: WhatsAppRecipient
 }): Promise<void> {
   try {
-    const { data: settings } = await businessDb(input.businessId).from('business_settings').select('customer_language').maybeSingle()
-    const text = thankYouText(input.rating, customerLanguage(settings?.customer_language))
+    const { data: settings } = await businessDb(input.businessId)
+      .from('business_settings')
+      .select('customer_language, google_review_url')
+      .maybeSingle()
+    const text = thankYouText(input.rating, customerLanguage(settings?.customer_language), settings?.google_review_url)
     const sent = await sendAndRecord({
       businessId: input.businessId,
       conversationId: input.conversationId,

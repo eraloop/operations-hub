@@ -6,7 +6,15 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 import type { Database } from '@/lib/supabase/database.types'
 
-import type { InboxConversation, InboxFilters, InboxMessage, InboxTemplate } from './types'
+import type {
+  ConversationNote,
+  InboxContactContext,
+  InboxConversation,
+  InboxFilters,
+  InboxMessage,
+  InboxTemplate,
+  QuickReply,
+} from './types'
 
 type Client = SupabaseClient<Database>
 
@@ -18,6 +26,19 @@ export const MEDIA_URL_TTL_SECONDS = 3600
 
 export const MESSAGE_COLUMNS =
   'id, conversation_id, wamid, direction, type, content, media_url, payload, status, error_code, error_message, context_wamid, template_id, campaign_id, automation_routine_id, appointment_id, dedupe_key, from_business_app, edited_at, deleted_at, message_at, created_at'
+
+async function attachAssignees(client: Client, rows: Omit<InboxConversation, 'assigned_to'>[]): Promise<InboxConversation[]> {
+  if (!rows.length) return []
+  const { data } = await client
+    .from('conversations')
+    .select('id, assigned_to')
+    .in(
+      'id',
+      rows.map((r) => r.id),
+    )
+  const map = new Map((data ?? []).map((r) => [r.id, r.assigned_to]))
+  return rows.map((row) => ({ ...row, assigned_to: map.get(row.id) ?? null }))
+}
 
 export async function fetchConversations(
   client: Client,
@@ -33,13 +54,80 @@ export async function fetchConversations(
     p_limit: options.limit ?? CONVERSATIONS_PAGE_SIZE,
   })
   if (error) throw new Error(`Could not load conversations: ${error.message}`)
-  return (data ?? []) as InboxConversation[]
+  return attachAssignees(client, (data ?? []) as Omit<InboxConversation, 'assigned_to'>[])
 }
 
 export async function fetchConversation(client: Client, id: string): Promise<InboxConversation | null> {
   const { data, error } = await client.rpc('inbox_conversations', { p_conversation_id: id })
   if (error) throw new Error(`Could not load the conversation: ${error.message}`)
-  return ((data ?? [])[0] as InboxConversation | undefined) ?? null
+  const row = (data ?? [])[0] as Omit<InboxConversation, 'assigned_to'> | undefined
+  if (!row) return null
+  const enriched = await attachAssignees(client, [row])
+  return enriched[0] ?? null
+}
+
+export async function fetchQuickReplies(client: Client): Promise<QuickReply[]> {
+  const { data, error } = await client
+    .from('quick_replies')
+    .select('id, shortcut, title, body, sort_order')
+    .order('sort_order')
+    .order('shortcut')
+  if (error) return []
+  return data ?? []
+}
+
+export async function fetchConversationNotes(client: Client, conversationId: string): Promise<ConversationNote[]> {
+  const { data, error } = await client
+    .from('conversation_notes')
+    .select('id, conversation_id, author_id, author_label, body, created_at')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: true })
+  if (error) return []
+  return data ?? []
+}
+
+export async function fetchContactContext(
+  client: Client,
+  contactId: string,
+  includeSpend: boolean,
+): Promise<InboxContactContext> {
+  const nowIso = new Date().toISOString()
+  const todayIso = nowIso.slice(0, 10)
+  const [contact, appointment, offer] = await Promise.all([
+    client
+      .from('contacts')
+      .select('total_visits_count, total_spent_amount, last_service_name, last_visit_at, acquisition_source, notes')
+      .eq('id', contactId)
+      .maybeSingle(),
+    client
+      .from('appointments')
+      .select('id, service_name, start_time, status')
+      .eq('contact_id', contactId)
+      .in('status', ['pending', 'confirmed', 'checked_in', 'in_progress'])
+      .gt('start_time', nowIso)
+      .order('start_time', { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+    client
+      .from('winback_offers')
+      .select('id, code, discount_percent, service_or_category, valid_until')
+      .eq('contact_id', contactId)
+      .eq('status', 'issued')
+      .gte('valid_until', todayIso)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ])
+  return {
+    total_visits_count: contact.data?.total_visits_count ?? 0,
+    total_spent_amount: includeSpend ? (contact.data?.total_spent_amount ?? 0) : null,
+    last_service_name: contact.data?.last_service_name ?? null,
+    last_visit_at: contact.data?.last_visit_at ?? null,
+    acquisition_source: contact.data?.acquisition_source ?? null,
+    notes: contact.data?.notes ?? null,
+    upcomingAppointment: appointment.data ?? null,
+    activeOffer: offer.data ?? null,
+  }
 }
 
 /** The newest messages, oldest first. */

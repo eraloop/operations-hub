@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronLeftIcon, ChevronRightIcon, MessageCircleIcon, PlusIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, GlobeIcon, MessageCircleIcon, PlusIcon } from 'lucide-react'
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -29,7 +29,7 @@ import {
 import { cn } from '@/lib/utils'
 
 import { setAppointmentStatus } from '../actions'
-import { AppointmentDialog, type DialogState } from './appointment-dialog'
+import { AppointmentDialog, type CatalogServiceOption, type DialogState, type TeamMemberOption } from './appointment-dialog'
 import { STATUS_LABELS, STATUS_STYLES, type CalendarItem } from './status'
 
 export interface CalendarRule extends Rule {
@@ -51,6 +51,8 @@ export function AppointmentsCalendar({
   rules,
   closed,
   services,
+  catalogServices,
+  teamMembers,
   showCancelled,
   initialContact,
 }: {
@@ -66,6 +68,8 @@ export function AppointmentsCalendar({
   rules: CalendarRule[]
   closed: ClosedRange[]
   services: string[]
+  catalogServices: CatalogServiceOption[]
+  teamMembers: TeamMemberOption[]
   showCancelled: boolean
   /** From /appointments?new=<contact id>: open the booking dialog for this contact. */
   initialContact: PickedContact | null
@@ -125,6 +129,7 @@ export function AppointmentsCalendar({
                   <span className="font-medium">{item.display_name}</span>
                   {item.service_name ? <span className="text-muted-foreground">· {item.service_name}</span> : null}
                   {item.source === 'whatsapp' ? <MessageCircleIcon className="size-3.5 text-emerald-600" aria-label="Booked on WhatsApp" /> : null}
+                  {item.source === 'web' ? <GlobeIcon className="size-3.5 text-sky-600" aria-label="Booked online" /> : null}
                   <span className="ml-auto flex gap-1">
                     <Button size="sm" disabled={confirming} onClick={() => confirm(item.id)}>
                       Confirm
@@ -191,7 +196,14 @@ export function AppointmentsCalendar({
         />
       )}
 
-      <AppointmentDialog state={dialog} onClose={() => setDialog(null)} services={services} timeZone={timeZone} />
+      <AppointmentDialog
+        state={dialog}
+        onClose={() => setDialog(null)}
+        services={services}
+        catalogServices={catalogServices}
+        teamMembers={teamMembers}
+        timeZone={timeZone}
+      />
     </div>
   )
 }
@@ -211,6 +223,7 @@ function Block({ item, timeZone, compact, onOpen }: { item: CalendarItem; timeZo
       <span className="font-medium tabular-nums">{clock(start.minutes)}</span> <span className="font-medium">{item.display_name}</span>
       {!compact && item.service_name ? <span className="block truncate opacity-80">{item.service_name}</span> : null}
       {item.source === 'whatsapp' ? <MessageCircleIcon className="absolute top-0.5 right-0.5 size-3 opacity-60" aria-hidden /> : null}
+      {item.source === 'web' ? <GlobeIcon className="absolute top-0.5 right-0.5 size-3 opacity-60" aria-hidden /> : null}
     </button>
   )
 }
