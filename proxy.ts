@@ -28,6 +28,9 @@ const runtimeEnv = (name: string) => process.env[name] ?? ''
  * their membership on every request.
  */
 export async function proxy(request: NextRequest) {
+  if (/^\/tiktok[A-Za-z0-9_-]*\.txt$/.test(request.nextUrl.pathname)) {
+    return NextResponse.rewrite(new URL('/tiktok-developers-site-verification.txt', request.url))
+  }
   let response = NextResponse.next({ request })
   const supabaseUrl = runtimeEnv('NEXT_PUBLIC_SUPABASE_URL')
   const supabaseKey = runtimeEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY')
