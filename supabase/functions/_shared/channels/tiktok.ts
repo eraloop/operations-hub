@@ -216,11 +216,39 @@ export async function startTikTokVideoUpload(
       },
     }),
   })
-  const initJson = (await initRes.json().catch(() => ({}))) as {
+  let initJson = (await initRes.json().catch(() => ({}))) as {
     data?: { publish_id?: string; upload_url?: string }
     error?: { code?: string; message?: string }
   }
-  if (!initRes.ok || (initJson.error?.code && initJson.error.code !== 'ok') || !initJson.data?.publish_id || !initJson.data?.upload_url) {
+
+  // Unaudited / Sandbox apps cannot Direct Post to public/Business accounts;
+  // automatically fall back to Inbox draft upload (video.upload scope) so the
+  // creator receives the video in their TikTok app notifications to publish.
+  if (initJson.error?.code === 'unaudited_client_can_only_post_to_private_accounts') {
+    const inboxRes = await fetchWithTimeout(fetchFn, `${TIKTOK_API_BASE}/post/publish/inbox/video/init/`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+      },
+      body: JSON.stringify({
+        source_info: {
+          source: 'FILE_UPLOAD',
+          video_size: videoSize,
+          chunk_size: chunkSize,
+          total_chunk_count: totalChunks,
+        },
+      }),
+    })
+    initJson = (await inboxRes.json().catch(() => ({}))) as typeof initJson
+    if (!inboxRes.ok || (initJson.error?.code && initJson.error.code !== 'ok') || !initJson.data?.publish_id || !initJson.data?.upload_url) {
+      const code = initJson.error?.code ? `[${initJson.error.code}] ` : ''
+      throw new ChannelApiError(
+        `${code}${initJson.error?.message ?? `TikTok inbox upload init failed (HTTP ${inboxRes.status})`}`,
+        { status: inboxRes.status },
+      )
+    }
+  } else if (!initRes.ok || (initJson.error?.code && initJson.error.code !== 'ok') || !initJson.data?.publish_id || !initJson.data?.upload_url) {
     const code = initJson.error?.code ? `[${initJson.error.code}] ` : ''
     throw new ChannelApiError(
       `${code}${initJson.error?.message ?? `TikTok video init failed (HTTP ${initRes.status})`}`,
@@ -286,9 +314,40 @@ export async function startTikTokPhotoPost(
       },
     }),
   })
-  const json = (await res.json().catch(() => ({}))) as {
+  let json = (await res.json().catch(() => ({}))) as {
     data?: { publish_id?: string }
     error?: { code?: string; message?: string }
+  }
+  if (json.error?.code === 'unaudited_client_can_only_post_to_private_accounts') {
+    const inboxRes = await fetchWithTimeout(fetchFn, `${TIKTOK_API_BASE}/post/publish/content/init/`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+      },
+      body: JSON.stringify({
+        post_mode: 'MEDIA_UPLOAD',
+        media_type: 'PHOTO',
+        post_info: {
+          title,
+          description: input.caption.slice(0, 4000),
+          disable_comment: false,
+        },
+        source_info: {
+          source: 'PULL_FROM_URL',
+          photo_cover_index: 0,
+          photo_images: input.photoUrls,
+        },
+      }),
+    })
+    json = (await inboxRes.json().catch(() => ({}))) as typeof json
+    if (!inboxRes.ok || (json.error?.code && json.error.code !== 'ok') || !json.data?.publish_id) {
+      const code = json.error?.code ? `[${json.error.code}] ` : ''
+      throw new ChannelApiError(`${code}${json.error?.message ?? `TikTok photo inbox upload failed (HTTP ${inboxRes.status})`}`, {
+        status: inboxRes.status,
+      })
+    }
+    return json.data.publish_id
   }
   if (!res.ok || (json.error?.code && json.error.code !== 'ok') || !json.data?.publish_id) {
     const code = json.error?.code ? `[${json.error.code}] ` : ''
