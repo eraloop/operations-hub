@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { staffOf } from '@/lib/auth'
-import { getChannelAppCredentials } from '@/lib/server/channel-credentials'
+import { getTikTokAppForBusiness } from '@/lib/server/channel-credentials'
 import { requestOrigin } from '@/lib/server/origin'
 import { supabaseAdmin } from '@/lib/server/supabase-admin'
 import { exchangeTikTokCode, getTikTokProfile } from '@/supabase/functions/_shared/channels/tiktok'
@@ -34,14 +34,14 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const creds = await getChannelAppCredentials()
-    if (!creds.tiktokClientKey || !creds.tiktokClientSecret) {
-      return finish({ oauth_error: 'TikTok OAuth is not configured on the platform.' })
+    const creds = await getTikTokAppForBusiness(businessId)
+    if (!creds.clientKey || !creds.clientSecret) {
+      return finish({ oauth_error: 'TikTok Client ID & Client Secret are not configured.' })
     }
     const redirectUri = `${origin}/api/oauth/tiktok/callback`
     const tokens = await exchangeTikTokCode({
-      clientKey: creds.tiktokClientKey,
-      clientSecret: creds.tiktokClientSecret,
+      clientKey: creds.clientKey,
+      clientSecret: creds.clientSecret,
       code,
       redirectUri,
     })

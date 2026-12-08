@@ -1,4 +1,5 @@
 import { ChannelApiError } from '../channels/errors.ts'
+import { instagramGraphClient, refreshInstagramToken } from '../channels/instagram.ts'
 import {
   createLinkedInPost,
   getLinkedInVideoStatus,
@@ -98,7 +99,10 @@ export async function runSocialPosts(ctx: JobContext): Promise<SocialRunSummary>
     }
     const wantsMeta = post.platforms.includes('facebook') || post.platforms.includes('instagram')
     const wantsOther =
-      post.platforms.includes('tiktok') || post.platforms.includes('linkedin') || post.platforms.includes('website')
+      post.platforms.includes('instagram') ||
+      post.platforms.includes('tiktok') ||
+      post.platforms.includes('linkedin') ||
+      post.platforms.includes('website')
 
     let connection: BusinessConnection | null = null
     let channels: ChannelCredentials | null = null
@@ -195,6 +199,22 @@ async function ensureLinkedInToken(ctx: JobContext, businessId: string, channels
   return channels.linkedinToken
 }
 
+async function ensureInstagramToken(ctx: JobContext, businessId: string, channels: ChannelCredentials): Promise<string> {
+  if (!channels.instagramToken) throw new ChannelApiError('Instagram is not connected (Settings)', { retryable: false })
+  if (tokenExpiringSoon(channels.instagramAccessEndsAt, ctx.now())) {
+    const refreshed = await refreshInstagramToken(channels.instagramToken, ctx.fetch)
+    channels.instagramToken = refreshed.accessToken
+    channels.instagramAccessEndsAt = refreshed.accessEndsAt
+    await ctx.store.saveInstagramTokens({
+      businessId,
+      instagramId: channels.instagramAccountId ?? '',
+      accessToken: refreshed.accessToken,
+      accessEndsAt: refreshed.accessEndsAt,
+    })
+  }
+  return channels.instagramToken
+}
+
 async function publishPost(
   ctx: JobContext,
   connection: BusinessConnection | null,
@@ -244,15 +264,25 @@ async function publishPost(
   }
 
   // -------------------------------------------------------------------------
-  // 2. Instagram
+  // 2. Instagram (Instagram Login via graph.instagram.com, or Page-linked FB Login)
   // -------------------------------------------------------------------------
   let instagramDone = !wants('instagram') || Boolean(post.ig_media_id)
   let instagramProcessing = false
   if (!instagramDone) {
     try {
-      const graph = connection?.social
+      let graph: GraphClient | null = null
+      let igUserId: string | null = null
+
+      if (channels?.instagramToken && channels.instagramAccountId) {
+        const igToken = await ensureInstagramToken(ctx, post.business_id, channels)
+        graph = instagramGraphClient(igToken, ctx.fetch)
+        igUserId = channels.instagramAccountId
+      } else {
+        graph = connection?.social ?? null
+        igUserId = connection?.credentials.instagramAccountId ?? null
+      }
+
       if (!graph) throw new Error(NOT_CONNECTED)
-      const igUserId = connection?.credentials.instagramAccountId
       if (!igUserId) throw new Error('No Instagram account is connected (Settings)')
 
       let containerId = post.ig_container_id

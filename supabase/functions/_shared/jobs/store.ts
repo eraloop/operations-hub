@@ -19,6 +19,8 @@ export interface WorkerCredentials {
   whatsappToken: string | null
   /** For its Facebook Page and Instagram account. */
   socialToken: string | null
+  /** For standalone Instagram Login (graph.instagram.com). */
+  instagramToken: string | null
   whatsappPhoneNumberId: string | null
   facebookPageId: string | null
   instagramAccountId: string | null
@@ -51,6 +53,12 @@ export interface ChannelCredentials {
   blogCtaEnabled: boolean
   whatsappNumber: string | null
   customerLanguage: 'en' | 'fr'
+  instagramAppId: string | null
+  instagramAppSecret: string | null
+  instagramAccountId: string | null
+  instagramUsername: string | null
+  instagramToken: string | null
+  instagramAccessEndsAt: string | null
 }
 
 export interface TemplateWork {
@@ -99,10 +107,8 @@ export interface CampaignWork {
 export interface ClaimedRecipient {
   recipientId: string
   contactId: string
-  /** A reservation from an earlier attempt that never reached Meta; reused instead of queueing a new one. */
   messageId: string | null
   attempts: number
-  /** The contacts row: what the campaign's variable mapping reads from. */
   contact: Record<string, unknown>
 }
 
@@ -237,6 +243,7 @@ export interface JobStore {
   updateSocialPost(postId: string, patch: SocialPostPatch): Promise<void>
   /** Hands a claimed post back untouched (the run ran out of time). */
   releaseSocialPost(post: SocialPost): Promise<void>
+  saveInstagramTokens(input: { businessId: string; instagramId: string; accessToken: string; accessEndsAt: string }): Promise<void>
 
   // Files of deleted conversations
   claimFileRemovals(limit: number): Promise<FileRemoval[]>
@@ -294,6 +301,7 @@ export function createSupabaseJobStore(db: SupabaseClient<Database>): JobStore {
         appSecret: data?.meta_app_secret || null,
         whatsappToken: data?.whatsapp_token || null,
         socialToken: data?.social_token || null,
+        instagramToken: data?.instagram_token || null,
         whatsappPhoneNumberId: data?.whatsapp_phone_number_id || null,
         facebookPageId: data?.facebook_page_id || null,
         instagramAccountId: data?.instagram_business_account_id || null,
@@ -340,7 +348,23 @@ export function createSupabaseJobStore(db: SupabaseClient<Database>): JobStore {
         blogCtaEnabled: meta?.blog_cta_enabled !== false,
         whatsappNumber: meta?.whatsapp_phone_number_id ? meta.whatsapp_display_phone_number || null : null,
         customerLanguage: meta?.customer_language === 'fr' ? 'fr' : 'en',
+        instagramAppId: data?.instagram_app_id || null,
+        instagramAppSecret: data?.instagram_app_secret || null,
+        instagramAccountId: data?.instagram_account_id || null,
+        instagramUsername: data?.instagram_username || null,
+        instagramToken: data?.instagram_token || null,
+        instagramAccessEndsAt: data?.instagram_access_ends_at || null,
       }
+    },
+
+    async saveInstagramTokens(input) {
+      const { error } = await db.rpc('save_instagram_connection', {
+        p_business_id: input.businessId,
+        p_instagram_id: input.instagramId,
+        p_access_token: input.accessToken,
+        p_access_ends_at: input.accessEndsAt,
+      })
+      check(error, 'save refreshed Instagram tokens')
     },
 
     async saveTikTokTokens(input) {

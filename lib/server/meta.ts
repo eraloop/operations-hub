@@ -20,8 +20,10 @@ export interface BusinessCredentials {
   whatsappToken: string | null
   /** Two-step verification PIN its number was registered with here. */
   whatsappPin: string | null
-  /** For its Facebook Page and Instagram account. */
+  /** For its Facebook Page and Page-linked Instagram account. */
   socialToken: string | null
+  /** For standalone Instagram Login (graph.instagram.com). */
+  instagramToken: string | null
   whatsappBusinessAccountId: string | null
   whatsappPhoneNumberId: string | null
   facebookPageId: string | null
@@ -36,6 +38,7 @@ const LABELS: Record<Exclude<keyof BusinessCredentials, 'isActive'> | 'webhookVe
   whatsappToken: 'WhatsApp access token',
   whatsappPin: 'two-step verification PIN',
   socialToken: 'Facebook and Instagram access token',
+  instagramToken: 'Instagram access token',
   webhookVerifyToken: 'webhook verify token',
   whatsappBusinessAccountId: 'WhatsApp Business Account ID',
   whatsappPhoneNumberId: 'WhatsApp phone number ID',
@@ -110,6 +113,7 @@ const businesses = cached(async (businessId: string): Promise<BusinessCredential
     whatsappToken: data?.whatsapp_token || null,
     whatsappPin: data?.whatsapp_pin || null,
     socialToken: data?.social_token || null,
+    instagramToken: data?.instagram_token || null,
     whatsappBusinessAccountId: data?.whatsapp_business_account_id || null,
     whatsappPhoneNumberId: data?.whatsapp_phone_number_id || null,
     facebookPageId: data?.facebook_page_id || null,

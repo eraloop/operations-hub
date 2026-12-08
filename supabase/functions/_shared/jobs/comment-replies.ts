@@ -32,10 +32,15 @@ export async function runCommentReplies(ctx: JobContext): Promise<CommentReplySu
     }
     let result
     try {
-      const { social } = await ctx.business(reply.businessId)
-      result = social
-        ? await deliverCommentReply(social, reply, pageTokens)
-        : { sent: false, error: 'Facebook and Instagram are not connected any more.', publicStatus: null }
+      const { social, credentials } = await ctx.business(reply.businessId)
+      const igLogin =
+        credentials.instagramToken && credentials.instagramAccountId
+          ? { accountId: credentials.instagramAccountId, accessToken: credentials.instagramToken }
+          : null
+      result =
+        social || (reply.platform === 'instagram' && igLogin)
+          ? await deliverCommentReply(social, reply, pageTokens, igLogin)
+          : { sent: false, error: 'Facebook and Instagram are not connected any more.', publicStatus: null }
     } catch (error) {
       result = { sent: false, error: errorText(error), retry: true, publicStatus: null }
     }

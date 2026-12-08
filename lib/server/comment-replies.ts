@@ -54,9 +54,15 @@ export async function sendCommentReplies(ids: number[]): Promise<void> {
       let outcome
       try {
         const credentials = await getBusinessCredentials(reply.businessId)
-        outcome = credentials.socialToken
-          ? await deliverCommentReply(graphClientFor(credentials.socialToken, credentials.appSecret), reply, pageTokens)
-          : { sent: false, error: 'Facebook and Instagram are not connected any more.', publicStatus: null }
+        const igLogin =
+          credentials.instagramToken && credentials.instagramAccountId
+            ? { accountId: credentials.instagramAccountId, accessToken: credentials.instagramToken }
+            : null
+        const graph = credentials.socialToken ? graphClientFor(credentials.socialToken, credentials.appSecret) : null
+        outcome =
+          graph || (reply.platform === 'instagram' && igLogin)
+            ? await deliverCommentReply(graph, reply, pageTokens, igLogin)
+            : { sent: false, error: 'Facebook and Instagram are not connected any more.', publicStatus: null }
       } catch (error) {
         outcome = { sent: false, error: error instanceof Error ? error.message : String(error), retry: true, publicStatus: null }
       }

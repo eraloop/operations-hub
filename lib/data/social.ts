@@ -70,6 +70,16 @@ export async function getSocialSettings(supabase: ServerClient): Promise<SocialS
     }
   }
 
+  const allowedMeta = commentRepliesAllowed(data.token_scopes ?? [])
+  const hasInstagramLogin = Boolean(data.instagram_token_vault_id && data.instagram_business_account_id)
+  const instagramAccount: SocialAccount = hasInstagramLogin
+    ? {
+        connected: true,
+        name: data.instagram_username ? `@${data.instagram_username}` : connection.instagram?.username ? `@${connection.instagram.username}` : null,
+        warning: data.instagram_notice,
+      }
+    : account(data.instagram_business_account_id, 'instagramAccount', 'instagram_content_publish', 'Instagram account')
+
   return {
     timeZone: data.timezone,
     businessName: data.business_name,
@@ -78,11 +88,14 @@ export async function getSocialSettings(supabase: ServerClient): Promise<SocialS
     commentReplies: {
       whatsappNumber: data.whatsapp_phone_number_id ? data.whatsapp_display_phone_number : null,
       language: data.customer_language,
-      allowed: commentRepliesAllowed(data.token_scopes ?? []),
+      allowed: {
+        facebook: allowedMeta.facebook,
+        instagram: allowedMeta.instagram || hasInstagramLogin,
+      },
     },
     accounts: {
       facebook: account(data.facebook_page_id, 'facebookPage', 'pages_manage_posts', 'Facebook Page'),
-      instagram: account(data.instagram_business_account_id, 'instagramAccount', 'instagram_content_publish', 'Instagram account'),
+      instagram: instagramAccount,
       tiktok: {
         connected: Boolean(data.tiktok_token_vault_id),
         name: data.tiktok_username ? `@${data.tiktok_username}` : (data.tiktok_display_name ?? null),

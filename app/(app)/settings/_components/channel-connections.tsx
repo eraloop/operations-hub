@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 
 import { PlatformMark } from '@/app/(app)/social/_components/post-bits'
+import { CopyButton } from '@/components/copy-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -21,6 +22,7 @@ import {
   disconnectLinkedInAction,
   disconnectTikTokAction,
   disconnectWebsiteAction,
+  saveBusinessTikTokAppAction,
   saveTikTokPrivacy,
   saveWebsiteConnectionAction,
 } from '../actions'
@@ -31,6 +33,9 @@ export function TikTokConnectionCard({
   displayName,
   privacyLevel,
   oauthAvailable,
+  businessClientKey,
+  hasBusinessSecret,
+  redirectUri,
   isOwner,
 }: {
   connected: boolean
@@ -38,11 +43,19 @@ export function TikTokConnectionCard({
   displayName: string | null
   privacyLevel: string
   oauthAvailable: boolean
+  businessClientKey: string | null
+  hasBusinessSecret: boolean
+  redirectUri: string
   isOwner: boolean
 }) {
+  const [showAppForm, setShowAppForm] = useState(false)
   const [showManual, setShowManual] = useState(false)
+  const [clientKey, setClientKey] = useState(businessClientKey ?? '')
+  const [clientSecret, setClientSecret] = useState('')
   const [token, setToken] = useState('')
   const [pending, startTransition] = useTransition()
+
+  const canLaunchOAuth = oauthAvailable || Boolean(businessClientKey && hasBusinessSecret)
 
   function saveManual() {
     startTransition(async () => {
@@ -52,6 +65,17 @@ export function TikTokConnectionCard({
         setToken('')
         setShowManual(false)
       } else toast.error(res.message)
+    })
+  }
+
+  function saveAndConnectApp() {
+    startTransition(async () => {
+      const res = await saveBusinessTikTokAppAction({ clientKey, clientSecret })
+      if (res.ok) {
+        window.location.assign(new URL('/api/oauth/tiktok', window.location.origin).toString())
+      } else {
+        toast.error(res.message)
+      }
     })
   }
 
@@ -121,15 +145,57 @@ export function TikTokConnectionCard({
 
         {isOwner ? (
           <div className="flex flex-wrap items-center gap-2">
-            {oauthAvailable ? (
+            {canLaunchOAuth ? (
               <Button nativeButton={false} render={<a href="/api/oauth/tiktok" />}>
                 {connected ? 'Reconnect TikTok' : 'Connect TikTok'}
               </Button>
             ) : null}
-            <Button type="button" variant="outline" size="sm" onClick={() => setShowManual((v) => !v)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowAppForm((v) => !v)}>
               <KeyRoundIcon />
-              {showManual ? 'Hide token form' : 'Connect with access token'}
+              {showAppForm ? 'Hide Client ID & Secret' : 'Connect with Client ID & Secret'}
             </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setShowManual((v) => !v)}>
+              {showManual ? 'Hide token form' : 'Use access token'}
+            </Button>
+          </div>
+        ) : null}
+
+        {isOwner && showAppForm ? (
+          <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3">
+            <div className="flex flex-col gap-1 text-xs">
+              <span className="font-medium">TikTok Redirect URI (add this in TikTok Developer Portal)</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1">{redirectUri}</code>
+                <CopyButton value={redirectUri} label="Copy" />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="tiktok-biz-key">TikTok Client ID (Client Key)</FieldLabel>
+                <Input
+                  id="tiktok-biz-key"
+                  placeholder="aw…"
+                  value={clientKey}
+                  onChange={(e) => setClientKey(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="tiktok-biz-secret">TikTok Client Secret</FieldLabel>
+                <Input
+                  id="tiktok-biz-secret"
+                  type="password"
+                  placeholder={hasBusinessSecret ? 'Stored in Vault — enter to replace' : 'Paste Client Secret'}
+                  value={clientSecret}
+                  onChange={(e) => setClientSecret(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="flex justify-end">
+              <Button size="sm" disabled={pending || !clientKey.trim()} onClick={saveAndConnectApp}>
+                {pending ? <Spinner /> : null}
+                Save & Connect TikTok
+              </Button>
+            </div>
           </div>
         ) : null}
 

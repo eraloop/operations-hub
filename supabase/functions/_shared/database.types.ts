@@ -467,6 +467,12 @@ export type Database = {
           booking_deposit_instructions: string | null
           google_review_url: string | null
           blog_cta_enabled: boolean
+          instagram_token_vault_id: string | null
+          instagram_access_ends_at: string | null
+          instagram_username: string | null
+          instagram_notice: string | null
+          tiktok_client_key: string | null
+          tiktok_client_secret_vault_id: string | null
         }
         Insert: {
           business_id: string
@@ -1668,6 +1674,8 @@ export type Database = {
           tiktok_client_secret_vault_id: string | null
           linkedin_client_id: string | null
           linkedin_client_secret_vault_id: string | null
+          instagram_app_id: string | null
+          instagram_app_secret_vault_id: string | null
         }
         Insert: {
           id?: number
@@ -1692,6 +1700,8 @@ export type Database = {
           tiktok_client_secret_vault_id?: string | null
           linkedin_client_id?: string | null
           linkedin_client_secret_vault_id?: string | null
+          instagram_app_id?: string | null
+          instagram_app_secret_vault_id?: string | null
         }
         Update: {
           id?: number
@@ -1716,6 +1726,8 @@ export type Database = {
           tiktok_client_secret_vault_id?: string | null
           linkedin_client_id?: string | null
           linkedin_client_secret_vault_id?: string | null
+          instagram_app_id?: string | null
+          instagram_app_secret_vault_id?: string | null
         }
         Relationships: []
       }
@@ -2430,6 +2442,41 @@ export type Database = {
           tiktok_domain_verification: string | null
           linkedin_client_id: string | null
           linkedin_client_secret: string | null
+          instagram_app_id: string | null
+          instagram_app_secret: string | null
+        }[]
+      }
+      save_instagram_connection: {
+        Args: {
+          p_business_id: string
+          p_instagram_id: string
+          p_username?: string | null
+          p_access_token?: string | null
+          p_access_ends_at?: string | null
+        }
+        Returns: undefined
+      }
+      disconnect_instagram: {
+        Args: {
+          p_business_id: string
+        }
+        Returns: undefined
+      }
+      save_business_tiktok_app: {
+        Args: {
+          p_business_id: string
+          p_client_key: string
+          p_client_secret?: string | null
+        }
+        Returns: undefined
+      }
+      get_business_tiktok_app: {
+        Args: {
+          p_business_id: string
+        }
+        Returns: {
+          tiktok_client_key: string | null
+          tiktok_client_secret: string | null
         }[]
       }
       save_tiktok_connection: {
@@ -2521,6 +2568,12 @@ export type Database = {
           website_username: string | null
           website_default_status: string
           website_secret: string | null
+          instagram_app_id: string | null
+          instagram_app_secret: string | null
+          instagram_account_id: string | null
+          instagram_username: string | null
+          instagram_token: string | null
+          instagram_access_ends_at: string | null
         }[]
       }
       public_checkin_catalog: {
@@ -3099,6 +3152,7 @@ export type Database = {
           whatsapp_token: string
           whatsapp_pin: string
           social_token: string
+          instagram_token: string | null
           whatsapp_business_account_id: string
           whatsapp_phone_number_id: string
           facebook_page_id: string

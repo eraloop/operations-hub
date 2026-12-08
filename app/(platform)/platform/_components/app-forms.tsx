@@ -15,6 +15,7 @@ import {
   generateVerifyToken,
   saveAppSecret,
   saveChannelOAuthApps,
+  saveInstagramAppSecret,
   saveLegalDetails,
   saveLinkedInClientSecret,
   savePlatformApp,
@@ -85,13 +86,22 @@ export function PlatformSecretsCard({ configured }: { configured: { appSecret: b
 }
 
 const CHANNEL_OAUTH_FIELDS: readonly TextField[] = [
-  { name: 'tiktok_client_key', label: 'TikTok Client Key', hint: 'TikTok for Developers → Manage apps → Login Kit & Content Posting API.' },
+  {
+    name: 'tiktok_client_key',
+    label: 'TikTok Client ID (Client Key)',
+    hint: 'TikTok for Developers → Manage apps → Login Kit & Content Posting API.',
+  },
   {
     name: 'tiktok_domain_verification',
     label: 'TikTok domain verification token (optional)',
     hint: 'Served automatically at /tiktok-developers-site-verification.txt so TikTok photo carousels work.',
   },
   { name: 'linkedin_client_id', label: 'LinkedIn Client ID', hint: 'LinkedIn Developer Portal → Auth → Application credentials.' },
+  {
+    name: 'instagram_app_id',
+    label: 'Instagram App ID (Instagram Login)',
+    hint: 'Meta App Dashboard → Instagram API with Instagram Login → App ID (lets businesses connect Instagram without a Facebook Page).',
+  },
 ]
 
 export function ChannelOAuthCard({
@@ -100,17 +110,18 @@ export function ChannelOAuthCard({
   secretsConfigured,
 }: {
   origin: string
-  initial: { tiktok_client_key: string; tiktok_domain_verification: string; linkedin_client_id: string }
-  secretsConfigured: { tiktokSecret: boolean; linkedinSecret: boolean }
+  initial: { tiktok_client_key: string; tiktok_domain_verification: string; linkedin_client_id: string; instagram_app_id: string }
+  secretsConfigured: { tiktokSecret: boolean; linkedinSecret: boolean; instagramSecret: boolean }
 }) {
   const tiktokRedirect = `${origin}/api/oauth/tiktok/callback`
   const linkedinRedirect = `${origin}/api/oauth/linkedin/callback`
+  const instagramRedirect = `${origin}/api/oauth/instagram/callback`
 
   return (
     <div className="flex flex-col gap-6">
       <TextForm
-        title="TikTok & LinkedIn OAuth apps"
-        description="Lets client businesses connect their TikTok and LinkedIn accounts in one click from Settings."
+        title="Instagram Login, TikTok & LinkedIn OAuth apps"
+        description="Lets client businesses connect Instagram (without a Facebook Page), TikTok, and LinkedIn in one click from Settings."
         fields={CHANNEL_OAUTH_FIELDS}
         initial={initial}
         action={saveChannelOAuthApps}
@@ -118,7 +129,7 @@ export function ChannelOAuthCard({
       />
       <Card>
         <CardHeader>
-          <CardTitle>TikTok & LinkedIn client secrets & redirect URLs</CardTitle>
+          <CardTitle>OAuth client secrets & redirect URLs</CardTitle>
           <CardDescription>Add these redirect URLs in each developer portal and store the client secrets in Vault.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
@@ -150,6 +161,21 @@ export function ChannelOAuthCard({
             hint="Stored encrypted in Supabase Vault."
             configured={secretsConfigured.linkedinSecret}
             action={saveLinkedInClientSecret}
+          />
+          <Separator />
+          <div className="flex flex-col gap-2 text-sm">
+            <span className="font-medium">Instagram Login OAuth Redirect URI</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-3 py-1.5 text-xs">{instagramRedirect}</code>
+              <CopyButton value={instagramRedirect} label="Copy" />
+            </div>
+          </div>
+          <SecretForm
+            kind="instagram_app_secret"
+            label="Instagram App Secret"
+            hint="Stored encrypted in Supabase Vault."
+            configured={secretsConfigured.instagramSecret}
+            action={saveInstagramAppSecret}
           />
         </CardContent>
       </Card>

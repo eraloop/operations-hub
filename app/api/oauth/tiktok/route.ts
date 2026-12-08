@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 
 import { getCurrentUser } from '@/lib/auth'
-import { getChannelAppCredentials } from '@/lib/server/channel-credentials'
+import { getTikTokAppForBusiness } from '@/lib/server/channel-credentials'
 import { requestOrigin } from '@/lib/server/origin'
 import { tiktokAuthorizeUrl } from '@/supabase/functions/_shared/channels/tiktok'
 
@@ -18,9 +18,9 @@ export async function GET() {
     return back('oauth_error=Only+the+business+owner+can+connect+TikTok')
   }
 
-  const creds = await getChannelAppCredentials()
-  if (!creds.tiktokClientKey || !creds.tiktokClientSecret) {
-    return back('oauth_error=TikTok+OAuth+is+not+configured+on+the+platform+yet')
+  const creds = await getTikTokAppForBusiness(user.business.id)
+  if (!creds.clientKey || !creds.clientSecret) {
+    return back('oauth_error=Enter+your+TikTok+Client+ID+and+Client+Secret+first')
   }
 
   const state = randomBytes(20).toString('hex')
@@ -35,7 +35,7 @@ export async function GET() {
 
   const redirectUri = `${origin}/api/oauth/tiktok/callback`
   return NextResponse.redirect(
-    tiktokAuthorizeUrl({ clientKey: creds.tiktokClientKey, redirectUri, state }),
+    tiktokAuthorizeUrl({ clientKey: creds.clientKey, redirectUri, state }),
   )
 }
 

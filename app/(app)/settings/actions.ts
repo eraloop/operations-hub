@@ -13,7 +13,7 @@ import type { ConnectionReport } from '@/lib/meta/health'
 import { SignupError } from '@/lib/meta/login'
 import { isCountryCode } from '@/lib/phone'
 import { checkConnection } from '@/lib/server/connection-health'
-import { MetaNotConfiguredError } from '@/lib/server/meta'
+import { invalidateMetaCredentials, MetaNotConfiguredError } from '@/lib/server/meta'
 import * as social from '@/lib/server/social-connection'
 import { supabaseAdmin } from '@/lib/server/supabase-admin'
 import { disconnect, dismissNotice, finishSetup, submitLanguageTemplates } from '@/lib/server/whatsapp-setup'
@@ -354,6 +354,16 @@ export async function disconnectSocial(): Promise<ActionResult> {
   return result
 }
 
+export async function disconnectInstagramAction(): Promise<ActionResult> {
+  const user = await authorize('owner')
+  if (isActionResult(user)) return user
+  const { error } = await supabaseAdmin().rpc('disconnect_instagram', { p_business_id: user.business.id })
+  if (error) return fail(error.message)
+  invalidateMetaCredentials()
+  refresh()
+  return ok('Instagram disconnected.')
+}
+
 // ---------------------------------------------------------------------------
 // Connecting TikTok, LinkedIn & Client Website / Blog
 // ---------------------------------------------------------------------------
@@ -379,6 +389,36 @@ export async function connectTikTokManual(accessToken: string): Promise<ActionRe
   } catch (error) {
     return fail(error instanceof Error ? error.message : 'Could not verify TikTok access token.')
   }
+}
+
+const businessTikTokSchema = z.object({
+  clientKey: z.string().trim().min(4, 'Enter your TikTok Client ID / Client Key').max(128),
+  clientSecret: z.string().trim().max(256),
+})
+
+export async function saveBusinessTikTokAppAction(input: { clientKey: string; clientSecret: string }): Promise<ActionResult> {
+  const user = await authorize('owner')
+  if (isActionResult(user)) return user
+  const parsed = businessTikTokSchema.safeParse(input)
+  if (!parsed.success) return invalid(parsed.error)
+
+  if (!parsed.data.clientSecret) {
+    const { data: existing } = await supabaseAdmin()
+      .rpc('get_business_tiktok_app', { p_business_id: user.business.id })
+      .maybeSingle()
+    if (!existing?.tiktok_client_secret) {
+      return fail('Enter your TikTok Client Secret.', { clientSecret: 'Required' })
+    }
+  }
+
+  const { error } = await supabaseAdmin().rpc('save_business_tiktok_app', {
+    p_business_id: user.business.id,
+    p_client_key: parsed.data.clientKey,
+    p_client_secret: parsed.data.clientSecret || null,
+  })
+  if (error) return fail(error.message)
+  refresh()
+  return ok('TikTok Client ID & Client Secret saved.')
 }
 
 export async function saveTikTokPrivacy(privacyLevel: string): Promise<ActionResult> {

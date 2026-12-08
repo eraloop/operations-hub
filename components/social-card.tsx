@@ -32,6 +32,7 @@ export interface SocialActions {
   choose: (pageId: string) => Promise<ActionResult>
   dismiss: () => Promise<ActionResult>
   disconnect: () => Promise<ActionResult>
+  disconnectInstagram?: () => Promise<ActionResult>
 }
 
 /** The Facebook Page and Instagram account a business posts to. */
@@ -40,14 +41,18 @@ export function SocialCard({
   timeZone,
   actions,
   connect,
+  instagramConnect,
 }: {
   connection: SocialConnection
   timeZone: string
   actions: SocialActions | null
-  /** The button that connects them, or why there is none. */
+  /** The button that connects Facebook + linked Instagram, or why there is none. */
   connect: React.ReactNode
+  /** Optional Instagram Login button (no Facebook Page required). */
+  instagramConnect?: React.ReactNode
 }) {
-  const { page, instagram, ended, notice, accessEndsAt } = connection
+  const { page, instagram, instagramLogin, ended, notice, accessEndsAt } = connection
+  const hasFacebookConnection = Boolean(page || connection.toChoose || accessEndsAt)
   return (
     <Card>
       <CardHeader>
@@ -61,19 +66,34 @@ export function SocialCard({
               <dt className="text-muted-foreground">Facebook Page</dt>
               <dd>{page ? <Connected name={page.name} /> : <Missing text={connection.toChoose ? 'Not chosen yet' : 'Not connected'} />}</dd>
               <dt className="text-muted-foreground">Instagram</dt>
-              <dd>{instagram ? <Connected name={instagram.username ? `@${instagram.username}` : null} /> : <Missing text="Not connected" />}</dd>
+              <dd className="flex flex-wrap items-center gap-2">
+                {instagram ? (
+                  <>
+                    <Connected name={instagram.username ? `@${instagram.username}` : null} />
+                    {instagramLogin.connected ? <Badge variant="outline">Instagram Login</Badge> : null}
+                  </>
+                ) : (
+                  <Missing text="Not connected" />
+                )}
+              </dd>
             </dl>
             {notice ? <Notice text={notice} dismiss={actions?.dismiss ?? null} /> : null}
+            {instagramLogin.notice ? <Notice text={instagramLogin.notice} dismiss={null} /> : null}
             {page && !instagram && connection.viaLogin && actions ? (
               <p className="text-sm text-muted-foreground">
-                To post on Instagram too, link an Instagram professional account to this Page in Meta, then connect again and choose it in
-                Meta’s window as well.
+                No Instagram account is linked to this Page. You can connect Instagram directly with{' '}
+                <strong>Connect Instagram only</strong> below — no Facebook Page linking required.
               </p>
             ) : null}
             <PageChooser connection={connection} choose={actions?.choose ?? null} />
             {accessEndsAt ? (
               <p className="text-sm text-muted-foreground">
-                Meta’s access ends on {formatDateTime(accessEndsAt, timeZone)}. After that no posts are published until it is connected again.
+                Facebook access ends on {formatDateTime(accessEndsAt, timeZone)}. After that, reconnect to keep publishing to Facebook.
+              </p>
+            ) : null}
+            {instagramLogin.accessEndsAt ? (
+              <p className="text-sm text-muted-foreground">
+                Instagram token renews automatically while active (current period ends {formatDateTime(instagramLogin.accessEndsAt, timeZone)}).
               </p>
             ) : null}
           </>
@@ -82,17 +102,20 @@ export function SocialCard({
             <CircleAlertIcon />
             <AlertTitle>Disconnected {formatDateTime(ended.at, timeZone)}</AlertTitle>
             <AlertDescription>
-              {ended.reason ? `${ended.reason} ` : ''}Posts are not published until a Page is connected again. Published posts stay on Facebook
-              and Instagram.
+              {ended.reason ? `${ended.reason} ` : ''}Posts are not published until a Page or Instagram account is connected again. Published posts stay on Facebook and Instagram.
             </AlertDescription>
           </Alert>
         ) : (
-          <p className="text-sm text-muted-foreground">No Page is connected yet.</p>
+          <p className="text-sm text-muted-foreground">No Page or Instagram account is connected yet.</p>
         )}
-        {connect || (connection.connected && actions) ? (
+        {connect || instagramConnect || (connection.connected && actions) ? (
           <div className="flex flex-wrap items-center gap-3">
             {connect}
-            {connection.connected && actions ? <DisconnectButton disconnect={actions.disconnect} /> : null}
+            {instagramConnect}
+            {hasFacebookConnection && actions ? <DisconnectButton disconnect={actions.disconnect} /> : null}
+            {instagramLogin.connected && actions?.disconnectInstagram ? (
+              <DisconnectInstagramButton disconnect={actions.disconnectInstagram} />
+            ) : null}
           </div>
         ) : null}
       </CardContent>
@@ -215,5 +238,25 @@ function DisconnectButton({ disconnect }: { disconnect: SocialActions['disconnec
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+function DisconnectInstagramButton({ disconnect }: { disconnect: () => Promise<ActionResult> }) {
+  const [pending, startTransition] = useTransition()
+  return (
+    <Button
+      variant="ghost"
+      disabled={pending}
+      onClick={() =>
+        startTransition(async () => {
+          const result = await attempt(disconnect())
+          if (!result.ok) toast.error(result.message)
+          else if (result.message) toast.success(result.message)
+        })
+      }
+    >
+      {pending ? <Spinner /> : <UnplugIcon />}
+      Disconnect Instagram
+    </Button>
   )
 }

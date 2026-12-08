@@ -10,6 +10,8 @@ export interface ChannelAppCredentials {
   tiktokDomainVerification: string | null
   linkedinClientId: string | null
   linkedinClientSecret: string | null
+  instagramAppId: string | null
+  instagramAppSecret: string | null
 }
 
 export async function getChannelAppCredentials(): Promise<ChannelAppCredentials> {
@@ -22,14 +24,36 @@ export async function getChannelAppCredentials(): Promise<ChannelAppCredentials>
     tiktokDomainVerification: data?.tiktok_domain_verification || process.env.TIKTOK_DOMAIN_VERIFICATION || null,
     linkedinClientId: data?.linkedin_client_id || process.env.LINKEDIN_CLIENT_ID || null,
     linkedinClientSecret: data?.linkedin_client_secret || process.env.LINKEDIN_CLIENT_SECRET || null,
+    instagramAppId: data?.instagram_app_id || process.env.INSTAGRAM_APP_ID || null,
+    instagramAppSecret: data?.instagram_app_secret || process.env.INSTAGRAM_APP_SECRET || null,
   }
 }
 
-export async function getChannelOAuthAvailability(): Promise<{ tiktok: boolean; linkedin: boolean }> {
+export async function getChannelOAuthAvailability(): Promise<{ tiktok: boolean; linkedin: boolean; instagram: boolean }> {
   const creds = await getChannelAppCredentials()
   return {
     tiktok: Boolean(creds.tiktokClientKey && creds.tiktokClientSecret),
     linkedin: Boolean(creds.linkedinClientId && creds.linkedinClientSecret),
+    instagram: Boolean(creds.instagramAppId && creds.instagramAppSecret),
   }
+}
+
+export async function getTikTokAppForBusiness(businessId: string): Promise<{
+  clientKey: string | null
+  clientSecret: string | null
+  source: 'business' | 'platform' | 'none'
+}> {
+  await connection()
+  const [{ data: biz }, platform] = await Promise.all([
+    supabaseAdmin().rpc('get_business_tiktok_app', { p_business_id: businessId }).maybeSingle(),
+    getChannelAppCredentials(),
+  ])
+  if (biz?.tiktok_client_key && biz.tiktok_client_secret) {
+    return { clientKey: biz.tiktok_client_key, clientSecret: biz.tiktok_client_secret, source: 'business' }
+  }
+  if (platform.tiktokClientKey && platform.tiktokClientSecret) {
+    return { clientKey: platform.tiktokClientKey, clientSecret: platform.tiktokClientSecret, source: 'platform' }
+  }
+  return { clientKey: null, clientSecret: null, source: 'none' }
 }
 

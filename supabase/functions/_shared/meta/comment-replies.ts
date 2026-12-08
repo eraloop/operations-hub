@@ -7,7 +7,7 @@
  * Meta allows one private reply per comment, within 7 days of it; the
  * conversation goes on only if the person answers.
  */
-import { MetaApiError, type GraphClient } from './graph.ts'
+import { createGraphClient, MetaApiError, type GraphClient } from './graph.ts'
 import { getPageAccessToken } from './social.ts'
 
 export type CommentPlatform = 'facebook' | 'instagram'
@@ -111,14 +111,32 @@ function reason(error: unknown): string {
 
 /**
  * Sends the private reply (and the public answer after it). Page access tokens
- * are kept per Page in `pageTokens` for the run.
+ * are kept per Page in `pageTokens` for the run. When `instagramLogin` is
+ * supplied for an Instagram comment, calls graph.instagram.com directly.
  */
 export async function deliverCommentReply(
-  socialGraph: GraphClient,
+  socialGraph: GraphClient | null,
   work: CommentReplyWork,
   pageTokens: Map<string, Promise<string>> = new Map(),
+  instagramLogin?: { accountId: string; accessToken: string } | null,
 ): Promise<CommentReplyOutcome> {
-  if (!work.pageId) return { sent: false, error: 'The Facebook Page is not connected any more.', publicStatus: null }
+  if (work.platform === 'instagram' && instagramLogin?.accessToken && instagramLogin.accountId) {
+    const igGraph = createGraphClient({ accessToken: instagramLogin.accessToken, baseUrl: 'https://graph.instagram.com' })
+    try {
+      await igGraph.post(`${instagramLogin.accountId}/messages`, { recipient: { comment_id: work.commentId }, message: privateReplyMessage(work) })
+    } catch (error) {
+      return { sent: false, error: reason(error), retry: error instanceof MetaApiError && error.isTransient && !error.isUnanswered, publicStatus: null }
+    }
+    if (!work.publicReply?.trim()) return { sent: true, publicStatus: null }
+    try {
+      await igGraph.post(`${work.parentCommentId ?? work.commentId}/replies`, { message: work.publicReply.trim() })
+      return { sent: true, publicStatus: 'sent' }
+    } catch {
+      return { sent: true, publicStatus: 'failed' }
+    }
+  }
+
+  if (!socialGraph || !work.pageId) return { sent: false, error: 'The Facebook Page is not connected any more.', publicStatus: null }
   let pageGraph: GraphClient
   try {
     let token = pageTokens.get(work.pageId)

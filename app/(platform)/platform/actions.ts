@@ -102,6 +102,7 @@ const channelAppSchema = z.object({
   tiktok_client_key: z.string().trim().max(128),
   tiktok_domain_verification: z.string().trim().max(500),
   linkedin_client_id: z.string().trim().max(128),
+  instagram_app_id: z.string().trim().max(64),
 })
 
 export async function saveChannelOAuthApps(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -111,6 +112,7 @@ export async function saveChannelOAuthApps(_previous: ActionResult | null, formD
     tiktok_client_key: text(formData, 'tiktok_client_key'),
     tiktok_domain_verification: text(formData, 'tiktok_domain_verification'),
     linkedin_client_id: text(formData, 'linkedin_client_id'),
+    instagram_app_id: text(formData, 'instagram_app_id'),
   })
   if (!parsed.success) return invalid(parsed.error)
   const supabase = await createSessionClient()
@@ -120,6 +122,7 @@ export async function saveChannelOAuthApps(_previous: ActionResult | null, formD
       tiktok_client_key: parsed.data.tiktok_client_key || null,
       tiktok_domain_verification: parsed.data.tiktok_domain_verification || null,
       linkedin_client_id: parsed.data.linkedin_client_id || null,
+      instagram_app_id: parsed.data.instagram_app_id || null,
     })
     .eq('id', 1)
     .select('id')
@@ -129,7 +132,10 @@ export async function saveChannelOAuthApps(_previous: ActionResult | null, formD
   return ok('Saved.')
 }
 
-async function storeChannelSecret(kind: 'tiktok_client_secret' | 'linkedin_client_secret', value: string): Promise<ActionResult> {
+async function storeChannelSecret(
+  kind: 'tiktok_client_secret' | 'linkedin_client_secret' | 'instagram_app_secret',
+  value: string,
+): Promise<ActionResult> {
   const supabase = await createSessionClient()
   const { error } = await supabase.rpc('set_channel_app_secret', { p_kind: kind, p_value: value })
   if (error) return fail(error.message)
@@ -151,4 +157,12 @@ export async function saveLinkedInClientSecret(_previous: ActionResult | null, f
   const value = text(formData, 'value')
   if (value.length < 8) return fail('That value looks too short.', { value: 'Paste the full client secret' })
   return storeChannelSecret('linkedin_client_secret', value)
+}
+
+export async function saveInstagramAppSecret(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const user = await authorizePlatformAdmin()
+  if (isActionResult(user)) return user
+  const value = text(formData, 'value')
+  if (value.length < 8) return fail('That value looks too short.', { value: 'Paste the full Instagram App Secret' })
+  return storeChannelSecret('instagram_app_secret', value)
 }

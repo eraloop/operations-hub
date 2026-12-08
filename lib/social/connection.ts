@@ -22,6 +22,13 @@ export interface SocialConnection {
   viaLogin: boolean
   /** What changed at Meta, e.g. Instagram is no longer shared. */
   notice: string | null
+  /** Connected directly via Instagram Login (no Facebook Page required). */
+  instagramLogin: {
+    connected: boolean
+    username: string | null
+    accessEndsAt: string | null
+    notice: string | null
+  }
   /** When it ended, unless it was connected again since, and why (null: the business did it). */
   ended: { at: string; reason: string | null } | null
   /** When the access ends; null: it does not, or it is not known. */
@@ -29,7 +36,7 @@ export interface SocialConnection {
 }
 
 export const SOCIAL_COLUMNS =
-  'facebook_page_id, instagram_business_account_id, social_token_vault_id, social_pages, social_connected_via, social_notice, social_disconnected_at, social_disconnect_reason, social_access_ends_at'
+  'facebook_page_id, instagram_business_account_id, social_token_vault_id, social_pages, social_connected_via, social_notice, social_disconnected_at, social_disconnect_reason, social_access_ends_at, instagram_token_vault_id, instagram_access_ends_at, instagram_username, instagram_notice'
 
 type Row = Pick<
   Tables<'business_settings'>,
@@ -42,6 +49,10 @@ type Row = Pick<
   | 'social_disconnected_at'
   | 'social_disconnect_reason'
   | 'social_access_ends_at'
+  | 'instagram_token_vault_id'
+  | 'instagram_access_ends_at'
+  | 'instagram_username'
+  | 'instagram_notice'
 >
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -73,18 +84,28 @@ export function withoutIds(connection: SocialConnection): SocialConnection {
 export function toSocialConnection(row: Row): SocialConnection {
   const pages = readPages(row.social_pages)
   const { facebook_page_id: pageId, instagram_business_account_id: instagramId } = row
-  const connected = Boolean(row.social_token_vault_id || pageId || instagramId)
+  const facebookConnected = Boolean(row.social_token_vault_id || pageId)
+  const instagramLoginConnected = Boolean(row.instagram_token_vault_id && instagramId)
+  const connected = facebookConnected || Boolean(instagramId)
+  const igUsername =
+    row.instagram_username ??
+    pages.flatMap((page) => page.instagram ?? []).find((account) => account.id === instagramId)?.username ??
+    null
   return {
     page: pageId ? { id: pageId, name: pages.find((page) => page.id === pageId)?.name ?? null } : null,
-    instagram: instagramId
-      ? { id: instagramId, username: pages.flatMap((page) => page.instagram ?? []).find((account) => account.id === instagramId)?.username ?? null }
-      : null,
+    instagram: instagramId ? { id: instagramId, username: igUsername } : null,
     pages,
     connected,
     toChoose: Boolean(row.social_token_vault_id) && !pageId && !instagramId && pages.length > 0,
     viaLogin: row.social_connected_via === 'login',
     notice: row.social_notice,
+    instagramLogin: {
+      connected: instagramLoginConnected,
+      username: row.instagram_username,
+      accessEndsAt: instagramLoginConnected ? row.instagram_access_ends_at : null,
+      notice: row.instagram_notice,
+    },
     ended: !connected && row.social_disconnected_at ? { at: row.social_disconnected_at, reason: row.social_disconnect_reason } : null,
-    accessEndsAt: connected ? row.social_access_ends_at : null,
+    accessEndsAt: facebookConnected ? row.social_access_ends_at : null,
   }
 }

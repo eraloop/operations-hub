@@ -16,6 +16,7 @@ import { getBusinessSettings } from '@/lib/data/settings'
 import type { ConnectionReport } from '@/lib/meta/health'
 import { getChannelOAuthAvailability } from '@/lib/server/channel-credentials'
 import { getLoginConfigs } from '@/lib/server/meta'
+import { requestOrigin } from '@/lib/server/origin'
 import { toSocialConnection, withoutIds } from '@/lib/social/connection'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { toConnection } from '@/lib/whatsapp/connection'
@@ -27,6 +28,7 @@ import { ConnectWhatsAppDialog } from './_components/connect-whatsapp'
 import { PrivacyAndTermsCard } from './_components/privacy-and-terms'
 import {
   chooseSocialPage,
+  disconnectInstagramAction,
   disconnectSocial,
   disconnectWhatsApp,
   dismissSocialNotice,
@@ -60,11 +62,12 @@ export default function SettingsPage({ searchParams }: PageProps<'/settings'>) {
 async function SettingsContent({ searchParams }: { searchParams: PageProps<'/settings'>['searchParams'] }) {
   const user = await requireStaff()
   const isOwner = user.role === 'owner'
-  const [settings, logins, oauthApps, params] = await Promise.all([
+  const [settings, logins, oauthApps, params, origin] = await Promise.all([
     getBusinessSettings(await createSupabaseServerClient()),
     isOwner ? getLoginConfigs() : null,
-    isOwner ? getChannelOAuthAvailability() : Promise.resolve({ tiktok: false, linkedin: false }),
+    isOwner ? getChannelOAuthAvailability() : Promise.resolve({ tiktok: false, linkedin: false, instagram: false }),
     searchParams,
+    requestOrigin(),
   ])
   const whatsapp = toConnection(settings)
   const connected = toSocialConnection(settings)
@@ -93,7 +96,13 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
         <Alert className="max-w-3xl">
           <AlertTitle>Connected</AlertTitle>
           <AlertDescription>
-            {params.connected === 'tiktok' ? 'TikTok is now connected.' : params.connected === 'linkedin' ? 'LinkedIn is now connected.' : 'Account connected.'}
+            {params.connected === 'tiktok'
+              ? 'TikTok is now connected.'
+              : params.connected === 'linkedin'
+                ? 'LinkedIn is now connected.'
+                : params.connected === 'instagram'
+                  ? 'Instagram is now connected via Instagram Login.'
+                  : 'Account connected.'}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -160,12 +169,31 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
         <SocialCard
           connection={social}
           timeZone={settings.timezone}
-          actions={isOwner ? { choose: chooseSocialPage, dismiss: dismissSocialNotice, disconnect: disconnectSocial } : null}
+          actions={
+            isOwner
+              ? {
+                  choose: chooseSocialPage,
+                  dismiss: dismissSocialNotice,
+                  disconnect: disconnectSocial,
+                  disconnectInstagram: disconnectInstagramAction,
+                }
+              : null
+          }
           connect={
             logins?.social ? (
-              <ConnectSocialDialog login={logins.social} connected={social.connected} terms={termsAccepted ? null : businessName} />
+              <ConnectSocialDialog login={logins.social} connected={Boolean(social.page || social.toChoose)} terms={termsAccepted ? null : businessName} />
             ) : isOwner && !social.connected ? (
               <p className="text-sm text-muted-foreground">Connecting a Page is not possible here yet. Contact us to connect it for you.</p>
+            ) : null
+          }
+          instagramConnect={
+            isOwner && oauthApps.instagram ? (
+              <a
+                href="/api/oauth/instagram"
+                className="inline-flex h-9 items-center justify-center rounded-md border bg-background px-3 text-sm font-medium shadow-xs transition hover:bg-muted"
+              >
+                {social.instagramLogin.connected ? 'Reconnect Instagram' : 'Connect Instagram only'}
+              </a>
             ) : null
           }
         />
@@ -183,6 +211,9 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
           displayName={settings.tiktok_display_name}
           privacyLevel={settings.tiktok_privacy_level}
           oauthAvailable={oauthApps.tiktok}
+          businessClientKey={settings.tiktok_client_key}
+          hasBusinessSecret={Boolean(settings.tiktok_client_secret_vault_id)}
+          redirectUri={`${origin}/api/oauth/tiktok/callback`}
           isOwner={isOwner}
         />
         <LinkedInConnectionCard

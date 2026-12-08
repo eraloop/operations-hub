@@ -97,10 +97,12 @@ async function PlatformContent() {
           tiktok_client_key: platform?.tiktok_client_key ?? '',
           tiktok_domain_verification: platform?.tiktok_domain_verification ?? '',
           linkedin_client_id: platform?.linkedin_client_id ?? '',
+          instagram_app_id: platform?.instagram_app_id ?? '',
         }}
         secretsConfigured={{
           tiktokSecret: Boolean(platform?.tiktok_client_secret_vault_id),
           linkedinSecret: Boolean(platform?.linkedin_client_secret_vault_id),
+          instagramSecret: Boolean(platform?.instagram_app_secret_vault_id),
         }}
       />
       <Card>
