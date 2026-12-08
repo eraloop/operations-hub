@@ -57,3 +57,22 @@ export async function getTikTokAppForBusiness(businessId: string): Promise<{
   return { clientKey: null, clientSecret: null, source: 'none' }
 }
 
+export async function getLinkedInAppForBusiness(businessId: string): Promise<{
+  clientId: string | null
+  clientSecret: string | null
+  source: 'business' | 'platform' | 'none'
+}> {
+  await connection()
+  const [{ data: biz }, platform] = await Promise.all([
+    supabaseAdmin().rpc('get_business_linkedin_app', { p_business_id: businessId }).maybeSingle(),
+    getChannelAppCredentials(),
+  ])
+  if (biz?.linkedin_client_id && biz.linkedin_client_secret) {
+    return { clientId: biz.linkedin_client_id, clientSecret: biz.linkedin_client_secret, source: 'business' }
+  }
+  if (platform.linkedinClientId && platform.linkedinClientSecret) {
+    return { clientId: platform.linkedinClientId, clientSecret: platform.linkedinClientSecret, source: 'platform' }
+  }
+  return { clientId: null, clientSecret: null, source: 'none' }
+}
+

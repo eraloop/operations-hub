@@ -421,6 +421,36 @@ export async function saveBusinessTikTokAppAction(input: { clientKey: string; cl
   return ok('TikTok Client ID & Client Secret saved.')
 }
 
+const businessLinkedInSchema = z.object({
+  clientId: z.string().trim().min(4, 'Enter your LinkedIn Client ID').max(128),
+  clientSecret: z.string().trim().max(256),
+})
+
+export async function saveBusinessLinkedInAppAction(input: { clientId: string; clientSecret: string }): Promise<ActionResult> {
+  const user = await authorize('owner')
+  if (isActionResult(user)) return user
+  const parsed = businessLinkedInSchema.safeParse(input)
+  if (!parsed.success) return invalid(parsed.error)
+
+  if (!parsed.data.clientSecret) {
+    const { data: existing } = await supabaseAdmin()
+      .rpc('get_business_linkedin_app', { p_business_id: user.business.id })
+      .maybeSingle()
+    if (!existing?.linkedin_client_secret) {
+      return fail('Enter your LinkedIn Client Secret.', { clientSecret: 'Required' })
+    }
+  }
+
+  const { error } = await supabaseAdmin().rpc('save_business_linkedin_app', {
+    p_business_id: user.business.id,
+    p_client_id: parsed.data.clientId,
+    p_client_secret: parsed.data.clientSecret || null,
+  })
+  if (error) return fail(error.message)
+  refresh()
+  return ok('LinkedIn Client ID & Client Secret saved.')
+}
+
 export async function saveTikTokPrivacy(privacyLevel: string): Promise<ActionResult> {
   const user = await authorize('owner')
   if (isActionResult(user)) return user

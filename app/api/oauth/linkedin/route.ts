@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { getCurrentUser } from '@/lib/auth'
-import { getChannelAppCredentials } from '@/lib/server/channel-credentials'
+import { getLinkedInAppForBusiness } from '@/lib/server/channel-credentials'
 import { requestOrigin } from '@/lib/server/origin'
 import { linkedinAuthorizeUrl } from '@/supabase/functions/_shared/channels/linkedin'
 
@@ -18,9 +18,9 @@ export async function GET(request: NextRequest) {
     return back('oauth_error=Only+the+business+owner+can+connect+LinkedIn')
   }
 
-  const creds = await getChannelAppCredentials()
-  if (!creds.linkedinClientId || !creds.linkedinClientSecret) {
-    return back('oauth_error=LinkedIn+OAuth+is+not+configured+on+the+platform+yet')
+  const creds = await getLinkedInAppForBusiness(user.business.id)
+  if (!creds.clientId || !creds.clientSecret) {
+    return back('oauth_error=Enter+your+LinkedIn+Client+ID+and+Client+Secret+first')
   }
 
   const includeOrganizations = request.nextUrl.searchParams.get('org') === '1'
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
   const redirectUri = `${origin}/api/oauth/linkedin/callback`
   return NextResponse.redirect(
     linkedinAuthorizeUrl({
-      clientId: creds.linkedinClientId,
+      clientId: creds.clientId,
       redirectUri,
       state,
       includeOrganizations,

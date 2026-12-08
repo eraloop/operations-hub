@@ -473,6 +473,8 @@ export type Database = {
           instagram_notice: string | null
           tiktok_client_key: string | null
           tiktok_client_secret_vault_id: string | null
+          linkedin_client_id: string | null
+          linkedin_client_secret_vault_id: string | null
         }
         Insert: {
           business_id: string
@@ -2477,6 +2479,23 @@ export type Database = {
         Returns: {
           tiktok_client_key: string | null
           tiktok_client_secret: string | null
+        }[]
+      }
+      save_business_linkedin_app: {
+        Args: {
+          p_business_id: string
+          p_client_id: string
+          p_client_secret?: string | null
+        }
+        Returns: undefined
+      }
+      get_business_linkedin_app: {
+        Args: {
+          p_business_id: string
+        }
+        Returns: {
+          linkedin_client_id: string | null
+          linkedin_client_secret: string | null
         }[]
       }
       save_tiktok_connection: {

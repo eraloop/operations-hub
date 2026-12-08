@@ -222,6 +222,9 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
           authorName={settings.linkedin_author_name}
           targets={linkedinTargets}
           oauthAvailable={oauthApps.linkedin}
+          businessClientId={settings.linkedin_client_id}
+          hasBusinessSecret={Boolean(settings.linkedin_client_secret_vault_id)}
+          redirectUri={`${origin}/api/oauth/linkedin/callback`}
           isOwner={isOwner}
         />
         <WebsiteConnectionCard

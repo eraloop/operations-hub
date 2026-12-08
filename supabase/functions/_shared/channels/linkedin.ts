@@ -145,7 +145,10 @@ export async function discoverLinkedInTargets(
   }
 
   if (targets.length === 0) {
-    throw new ChannelApiError('Could not read your LinkedIn profile or Page permissions.', { status: 403 })
+    throw new ChannelApiError(
+      `Could not read your LinkedIn profile (HTTP ${infoRes.status}). Make sure "Sign In with LinkedIn using OpenID Connect" is enabled in your LinkedIn app Products tab.`,
+      { status: 403 },
+    )
   }
   return targets
 }

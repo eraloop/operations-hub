@@ -22,6 +22,7 @@ import {
   disconnectLinkedInAction,
   disconnectTikTokAction,
   disconnectWebsiteAction,
+  saveBusinessLinkedInAppAction,
   saveBusinessTikTokAppAction,
   saveTikTokPrivacy,
   saveWebsiteConnectionAction,
@@ -230,6 +231,9 @@ export function LinkedInConnectionCard({
   authorName,
   targets,
   oauthAvailable,
+  businessClientId,
+  hasBusinessSecret,
+  redirectUri,
   isOwner,
 }: {
   connected: boolean
@@ -237,12 +241,20 @@ export function LinkedInConnectionCard({
   authorName: string | null
   targets: { urn: string; name: string }[]
   oauthAvailable: boolean
+  businessClientId: string | null
+  hasBusinessSecret: boolean
+  redirectUri: string
   isOwner: boolean
 }) {
+  const [showAppForm, setShowAppForm] = useState(false)
   const [showManual, setShowManual] = useState(false)
+  const [clientId, setClientId] = useState(businessClientId ?? '')
+  const [clientSecret, setClientSecret] = useState('')
   const [token, setToken] = useState('')
   const [urn, setUrn] = useState('')
   const [pending, startTransition] = useTransition()
+
+  const canLaunchOAuth = oauthAvailable || Boolean(businessClientId && hasBusinessSecret)
 
   function saveManual() {
     startTransition(async () => {
@@ -253,6 +265,18 @@ export function LinkedInConnectionCard({
         setUrn('')
         setShowManual(false)
       } else toast.error(res.message)
+    })
+  }
+
+  function saveAndConnectApp(includeOrgs = false) {
+    startTransition(async () => {
+      const res = await saveBusinessLinkedInAppAction({ clientId, clientSecret })
+      if (res.ok) {
+        const dest = includeOrgs ? '/api/oauth/linkedin?org=1' : '/api/oauth/linkedin'
+        window.location.assign(new URL(dest, window.location.origin).toString())
+      } else {
+        toast.error(res.message)
+      }
     })
   }
 
@@ -322,7 +346,7 @@ export function LinkedInConnectionCard({
 
         {isOwner ? (
           <div className="flex flex-wrap items-center gap-2">
-            {oauthAvailable ? (
+            {canLaunchOAuth ? (
               <>
                 <Button nativeButton={false} render={<a href="/api/oauth/linkedin" />}>
                   {connected ? 'Reconnect LinkedIn' : 'Connect LinkedIn'}
@@ -332,10 +356,55 @@ export function LinkedInConnectionCard({
                 </Button>
               </>
             ) : null}
-            <Button type="button" variant="outline" size="sm" onClick={() => setShowManual((v) => !v)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowAppForm((v) => !v)}>
               <KeyRoundIcon />
-              {showManual ? 'Hide token form' : 'Connect with access token'}
+              {showAppForm ? 'Hide Client ID & Secret' : 'Connect with Client ID & Secret'}
             </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setShowManual((v) => !v)}>
+              {showManual ? 'Hide token form' : 'Use access token'}
+            </Button>
+          </div>
+        ) : null}
+
+        {isOwner && showAppForm ? (
+          <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3">
+            <div className="flex flex-col gap-1 text-xs">
+              <span className="font-medium">LinkedIn Authorized Redirect URI (add in Auth → OAuth 2.0 settings)</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1">{redirectUri}</code>
+                <CopyButton value={redirectUri} label="Copy" />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="li-biz-id">LinkedIn Client ID</FieldLabel>
+                <Input
+                  id="li-biz-id"
+                  placeholder="77…"
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="li-biz-secret">LinkedIn Client Secret</FieldLabel>
+                <Input
+                  id="li-biz-secret"
+                  type="password"
+                  placeholder={hasBusinessSecret ? 'Stored in Vault — enter to replace' : 'Paste Primary Client Secret'}
+                  value={clientSecret}
+                  onChange={(e) => setClientSecret(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button size="sm" variant="outline" disabled={pending || !clientId.trim()} onClick={() => saveAndConnectApp(true)}>
+                Save & Connect (with Pages)
+              </Button>
+              <Button size="sm" disabled={pending || !clientId.trim()} onClick={() => saveAndConnectApp(false)}>
+                {pending ? <Spinner /> : null}
+                Save & Connect LinkedIn
+              </Button>
+            </div>
           </div>
         ) : null}
 
