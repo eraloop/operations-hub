@@ -93,7 +93,7 @@ export async function getTikTokProfile(
   fetchFn: typeof fetch = fetch,
 ): Promise<TikTokCreatorProfile> {
   const [userRes, creatorRes] = await Promise.all([
-    fetchWithTimeout(fetchFn, `${TIKTOK_API_BASE}/user/info/?fields=open_id,display_name,username`, {
+    fetchWithTimeout(fetchFn, `${TIKTOK_API_BASE}/user/info/?fields=open_id,display_name`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     }),
     fetchWithTimeout(fetchFn, `${TIKTOK_API_BASE}/post/publish/creator_info/query/`, {
