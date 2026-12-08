@@ -160,7 +160,8 @@ async function resolveAllowedPrivacy(
     error?: { code?: string; message?: string }
   }
   if (!res.ok || (json.error?.code && json.error.code !== 'ok')) {
-    throw new ChannelApiError(json.error?.message ?? `TikTok creator check HTTP ${res.status}`, {
+    const code = json.error?.code ? `[${json.error.code}] ` : ''
+    throw new ChannelApiError(`${code}${json.error?.message ?? `TikTok creator check HTTP ${res.status}`}`, {
       status: res.status,
     })
   }
@@ -220,8 +221,9 @@ export async function startTikTokVideoUpload(
     error?: { code?: string; message?: string }
   }
   if (!initRes.ok || (initJson.error?.code && initJson.error.code !== 'ok') || !initJson.data?.publish_id || !initJson.data?.upload_url) {
+    const code = initJson.error?.code ? `[${initJson.error.code}] ` : ''
     throw new ChannelApiError(
-      initJson.error?.message ?? `TikTok video init failed (HTTP ${initRes.status})`,
+      `${code}${initJson.error?.message ?? `TikTok video init failed (HTTP ${initRes.status})`}`,
       { status: initRes.status },
     )
   }
@@ -289,11 +291,12 @@ export async function startTikTokPhotoPost(
     error?: { code?: string; message?: string }
   }
   if (!res.ok || (json.error?.code && json.error.code !== 'ok') || !json.data?.publish_id) {
+    const code = json.error?.code ? `[${json.error.code}] ` : ''
     const raw = json.error?.message ?? `TikTok photo publish failed (HTTP ${res.status})`
     const hint = raw.toLowerCase().includes('url_ownership')
       ? ' (Verify your app domain in TikTok Developer Portal under URL Properties)'
       : ''
-    throw new ChannelApiError(`${raw}${hint}`, { status: res.status })
+    throw new ChannelApiError(`${code}${raw}${hint}`, { status: res.status })
   }
   return json.data.publish_id
 }
