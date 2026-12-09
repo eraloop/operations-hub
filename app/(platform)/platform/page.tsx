@@ -17,6 +17,7 @@ import { formatDateTime } from '@/lib/time'
 import { DATA_DELETION_CALLBACK_PATH, LEGAL_PATHS } from '@/lib/legal/version'
 
 import { ChannelOAuthCard, LegalDetailsForm, PlatformAppForm, PlatformSecretsCard } from './_components/app-forms'
+import { SiteUrlCard } from './_components/site-url-card'
 
 export const metadata: Metadata = { title: 'Meta app' }
 
@@ -65,10 +66,16 @@ interface SchedulerStatus {
 async function PlatformContent() {
   await requirePlatformAdmin()
   const supabase = await createSessionClient()
-  const [platform, origin, scheduler] = await Promise.all([getPlatformSettings(supabase), requestOrigin(), supabase.rpc('scheduler_status')])
+  const [platform, origin, scheduler, siteUrlResult] = await Promise.all([
+    getPlatformSettings(supabase),
+    requestOrigin(),
+    supabase.rpc('scheduler_status'),
+    supabase.rpc('get_platform_site_url'),
+  ])
   const webhookUrl = `${origin}/api/webhooks/meta`
   return (
     <>
+      <SiteUrlCard initial={siteUrlResult.data ?? ''} currentOrigin={origin} />
       <PlatformAppForm
         appId={platform?.meta_app_id ?? ''}
         signupConfigId={platform?.whatsapp_signup_config_id ?? ''}

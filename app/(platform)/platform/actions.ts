@@ -166,3 +166,19 @@ export async function saveInstagramAppSecret(_previous: ActionResult | null, for
   if (value.length < 8) return fail('That value looks too short.', { value: 'Paste the full Instagram App Secret' })
   return storeChannelSecret('instagram_app_secret', value)
 }
+
+export async function savePlatformSiteUrlAction(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const user = await authorizePlatformAdmin()
+  if (isActionResult(user)) return user
+  const raw = text(formData, 'site_url').replace(/\/+$/, '')
+  if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/.*)?$/i.test(raw) && !/^http:\/\/localhost(:\d+)?$/i.test(raw)) {
+    return fail('Enter a valid https:// URL (e.g. https://operations-hub-gamma.vercel.app).', {
+      site_url: 'Must start with https://',
+    })
+  }
+  const supabase = await createSessionClient()
+  const { error } = await supabase.rpc('set_platform_site_url', { p_site_url: raw })
+  if (error) return fail(error.message)
+  refresh()
+  return { ok: true, message: `Live App URL saved (${raw}).` }
+}

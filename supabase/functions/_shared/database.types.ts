@@ -2448,6 +2448,16 @@ export type Database = {
           instagram_app_secret: string | null
         }[]
       }
+      get_platform_site_url: {
+        Args: Record<PropertyKey, never>
+        Returns: string | null
+      }
+      set_platform_site_url: {
+        Args: {
+          p_site_url: string
+        }
+        Returns: undefined
+      }
       save_instagram_connection: {
         Args: {
           p_business_id: string
