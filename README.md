@@ -247,6 +247,8 @@ A push to `master` is checked on GitHub (`.github/workflows/check.yml`: lint, ty
 
 Run it again when a token expires (add the new one in GitHub too). Then, on GitHub under Actions, re-run the latest run. Only the latest version of `master` is ever released; to go back to an earlier one, use Vercel's rollback or push a change that undoes it.
 
+**When GitHub cannot run it** (Actions blocked or down): `nvm install 22 && npm run release` does the same from your computer. It releases what is on GitHub's `master` (push first), after the same checks (on this computer's Postgres version only), with the keys in `.env.setup`. `npm run release -- --check` runs the checks and releases nothing.
+
 **Writing migrations:** each one must also work with the version of the app that is live when it runs (the app is replaced after it): add columns and functions first, remove old ones in a later release. A failed migration stops the release; those before it in the same push stay applied.
 
 ### Where your secrets are

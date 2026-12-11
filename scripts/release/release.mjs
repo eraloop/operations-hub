@@ -33,7 +33,7 @@ export function vercelDeploysOnItsOwn(cwd) {
  * @param {Record<string, string|undefined>} deps.env
  * @param {typeof fetch} deps.fetch
  * @param {(command: string, args: string[], options: { cwd: string, env: object }) => Promise<{ code: number }>} deps.exec
- * @param {() => string | null} deps.latestCommit  the commit master is at on GitHub now (null: cannot tell)
+ * @param {() => string | null | Promise<string | null>} deps.latestCommit  the commit master is at on GitHub now (null: cannot tell)
  * @param {(text: string) => void} deps.log
  * @param {(ms: number) => Promise<void>} [deps.sleep]
  * @returns {Promise<{ ok: boolean, skipped?: boolean }>}
@@ -66,7 +66,7 @@ export async function release({ cwd, env, fetch, exec, latestCommit, log, sleep 
 
   const commit = env.GITHUB_SHA ?? ''
   if (commit) {
-    const latest = latestCommit()
+    const latest = await latestCommit()
     if (!latest) return stop('Could not ask GitHub whether this is still the latest version. Run it again.')
     if (latest !== commit) {
       // Run again by hand: red, so nobody believes it was released. Overtaken by a newer push: that one's run releases.

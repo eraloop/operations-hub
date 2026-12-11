@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "setup": "node scripts/setup/index.mjs",
+    "release": "node scripts/release/local.mjs",
     "release:setup": "node scripts/release/setup.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "npm run test:migrations && npm run test:unit && npm run test:sql",
