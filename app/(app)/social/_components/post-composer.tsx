@@ -20,9 +20,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { browserBusinessId } from '@/lib/browser-business'
+import type { StudioSetup } from '@/lib/data/studio'
 import {
   ACCEPT_MEDIA,
   cropForInstagram,
@@ -39,6 +41,8 @@ import { commentRepliesProblems, type CommentRepliesValue } from '@/lib/social/c
 import { SOCIAL_BUCKET, socialObjectFromUrl, type SocialPostStatus } from '@/lib/social/format'
 import {
   blocking,
+  CAPTION_PLATFORMS,
+  captionFor,
   captionLength,
   formatSeconds,
   hashtagCount,
@@ -51,15 +55,20 @@ import {
   PLATFORM_LABELS,
   PLATFORMS,
   postProblems,
+  readCaptions,
   TIKTOK_VIDEO_CAPTION_LIMIT,
+  type CaptionPlatform,
   type MediaKind,
   type Platform,
+  type PostCaptions,
 } from '@/lib/social/rules'
+import type { PostDraft } from '@/lib/studio/drafts'
 import { supabaseBrowser } from '@/lib/supabase/client'
 import { formatDateTime, utcToZonedLocal, zonedLocalToUtc } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 import { savePost } from '../actions'
+import { AiWriter } from './ai-writer'
 import { CommentRepliesCard, type CommentRepliesContext } from './comment-replies-card'
 import { PlatformMark } from './post-bits'
 import {
@@ -74,8 +83,13 @@ import {
 export interface ComposerPost {
   id: string
   caption: string | null
+  /** Text per platform where it differs from caption. */
+  captions: unknown
+  team_note: string | null
   platforms: string[]
   media_urls: string[]
+  /** Made from a customer's visit photos: files added to it stay in that visit's folder. */
+  source_visit_id?: string | null
   status: SocialPostStatus
   scheduled_for: string | null
   blog_title: string | null
@@ -120,6 +134,7 @@ export function PostComposer({
   renderedAt,
   defaultDate,
   commentReplies,
+  studio = null,
 }: {
   post: ComposerPost | null
   accounts: Record<Platform, ComposerAccount>
@@ -130,9 +145,17 @@ export function PostComposer({
   defaultDate: string | null
   /** What the post answers comments with, and what the business can answer with. */
   commentReplies: { value: CommentRepliesValue; context: Omit<CommentRepliesContext, 'platforms'> }
+  /** The AI content studio (null: not shown). */
+  studio?: StudioSetup | null
 }) {
   const [replies, setReplies] = useState(commentReplies.value)
   const [caption, setCaption] = useState(post?.caption ?? '')
+  const [captions, setCaptions] = useState<PostCaptions>(() => readCaptions(post?.captions))
+  const [perPlatform, setPerPlatform] = useState(() => Object.keys(readCaptions(post?.captions)).length > 0)
+  const [captionTab, setCaptionTab] = useState<CaptionPlatform | null>(null)
+  const [teamNote, setTeamNote] = useState(post?.team_note ?? '')
+  /** The AI is writing: the texts wait (its answer replaces them). */
+  const [aiWriting, setAiWriting] = useState(false)
   const [blogTitle, setBlogTitle] = useState(post?.blog_title ?? '')
   const [blogSlug, setBlogSlug] = useState(post?.blog_slug ?? '')
   const [blogExcerpt, setBlogExcerpt] = useState(post?.blog_excerpt ?? '')
@@ -216,7 +239,7 @@ export function PostComposer({
           height: prepared.height ?? null,
           duration: prepared.duration ?? null,
         })
-        update(key, { url: await uploadSocialFile(prepared), state: 'ready' })
+        update(key, { url: await uploadSocialFile(prepared, post?.source_visit_id ?? null), state: 'ready' })
       } catch (error) {
         update(key, { state: 'failed', error: error instanceof MediaError ? error.message : 'The upload failed. Try again.' })
       }
@@ -229,7 +252,7 @@ export function PostComposer({
     try {
       const prepared = await cropForInstagram(item.url)
       const preview = localUrl(prepared.blob)
-      const url = await uploadSocialFile(prepared)
+      const url = await uploadSocialFile(prepared, post?.source_visit_id ?? null)
       discard(item.url)
       update(item.key, { url, preview, width: prepared.width ?? null, height: prepared.height ?? null, state: 'ready' })
       toast.success('Cropped for Instagram.')
@@ -262,9 +285,16 @@ export function PostComposer({
 
   const ready = items.filter((item) => item.state === 'ready' && item.url)
   const uploading = items.some((item) => item.state === 'uploading')
+  /** The platforms that can have their own text, among the chosen ones. */
+  const ownTextPlatforms = CAPTION_PLATFORMS.filter((p) => platforms.includes(p))
+  const shownCaptions: PostCaptions = perPlatform ? captions : {}
+  const textFor = (platform: CaptionPlatform) => captionFor({ caption, captions: shownCaptions }, platform)
+  const tab = captionTab && ownTextPlatforms.includes(captionTab) ? captionTab : (ownTextPlatforms[0] ?? null)
+  const tabLimit = tab === 'instagram' ? INSTAGRAM_CAPTION_LIMIT : tab === 'tiktok' ? TIKTOK_VIDEO_CAPTION_LIMIT : tab === 'linkedin' ? LINKEDIN_CAPTION_LIMIT : null
   const problems = postProblems({
     platforms,
     caption,
+    captions: shownCaptions,
     blogTitle,
     blogBody,
     media: ready.map(({ kind, extension, width, height, duration }) => ({ kind, extension, width, height, duration })),
@@ -279,10 +309,11 @@ export function PostComposer({
   const website = platforms.includes('website')
   const hasMeta = platforms.some((p) => p === 'facebook' || p === 'instagram')
   const showBlogFields = website || Boolean(blogTitle.trim() || blogSlug.trim() || blogExcerpt.trim() || blogBody.trim())
+  // The main caption's limits: of the chosen platforms that use it (no text of their own).
   const charLimits = [
-    instagram ? INSTAGRAM_CAPTION_LIMIT : null,
-    tiktok ? TIKTOK_VIDEO_CAPTION_LIMIT : null,
-    linkedin ? LINKEDIN_CAPTION_LIMIT : null,
+    instagram && !shownCaptions.instagram?.trim() ? INSTAGRAM_CAPTION_LIMIT : null,
+    tiktok && !shownCaptions.tiktok?.trim() ? TIKTOK_VIDEO_CAPTION_LIMIT : null,
+    linkedin && !shownCaptions.linkedin?.trim() ? LINKEDIN_CAPTION_LIMIT : null,
   ].filter((limit): limit is number => limit !== null)
   const tightestLimit = charLimits.length ? Math.min(...charLimits) : null
   const already = [
@@ -305,6 +336,8 @@ export function PostComposer({
       const result = await savePost({
         id: post?.id,
         caption,
+        captions: shownCaptions,
+        teamNote,
         platforms,
         mediaUrls: ready.map((item) => item.url!),
         blogTitle,
@@ -321,6 +354,36 @@ export function PostComposer({
         toast.error(result.message)
       }
     })
+  }
+
+  /** Puts the AI's texts in the post; the toast can put the previous ones back. */
+  function applyDraft(draft: PostDraft) {
+    const before = { caption, captions, perPlatform, blogTitle, blogExcerpt, blogBody }
+    setCaption(draft.caption)
+    setCaptions(draft.captions)
+    setPerPlatform(Object.keys(draft.captions).length > 0)
+    if (draft.blog) {
+      setBlogTitle(draft.blog.title)
+      setBlogExcerpt(draft.blog.excerpt)
+      setBlogBody(draft.blog.body)
+    }
+    const hadText =
+      before.caption.trim() || before.blogTitle.trim() || before.blogExcerpt.trim() || before.blogBody.trim() || Object.values(before.captions).some((t) => t?.trim())
+    if (hadText) {
+      toast('Your earlier text was replaced.', {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            setCaption(before.caption)
+            setCaptions(before.captions)
+            setPerPlatform(before.perPlatform)
+            setBlogTitle(before.blogTitle)
+            setBlogExcerpt(before.blogExcerpt)
+            setBlogBody(before.blogBody)
+          },
+        },
+      })
+    }
   }
 
   const previewMedia: PreviewMedia[] = items
@@ -383,6 +446,23 @@ export function PostComposer({
           </CardContent>
         </Card>
 
+        {studio ? (
+          <AiWriter
+            setup={studio}
+            postId={post?.id ?? null}
+            onWriting={setAiWriting}
+            platforms={platforms}
+            mediaUrls={ready.map((item) => item.url!)}
+            uploading={uploading}
+            timeZone={timeZone}
+            onDraft={applyDraft}
+            onTime={(local) => {
+              setMode('schedule')
+              setScheduledLocal(local)
+            }}
+          />
+        ) : null}
+
         <Card>
           <CardHeader>
             <CardTitle>Post</CardTitle>
@@ -393,14 +473,15 @@ export function PostComposer({
               <Textarea
                 id="post-caption"
                 value={caption}
+                disabled={aiWriting}
                 onChange={(event) => setCaption(event.target.value)}
                 rows={6}
                 placeholder="What would you like to share? #hashtags and @mentions work on social channels."
               />
               <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-                <span className={cn(instagram && tags > INSTAGRAM_HASHTAG_LIMIT && 'text-destructive')}>
+                <span className={cn(instagram && !shownCaptions.instagram?.trim() && tags > INSTAGRAM_HASHTAG_LIMIT && 'text-destructive')}>
                   {tags} hashtag{tags === 1 ? '' : 's'}
-                  {instagram ? ` (Instagram allows ${INSTAGRAM_HASHTAG_LIMIT})` : ''}
+                  {instagram && !shownCaptions.instagram?.trim() ? ` (Instagram allows ${INSTAGRAM_HASHTAG_LIMIT})` : ''}
                 </span>
                 <span className={cn('tabular-nums', tightestLimit !== null && length > tightestLimit && 'text-destructive')}>
                   {length.toLocaleString('en-GB')}
@@ -409,6 +490,47 @@ export function PostComposer({
               </div>
               {errors.caption ? <FieldError>{errors.caption}</FieldError> : null}
             </Field>
+
+            {ownTextPlatforms.length > 0 ? (
+              <div className="flex flex-col gap-3">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <Switch checked={perPlatform} disabled={aiWriting} onCheckedChange={(checked) => setPerPlatform(checked)} />
+                  A different text per platform
+                </label>
+                {perPlatform && tab ? (
+                  <div className="flex flex-col gap-2">
+                    <Tabs value={tab} onValueChange={(value) => setCaptionTab(value as CaptionPlatform)}>
+                      <TabsList className="flex-wrap">
+                        {ownTextPlatforms.map((platform) => (
+                          <TabsTrigger key={platform} value={platform}>
+                            {PLATFORM_LABELS[platform]}
+                            {captions[platform]?.trim() ? null : <span className="ml-1 text-muted-foreground">(caption)</span>}
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                    </Tabs>
+                    <Textarea
+                      aria-label={`${PLATFORM_LABELS[tab]} text`}
+                      value={captions[tab] ?? ''}
+                      disabled={aiWriting}
+                      onChange={(event) => setCaptions((current) => ({ ...current, [tab]: event.target.value }))}
+                      rows={5}
+                      placeholder={`Empty: ${PLATFORM_LABELS[tab]} gets the caption above.`}
+                    />
+                    <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                      <span className={cn(tab === 'instagram' && hashtagCount(textFor(tab)) > INSTAGRAM_HASHTAG_LIMIT && 'text-destructive')}>
+                        {hashtagCount(textFor(tab))} hashtag{hashtagCount(textFor(tab)) === 1 ? '' : 's'}
+                      </span>
+                      <span className={cn('tabular-nums', tabLimit !== null && captionLength(textFor(tab)) > tabLimit && 'text-destructive')}>
+                        {captionLength(textFor(tab)).toLocaleString('en-GB')}
+                        {tabLimit !== null ? ` / ${tabLimit.toLocaleString('en-GB')}` : ''} characters
+                      </span>
+                    </div>
+                    {errors[`captions.${tab}`] ? <FieldError>{errors[`captions.${tab}`]}</FieldError> : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             <div
               className="flex flex-col gap-2"
@@ -480,6 +602,18 @@ export function PostComposer({
                 ))}
               </ul>
             ) : null}
+
+            <Field>
+              <FieldLabel htmlFor="post-team-note">Note for the team (never published)</FieldLabel>
+              <Textarea
+                id="post-team-note"
+                value={teamNote}
+                onChange={(event) => setTeamNote(event.target.value)}
+                rows={2}
+                maxLength={1000}
+                placeholder="The photo to take, who handles it…"
+              />
+            </Field>
           </CardContent>
         </Card>
 
@@ -497,6 +631,7 @@ export function PostComposer({
                 <Input
                   id="post-blog-title"
                   value={blogTitle}
+                  disabled={aiWriting}
                   onChange={(event) => setBlogTitle(event.target.value)}
                   placeholder="How to keep braided hair hydrated all month"
                 />
@@ -519,6 +654,7 @@ export function PostComposer({
                   <Textarea
                     id="post-blog-excerpt"
                     value={blogExcerpt}
+                    disabled={aiWriting}
                     onChange={(event) => setBlogExcerpt(event.target.value)}
                     rows={2}
                     placeholder="Short summary for blog cards and search engines."
@@ -531,6 +667,7 @@ export function PostComposer({
                 <Textarea
                   id="post-blog-body"
                   value={blogBody}
+                  disabled={aiWriting}
                   onChange={(event) => setBlogBody(event.target.value)}
                   rows={8}
                   placeholder="Write your full article here. Simple Markdown (# headings, **bold**, *italic*, - lists, [links](url)) is formatted automatically."
@@ -576,10 +713,10 @@ export function PostComposer({
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           {uploading ? <span className="mr-auto text-sm text-muted-foreground">Uploading…</span> : null}
-          <Button variant="outline" onClick={() => save('draft')} disabled={pending || uploading}>
+          <Button variant="outline" onClick={() => save('draft')} disabled={pending || uploading || aiWriting}>
             Save draft
           </Button>
-          <Button onClick={() => save('publish')} disabled={pending || uploading || stoppers.length > 0}>
+          <Button onClick={() => save('publish')} disabled={pending || uploading || aiWriting || stoppers.length > 0}>
             {pending ? <Spinner /> : mode === 'now' ? <SendIcon /> : <CalendarClockIcon />}
             {mode === 'now' ? 'Publish now' : 'Schedule post'}
           </Button>
@@ -604,13 +741,13 @@ export function PostComposer({
             </Tabs>
           ) : null}
           {shownPreview === 'instagram' ? (
-            <InstagramPreview name={accounts.instagram.name ?? businessName ?? 'yourbusiness'} caption={caption} media={previewMedia} />
+            <InstagramPreview name={accounts.instagram.name ?? businessName ?? 'yourbusiness'} caption={textFor('instagram')} media={previewMedia} />
           ) : shownPreview === 'tiktok' ? (
-            <TikTokPreview name={accounts.tiktok.name ?? businessName ?? 'youraccount'} caption={caption} media={previewMedia} />
+            <TikTokPreview name={accounts.tiktok.name ?? businessName ?? 'youraccount'} caption={textFor('tiktok')} media={previewMedia} />
           ) : shownPreview === 'linkedin' ? (
             <LinkedInPreview
               name={accounts.linkedin.name ?? businessName ?? 'Your Company'}
-              caption={caption}
+              caption={textFor('linkedin')}
               media={previewMedia}
               when={plannedAt ? formatDateTime(plannedAt, timeZone) : 'Just now'}
             />
@@ -627,7 +764,7 @@ export function PostComposer({
           ) : (
             <FacebookPreview
               name={accounts.facebook.name ?? businessName ?? 'Your Page'}
-              caption={caption}
+              caption={textFor('facebook')}
               media={previewMedia}
               when={plannedAt ? formatDateTime(plannedAt, timeZone) : 'Just now'}
             />

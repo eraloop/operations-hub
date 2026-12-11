@@ -60,6 +60,9 @@ export default function OverviewPage() {
           <Overview />
         </Suspense>
         <Suspense fallback={null}>
+          <CustomersCard />
+        </Suspense>
+        <Suspense fallback={null}>
           <SetupCard />
         </Suspense>
       </PageBody>
@@ -455,12 +458,58 @@ function StatCard({
     <Link href={href} className="flex flex-col gap-1 rounded-xl border bg-card p-4 shadow-xs transition-colors hover:bg-muted/50">
       <span className="flex items-center justify-between text-sm text-muted-foreground">
         {label}
-        <Icon className="size-4" aria-hidden />
+        <span className="rounded-md bg-tertiary/10 p-1.5 text-tertiary">
+          <Icon className="size-4" aria-hidden />
+        </span>
       </span>
       <span className="text-3xl font-semibold tabular-nums">{value}</span>
       <span className="truncate text-sm text-muted-foreground">{detail}</span>
       {note ? <span className="text-sm font-medium text-amber-700 dark:text-amber-400">{note}</span> : null}
     </Link>
+  )
+}
+
+/** The customers worth a message now, from the customer insights (smart groups). */
+async function CustomersCard() {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const insights = () => supabase.from('customer_insights').select('contact_id', { count: 'exact', head: true })
+  const [vip, due, atRisk, lost] = (
+    await Promise.all([
+      insights().eq('value_tier', 'vip'),
+      insights().eq('risk_level', 'due'),
+      insights().eq('risk_level', 'at_risk'),
+      insights().eq('risk_level', 'lost'),
+    ])
+  ).map((result) => result.count ?? 0)
+  if (vip + due + atRisk + lost === 0) return null
+  const tiles = [
+    { group: 'vip', label: 'VIP', value: vip, note: 'Top 10% by spending' },
+    { group: 'due', label: 'Due back', value: due, note: 'Past their usual time' },
+    { group: 'at_risk', label: 'About to leave', value: atRisk, note: 'Nothing booked' },
+    { group: 'lost', label: 'Lost', value: lost, note: 'Away a long time' },
+  ]
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Customers</CardTitle>
+        <CardDescription>Worked out from their visits. Message a group with a campaign or an automation.</CardDescription>
+        <CardAction>
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/contacts/groups" />}>
+            Smart groups
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {tiles.map((tile) => (
+          <Link key={tile.group} href={`/contacts?group=${tile.group}`} className="flex flex-col gap-0.5 rounded-lg border p-3 transition-colors hover:bg-muted/50">
+            <span className="text-sm text-muted-foreground">{tile.label}</span>
+            <span className="text-2xl font-semibold tabular-nums">{tile.value}</span>
+            <span className="text-xs text-muted-foreground">{tile.note}</span>
+          </Link>
+        ))}
+      </CardContent>
+    </Card>
   )
 }
 

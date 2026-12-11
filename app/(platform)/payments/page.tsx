@@ -103,6 +103,7 @@ async function PaymentsContent() {
           </h2>
           <p className="text-sm text-muted-foreground">
             Never limited: incoming messages and replies, bookings, appointment messages, reminders, review requests and replies to comments.
+            The WhatsApp assistant&rsquo;s answers are limited by &ldquo;Assistant answers a month&rdquo;: once they are used up, the team answers.
             New prices apply to the next payments; what was paid stays as it was.
           </p>
         </div>

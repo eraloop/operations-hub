@@ -52,13 +52,22 @@ export function buildVisitReceiptText(input: {
   customerName: string
   completedAt: string
   timeZone: string
-  items: { item_name: string; quantity: number; unit_price: number | null }[]
+  /** detail: a line under the item (a unit's serial number and warranty). */
+  items: { item_name: string; quantity: number; unit_price: number | null; detail?: string | null }[]
   subtotalAmount: number | null
+  /** What prepaid packages paid for on the visit. */
+  packageAmount?: number
+  /** What is left of each package used (packageReceiptLine). */
+  packageLines?: string[]
   discountAmount: number
   offerCode?: string | null
   amountPaid: number | null
   paymentMethod: VisitPaymentMethod | null
   aftercareNotes?: string[]
+  /** The products that go well with the visit, not bought (AFTERCARE_TEXTS.receipt). */
+  suggestionLine?: string | null
+  /** The loyalty card after this visit (when the business has one on). */
+  loyalty?: LoyaltyCard | null
   language?: string
 }): string {
   const fr = input.language === 'fr'
@@ -73,15 +82,18 @@ export function buildVisitReceiptText(input: {
       const qty = item.quantity > 1 ? ` ×${item.quantity}` : ''
       const lineTotal = item.unit_price !== null ? ` — ${formatXaf(item.unit_price * item.quantity)}` : ''
       lines.push(`• ${item.item_name}${qty}${lineTotal}`)
+      if (item.detail) lines.push(`  ${item.detail}`)
     }
     lines.push('')
   }
 
-  if (input.subtotalAmount !== null && input.discountAmount > 0) {
+  const packageAmount = input.packageAmount ?? 0
+  if (input.subtotalAmount !== null && (input.discountAmount > 0 || packageAmount > 0)) {
     lines.push(`${fr ? 'Sous-total' : 'Subtotal'}: ${formatXaf(input.subtotalAmount)}`)
-    lines.push(
-      `${fr ? 'Remise' : 'Discount'}${input.offerCode ? ` (${input.offerCode})` : ''}: -${formatXaf(input.discountAmount)}`,
-    )
+    if (packageAmount > 0) lines.push(`${fr ? 'Réglé par forfait' : 'Paid by package'}: -${formatXaf(packageAmount)}`)
+    if (input.discountAmount > 0) {
+      lines.push(`${fr ? 'Remise' : 'Discount'}${input.offerCode ? ` (${input.offerCode})` : ''}: -${formatXaf(input.discountAmount)}`)
+    }
   }
 
   if (input.amountPaid !== null) {
@@ -96,9 +108,63 @@ export function buildVisitReceiptText(input: {
     for (const note of care) lines.push(note)
   }
 
+  if (input.suggestionLine) {
+    lines.push('')
+    lines.push(input.suggestionLine)
+  }
+
+  const packageLines = (input.packageLines ?? []).filter(Boolean)
+  if (packageLines.length > 0) {
+    lines.push('')
+    lines.push(...packageLines)
+  }
+
+  const card = input.loyalty ? loyaltyLine(input.loyalty, fr) : null
+  if (card) {
+    lines.push('')
+    lines.push(card)
+  }
+
   lines.push('')
   lines.push(fr ? 'Merci de votre visite !' : 'Thank you for visiting us!')
   return lines.join('\n')
+}
+
+/** A customer's loyalty card (public.contact_loyalty). */
+export interface LoyaltyCard {
+  enabled: boolean
+  every: number
+  discount_percent: number
+  /** Visits counted toward the next reward; null while one waits. */
+  visits: number | null
+  reward_code: string | null
+  reward_valid_until: string | null
+}
+
+const ordinal = (n: number, fr: boolean) =>
+  fr ? `${n}${n === 1 ? 're' : 'e'}` : `${n}${[11, 12, 13].includes(n % 100) ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
+
+const shortDate = (date: string, fr: boolean) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString(fr ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+
+/** The card in one line: a reward waiting, or how far the customer is. Null when the card is off and nothing waits. */
+export function loyaltyLine(card: LoyaltyCard, fr: boolean): string | null {
+  if (card.reward_code && card.reward_valid_until) {
+    return fr
+      ? `🎁 Votre prochaine visite : -${card.discount_percent} % (code ${card.reward_code}, jusqu’au ${shortDate(card.reward_valid_until, true)}).`
+      : `🎁 Your next visit: ${card.discount_percent}% off (code ${card.reward_code}, until ${shortDate(card.reward_valid_until, false)}).`
+  }
+  if (!card.enabled || card.visits === null) return null
+  const needed = card.every - 1
+  // A full card without its reward (switched back on, N lowered, or the reward expired): given at the next check-in.
+  if (card.visits >= needed) {
+    return fr
+      ? `Carte de fidélité complète : votre prochaine visite, -${card.discount_percent} %.`
+      : `Loyalty card full: your next visit gets ${card.discount_percent}% off.`
+  }
+  return fr
+    ? `Carte de fidélité : ${card.visits}/${needed} visites. Votre ${ordinal(card.every, true)} visite : -${card.discount_percent} %.`
+    : `Loyalty card: ${card.visits}/${needed} visits. Your ${ordinal(card.every, false)} visit: ${card.discount_percent}% off.`
 }
 
 

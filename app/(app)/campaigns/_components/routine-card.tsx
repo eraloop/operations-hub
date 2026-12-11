@@ -1,6 +1,6 @@
 'use client'
 
-import { PencilIcon, Trash2Icon } from 'lucide-react'
+import { PencilIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 
@@ -25,13 +25,16 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
-import { ROUTINE_TYPES, routineTrigger, type RoutineType } from '@/lib/campaigns/format'
+import { repeatLabel, ROUTINE_TYPES, routineTrigger, type RoutineType } from '@/lib/campaigns/format'
+import { readFollowupConfig, type FollowupConfig } from '@/lib/campaigns/followup'
 import { defaultMapping, routineFields } from '@/lib/campaigns/mapping'
 import { readWinbackConfig, type WinbackConfig } from '@/lib/campaigns/winback'
+import { isCustomerLanguage } from '@/lib/customer-language.mjs'
 import type { InboxTemplate } from '@/lib/inbox/types'
 import type { VariableMapping } from '@/lib/meta/templates'
 import type { Json } from '@/lib/supabase/database.types'
 import { formatDateTime, formatTimeOfDay } from '@/lib/time'
+import { hubTemplates } from '@/lib/whatsapp/standard-templates.mjs'
 
 import { deleteRoutine, saveRoutine, setRoutineActive } from '../actions'
 import { MappingEditor } from './mapping-editor'
@@ -45,6 +48,12 @@ export interface RoutineView {
   send_time: string | null
   offset_hours: number | null
   winback_config?: Json
+  target_group: string | null
+  target_group_id: string | null
+  repeat_after_days: number | null
+  followup_config?: Json
+  /** smart_group: the name of its group. visit_followup: the services it is for (null: any). */
+  groupName: string | null
   is_active: boolean
   last_run_at: string | null
   template: { name: string; category: string; status: string } | null
@@ -57,11 +66,52 @@ const TYPE_NOTES: Partial<Record<RoutineType, string>> = {
   appointment_reminder: 'Utility templates reach every customer; marketing templates only those with marketing consent.',
   inactivity_winback:
     'Only contacts with marketing consent, at least one honored visit, and no upcoming appointment are messaged. Each sent offer is tracked for redemption on the Visits & Contacts pages.',
+  smart_group: 'Only customers with marketing consent are messaged. Use a marketing template: the message is a promotion.',
+  visit_followup:
+    'Utility templates (care tips, a check-in) reach every customer of the visit; marketing templates (“time to book again”) only those with marketing consent.',
 }
 
-export function RoutineCard({ routine, templates, timeZone }: { routine: RoutineView; templates: InboxTemplate[]; timeZone: string }) {
+const REPEATS: { value: string; label: string }[] = [
+  { value: '30', label: repeatLabel(30) },
+  { value: '60', label: repeatLabel(60) },
+  { value: '90', label: repeatLabel(90) },
+  { value: '180', label: repeatLabel(180) },
+  { value: '365', label: repeatLabel(365) },
+  { value: '', label: 'Once only, never again' },
+]
+
+export interface RoutineGroupOption {
+  value: string
+  name: string
+}
+
+/** The catalog, for choosing what an after-a-visit message is for. */
+export interface RoutineCatalog {
+  categories: { id: string; name: string }[]
+  items: { id: string; name: string }[]
+}
+
+export function RoutineCard({
+  routine,
+  templates,
+  timeZone,
+  groups,
+  catalog,
+  businessName,
+}: {
+  routine: RoutineView
+  templates: InboxTemplate[]
+  timeZone: string
+  /** The smart groups to choose from. */
+  groups: RoutineGroupOption[]
+  catalog: RoutineCatalog
+  /** For the standard templates' values (the name customers know). */
+  businessName: string
+}) {
   const [pending, startTransition] = useTransition()
   const [editing, setEditing] = useState(false)
+  // Each opening starts from the automation as it is now (a template may have been put in meanwhile).
+  const [opened, setOpened] = useState(0)
 
   function toggle(active: boolean) {
     startTransition(async () => {
@@ -87,10 +137,18 @@ export function RoutineCard({ routine, templates, timeZone }: { routine: Routine
             <Badge variant="secondary">{ROUTINE_TYPES[routine.type].label}</Badge>
             {routine.is_active ? <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-400">On</Badge> : null}
           </CardTitle>
-          <CardDescription>{routineTrigger(routine, timeZone)}</CardDescription>
+          <CardDescription>{routineTrigger(routine, timeZone, routine.groupName ?? undefined)}</CardDescription>
         </div>
         <div className="flex gap-1">
-          <Button variant="ghost" size="icon-sm" onClick={() => setEditing(true)} aria-label={`Edit ${routine.name}`}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => {
+              setOpened((n) => n + 1)
+              setEditing(true)
+            }}
+            aria-label={`Edit ${routine.name}`}
+          >
             <PencilIcon />
           </Button>
           <DeleteRoutine id={routine.id} name={routine.name} />
@@ -118,7 +176,16 @@ export function RoutineCard({ routine, templates, timeZone }: { routine: Routine
           </p>
         ) : null}
       </CardContent>
-      <RoutineEditor routine={routine} templates={templates} open={editing} onOpenChange={setEditing} />
+      <RoutineEditor
+        key={opened}
+        routine={routine}
+        templates={templates}
+        groups={groups}
+        catalog={catalog}
+        businessName={businessName}
+        open={editing}
+        onOpenChange={setEditing}
+      />
     </Card>
   )
 }
@@ -158,18 +225,30 @@ function DeleteRoutine({ id, name }: { id: string; name: string }) {
 function RoutineEditor({
   routine,
   templates,
+  groups,
+  catalog,
+  businessName,
   open,
   onOpenChange,
 }: {
   routine: RoutineView
   templates: InboxTemplate[]
+  groups: RoutineGroupOption[]
+  catalog: RoutineCatalog
+  businessName: string
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const fields = routineFields(routine.type)
   const timing = ROUTINE_TYPES[routine.type].timing
-  const usesSendTime = timing === 'daily' || timing === 'winback'
+  const usesSendTime = timing !== 'offset'
   const isWinback = routine.type === 'inactivity_winback'
+  const isGroup = routine.type === 'smart_group'
+  const [targetGroup, setTargetGroup] = useState(routine.target_group_id ?? routine.target_group ?? '')
+  const [repeat, setRepeat] = useState(routine.repeat_after_days === null ? '' : String(routine.repeat_after_days))
+  const isFollowup = routine.type === 'visit_followup'
+  const [followup, setFollowup] = useState<FollowupConfig>(() => readFollowupConfig(routine.followup_config))
+  const [followupDays, setFollowupDays] = useState(() => String(readFollowupConfig(routine.followup_config).days))
   const [name, setName] = useState(routine.name)
   const [templateId, setTemplateId] = useState(routine.template_id ?? '')
   const [mapping, setMapping] = useState<VariableMapping>(routine.variable_mapping)
@@ -187,7 +266,16 @@ function RoutineEditor({
   function chooseTemplate(id: string) {
     setTemplateId(id)
     const next = templates.find((t) => t.id === id)
-    setMapping(next ? (id === routine.template_id ? routine.variable_mapping : defaultMapping(next.variables, fields, next.language)) : {})
+    // One of the app's standard templates: the values it was made for.
+    const standard =
+      next && isCustomerLanguage(next.language) ? hubTemplates(businessName, next.language).find((t) => t.name === next.name && t.language === next.language) : undefined
+    setMapping(
+      next
+        ? id === routine.template_id
+          ? routine.variable_mapping
+          : ((standard?.mapping as VariableMapping | undefined) ?? defaultMapping(next.variables, fields, next.language))
+        : {},
+    )
   }
 
   function save() {
@@ -206,6 +294,10 @@ function RoutineEditor({
               max_inactivity_days: maxDaysText.trim() ? Number(maxDaysText) : null,
             }
           : undefined,
+        targetGroup: isGroup ? targetGroup : undefined,
+        repeatAfterDays: isGroup ? (repeat ? Number(repeat) : null) : undefined,
+        followupConfig: isFollowup ? { ...followup, days: Number(followupDays) } : undefined,
+        knownTemplateId: routine.template_id,
       })
       if (result.ok) {
         toast.success(result.message)
@@ -252,6 +344,47 @@ function RoutineEditor({
               {errors.offsetHours ? <FieldError>{errors.offsetHours}</FieldError> : null}
             </Field>
           )}
+          {isGroup ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field data-invalid={Boolean(errors.targetGroup)}>
+                <FieldLabel htmlFor={`routine-group-${routine.id}`}>Smart group</FieldLabel>
+                <NativeSelect id={`routine-group-${routine.id}`} value={targetGroup} onChange={(e) => setTargetGroup(e.target.value)}>
+                  {groups.map((g) => (
+                    <NativeSelectOption key={g.value} value={g.value}>
+                      {g.name}
+                    </NativeSelectOption>
+                  ))}
+                  {targetGroup && !groups.some((g) => g.value === targetGroup) ? (
+                    <NativeSelectOption value={targetGroup}>A deleted group: choose another</NativeSelectOption>
+                  ) : null}
+                </NativeSelect>
+                {errors.targetGroup ? <FieldError>{errors.targetGroup}</FieldError> : <FieldDescription>Members change by themselves every day.</FieldDescription>}
+              </Field>
+              <Field data-invalid={Boolean(errors.repeatAfterDays)}>
+                <FieldLabel htmlFor={`routine-repeat-${routine.id}`}>Each customer gets it</FieldLabel>
+                <NativeSelect id={`routine-repeat-${routine.id}`} value={repeat} onChange={(e) => setRepeat(e.target.value)}>
+                  {REPEATS.map((r) => (
+                    <NativeSelectOption key={r.value} value={r.value}>
+                      {r.label}
+                    </NativeSelectOption>
+                  ))}
+                  {repeat && !REPEATS.some((r) => r.value === repeat) ? <NativeSelectOption value={repeat}>{repeatLabel(Number(repeat))}</NativeSelectOption> : null}
+                </NativeSelect>
+                {errors.repeatAfterDays ? <FieldError>{errors.repeatAfterDays}</FieldError> : <FieldDescription>While they stay in the group.</FieldDescription>}
+              </Field>
+            </div>
+          ) : null}
+          {isFollowup ? (
+            <FollowupFields
+              id={routine.id}
+              config={followup}
+              days={followupDays}
+              catalog={catalog}
+              errors={errors}
+              onDays={setFollowupDays}
+              onChange={setFollowup}
+            />
+          ) : null}
           {isWinback ? (
             <div className="flex flex-col gap-4 rounded-xl border bg-muted/20 p-4">
               <p className="text-sm font-semibold">Win-back rules & discount</p>
@@ -422,5 +555,109 @@ function RoutineEditor({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** When an after-a-visit message goes, and for which services. */
+function FollowupFields({
+  id,
+  config,
+  days,
+  catalog,
+  errors,
+  onDays,
+  onChange,
+}: {
+  id: string
+  config: FollowupConfig
+  days: string
+  catalog: RoutineCatalog
+  errors: Record<string, string>
+  onDays: (days: string) => void
+  onChange: (config: FollowupConfig) => void
+}) {
+  const chosen = [...config.category_ids.map((v) => `c:${v}`), ...config.item_ids.map((v) => `i:${v}`)]
+  const label = (value: string) =>
+    value.startsWith('c:')
+      ? `${catalog.categories.find((c) => c.id === value.slice(2))?.name ?? 'A removed category'} (category)`
+      : (catalog.items.find((i) => i.id === value.slice(2))?.name ?? 'A removed item')
+  const add = (value: string) => {
+    if (!value || chosen.includes(value)) return
+    onChange(
+      value.startsWith('c:')
+        ? { ...config, category_ids: [...config.category_ids, value.slice(2)] }
+        : { ...config, item_ids: [...config.item_ids, value.slice(2)] },
+    )
+  }
+  const remove = (value: string) =>
+    onChange({
+      ...config,
+      category_ids: config.category_ids.filter((v) => `c:${v}` !== value),
+      item_ids: config.item_ids.filter((v) => `i:${v}` !== value),
+    })
+
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border bg-muted/20 p-4">
+      <Field data-invalid={Boolean(errors['followupConfig.days'])} className="max-w-60">
+        <FieldLabel htmlFor={`followup-days-${id}`}>Days after the visit</FieldLabel>
+        <Input id={`followup-days-${id}`} type="number" inputMode="numeric" min={1} max={365} step={1} value={days} onChange={(e) => onDays(e.target.value)} />
+        {errors['followupConfig.days'] ? <FieldError>{errors['followupConfig.days']}</FieldError> : <FieldDescription>1 for care tips, 14 for a check-in, 42 to book again.</FieldDescription>}
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`followup-scope-${id}`}>For visits with</FieldLabel>
+        <NativeSelect id={`followup-scope-${id}`} value="" onChange={(e) => add(e.target.value)}>
+          <NativeSelectOption value="">{chosen.length ? 'Add another…' : 'Any service (or choose)…'}</NativeSelectOption>
+          {catalog.categories.map((c) => (
+            <NativeSelectOption key={c.id} value={`c:${c.id}`}>
+              {c.name} (category)
+            </NativeSelectOption>
+          ))}
+          {catalog.items.map((i) => (
+            <NativeSelectOption key={i.id} value={`i:${i.id}`}>
+              {i.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        {chosen.length ? (
+          <div className="flex flex-wrap gap-1.5">
+            {chosen.map((value) => (
+              <span key={value} className="flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm">
+                {label(value)}
+                <button type="button" onClick={() => remove(value)} aria-label={`Remove ${label(value)}`}>
+                  <XIcon className="size-3.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <FieldDescription>Nothing chosen: every visit with a service.</FieldDescription>
+        )}
+      </Field>
+      <Field orientation="horizontal">
+        <Checkbox
+          id={`followup-skip-${id}`}
+          checked={config.skip_if_back}
+          onCheckedChange={(c) => onChange({ ...config, skip_if_back: c === true })}
+        />
+        <div className="flex flex-col gap-0.5">
+          <FieldLabel htmlFor={`followup-skip-${id}`}>Not if they came back since or have a booking coming up</FieldLabel>
+          <FieldDescription>For “time to book again”. Untick it for care tips: those help customers who already booked too.</FieldDescription>
+        </div>
+      </Field>
+      <Field orientation="horizontal">
+        <Checkbox
+          id={`followup-products-${id}`}
+          checked={config.with_products}
+          onCheckedChange={(c) => onChange({ ...config, with_products: c === true })}
+        />
+        <div className="flex flex-col gap-0.5">
+          <FieldLabel htmlFor={`followup-products-${id}`}>About products that go well with the visit</FieldLabel>
+          <FieldDescription>
+            Only visits with something to suggest: in stock, not bought that day, chosen under Catalog (a service’s “Goes well with”). The template’s first two
+            quick-reply buttons set them aside (paid when picked up) or say no thanks.
+          </FieldDescription>
+        </div>
+      </Field>
+    </div>
   )
 }

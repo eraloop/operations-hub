@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { isDate } from '@/lib/appointments/calendar'
 import { requireStaff } from '@/lib/auth'
 import { getSocialSettings } from '@/lib/data/social'
+import { loadStudioSetup } from '@/lib/data/studio'
 import { renderTime } from '@/lib/server/clock'
 import { commentRepliesFrom } from '@/lib/social/comment-replies'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -16,6 +17,9 @@ import { ComposerSkeleton } from '../_components/composer-skeleton'
 import { PostComposer } from '../_components/post-composer'
 
 export const metadata: Metadata = { title: 'New post' }
+
+/** "Write with AI" runs here (Claude takes up to a minute or two with photos). */
+export const maxDuration = 150
 
 export default function NewPostPage({ searchParams }: PageProps<'/social/new'>) {
   return (
@@ -40,10 +44,10 @@ export default function NewPostPage({ searchParams }: PageProps<'/social/new'>) 
 }
 
 async function NewComposer({ searchParams }: { searchParams: PageProps<'/social/new'>['searchParams'] }) {
-  await requireStaff()
+  const user = await requireStaff()
   const params = await searchParams
   const supabase = await createSupabaseServerClient()
-  const settings = await getSocialSettings(supabase)
+  const [settings, studio] = await Promise.all([getSocialSettings(supabase), loadStudioSetup(supabase, user.business.id)])
   return (
     <PostComposer
       post={null}
@@ -56,6 +60,7 @@ async function NewComposer({ searchParams }: { searchParams: PageProps<'/social/
         value: commentRepliesFrom(null, settings.commentReplies.language),
         context: { whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed },
       }}
+      studio={studio}
     />
   )
 }

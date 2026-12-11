@@ -30,6 +30,10 @@ export interface InboxConversation {
   marketing_opt_in: boolean
   /** Anchor of the 24-hour customer-service window. */
   last_customer_message_at: string | null
+  /** The WhatsApp assistant handed the chat over (or someone stopped it there): it stays quiet until given back. */
+  assistant_handover_at: string | null
+  /** Someone on the team wrote: the assistant stays quiet until then. */
+  assistant_paused_until: string | null
 }
 
 export interface QuickReply {
@@ -64,6 +68,8 @@ export interface InboxContactContext {
   } | null
   activeOffer: {
     id: string
+    /** 'winback' (a come-back offer) or 'loyalty' (the loyalty card's reward). */
+    kind: string
     code: string
     discount_percent: number
     service_or_category: string
@@ -95,6 +101,8 @@ export interface InboxMessage {
   /** Changed, or deleted for everyone, by its sender in WhatsApp. */
   edited_at: string | null
   deleted_at: string | null
+  /** Written by the WhatsApp assistant. */
+  assistant_turn_id: string | null
   message_at: string
   created_at: string
 }

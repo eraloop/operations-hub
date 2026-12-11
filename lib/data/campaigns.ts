@@ -78,10 +78,10 @@ export async function listRoutines(supabase: ServerClient) {
     supabase.from('automation_routines').select('*').order('created_at'),
     templateSummaries(supabase),
     supabase.rpc('automation_routine_stats', { p_days: 30 }),
-    supabase.from('winback_offers').select('routine_id, status'),
+    supabase.from('winback_offers').select('routine_id, status').eq('kind', 'winback'),
   ])
   if (error) throw new Error(`Could not load automations: ${error.message}`)
-  const order = { birthday: 0, special_date: 1, appointment_reminder: 2, review_request: 3, inactivity_winback: 4 } as const
+  const order = { birthday: 0, special_date: 1, appointment_reminder: 2, review_request: 3, inactivity_winback: 4, smart_group: 5, visit_followup: 6 } as const
   const offerStats = new Map<string, { issued: number; redeemed: number }>()
   for (const row of offers.data ?? []) {
     if (!row.routine_id) continue

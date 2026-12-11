@@ -2,6 +2,7 @@
 
 import {
   AlertCircleIcon,
+  BotIcon,
   CheckCheckIcon,
   CheckIcon,
   ClockIcon,
@@ -101,6 +102,12 @@ export function MessageBubble({
             <span className="mr-auto inline-flex items-center gap-1">
               <MegaphoneIcon className="size-3" aria-hidden />
               {automatic}
+            </span>
+          ) : null}
+          {message.assistant_turn_id ? (
+            <span className="mr-auto inline-flex items-center gap-1">
+              <BotIcon className="size-3" aria-hidden />
+              Assistant
             </span>
           ) : null}
           {message.from_business_app ? (

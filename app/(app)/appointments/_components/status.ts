@@ -1,3 +1,4 @@
+import type { DepositView } from '@/lib/appointments/deposits'
 import type { Database } from '@/lib/supabase/database.types'
 
 export type AppointmentStatus = Database['public']['Enums']['appointment_status']
@@ -10,6 +11,7 @@ export interface CalendarItem extends RawCalendarItem {
   deposit_amount: number | null
   deposit_paid: boolean
   acquisition_source: string | null
+  deposit: DepositView | null
 }
 
 export const STATUS_LABELS: Record<AppointmentStatus, string> = {

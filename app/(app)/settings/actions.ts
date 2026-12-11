@@ -206,6 +206,27 @@ export async function saveGrowthSettings(_previous: ActionResult | null, formDat
   })
 }
 
+const loyaltySchema = z.object({
+  loyalty_enabled: z.boolean(),
+  loyalty_every: z.coerce.number().int('A whole number').min(2, 'From the 2nd visit').max(50, 'Up to the 50th visit'),
+  loyalty_discount_percent: z.coerce.number().int('A whole number').min(1, 'At least 1%').max(90, 'At most 90%'),
+  loyalty_valid_days: z.coerce.number().int('A whole number').min(14, 'At least 14 days').max(365, 'At most 365 days'),
+})
+
+/** The loyalty card: every Nth visit with a service gets a discount (owners only). */
+export async function saveLoyaltySettings(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const user = await authorize('owner')
+  if (isActionResult(user)) return user
+  const parsed = loyaltySchema.safeParse({
+    loyalty_enabled: formData.get('loyalty_enabled') === 'on',
+    loyalty_every: text(formData, 'loyalty_every'),
+    loyalty_discount_percent: text(formData, 'loyalty_discount_percent'),
+    loyalty_valid_days: text(formData, 'loyalty_valid_days'),
+  })
+  if (!parsed.success) return invalid(parsed.error)
+  return updateSettings(user, parsed.data)
+}
+
 /** The owner accepts the platform's Terms of Service for the business. */
 export async function acceptTerms(): Promise<ActionResult> {
   const user = await authorize('owner')

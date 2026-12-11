@@ -10,6 +10,10 @@
  *   Website/Blog   title + rich article body (or caption) + optional featured image & media.
  */
 
+import { captionFor, type PostCaptions } from '@/supabase/functions/_shared/social-captions'
+
+export { CAPTION_PLATFORMS, captionFor, isCaptionPlatform, readCaptions, type CaptionPlatform, type PostCaptions } from '@/supabase/functions/_shared/social-captions'
+
 export type Platform = 'facebook' | 'instagram' | 'tiktok' | 'linkedin' | 'website'
 export const PLATFORMS: Platform[] = ['facebook', 'instagram', 'tiktok', 'linkedin', 'website']
 export const PLATFORM_LABELS: Record<Platform, string> = {
@@ -126,6 +130,8 @@ export interface Problem {
 export function postProblems(post: {
   platforms: Platform[]
   caption: string
+  /** Text of the platforms that have their own. */
+  captions?: PostCaptions
   media: MediaFacts[]
   blogTitle?: string | null
   blogBody?: string | null
@@ -134,6 +140,7 @@ export function postProblems(post: {
   const error = (platform: Platform | null, message: string, mediaIndex?: number) => problems.push({ level: 'error', platform, message, mediaIndex })
   const warning = (platform: Platform | null, message: string, mediaIndex?: number) => problems.push({ level: 'warning', platform, message, mediaIndex })
   const caption = post.caption.trim()
+  const textOf = (platform: 'facebook' | 'instagram' | 'tiktok' | 'linkedin') => captionFor({ caption, captions: post.captions }, platform).trim()
   const blogTitle = post.blogTitle?.trim() ?? ''
   const blogBody = post.blogBody?.trim() ?? ''
   const length = captionLength(caption)
@@ -157,10 +164,11 @@ export function postProblems(post: {
 
   if (post.platforms.includes('instagram')) {
     if (media.length === 0) error('instagram', 'Instagram posts need at least one photo or video.')
-    if (length > INSTAGRAM_CAPTION_LIMIT) {
-      error('instagram', `Instagram captions can be up to ${INSTAGRAM_CAPTION_LIMIT.toLocaleString('en-GB')} characters (this one has ${length.toLocaleString('en-GB')}).`)
+    const instagramLength = captionLength(textOf('instagram'))
+    if (instagramLength > INSTAGRAM_CAPTION_LIMIT) {
+      error('instagram', `Instagram captions can be up to ${INSTAGRAM_CAPTION_LIMIT.toLocaleString('en-GB')} characters (this one has ${instagramLength.toLocaleString('en-GB')}).`)
     }
-    const tags = hashtagCount(caption)
+    const tags = hashtagCount(textOf('instagram'))
     if (tags > INSTAGRAM_HASHTAG_LIMIT) error('instagram', `Instagram allows up to ${INSTAGRAM_HASHTAG_LIMIT} hashtags (this caption has ${tags}).`)
 
     media.forEach((item, index) => {
@@ -201,7 +209,7 @@ export function postProblems(post: {
     if (media.length === 0) error('tiktok', 'TikTok posts require a video or at least one photo.')
     if (videos > 0 && videos < media.length) error('tiktok', 'TikTok accepts either one video or photos, not both in the same post.')
     if (videos > 1) error('tiktok', 'TikTok accepts only one video per post.')
-    if (videos === 1 && length > TIKTOK_VIDEO_CAPTION_LIMIT) {
+    if (videos === 1 && captionLength(textOf('tiktok')) > TIKTOK_VIDEO_CAPTION_LIMIT) {
       error('tiktok', `TikTok video captions can be up to ${TIKTOK_VIDEO_CAPTION_LIMIT.toLocaleString('en-GB')} characters.`)
     }
     media.forEach((item, index) => {
@@ -212,12 +220,13 @@ export function postProblems(post: {
   }
 
   if (post.platforms.includes('linkedin')) {
-    if (length > LINKEDIN_CAPTION_LIMIT) {
-      error('linkedin', `LinkedIn posts can be up to ${LINKEDIN_CAPTION_LIMIT.toLocaleString('en-GB')} characters (this one has ${length.toLocaleString('en-GB')}).`)
+    const linkedinLength = captionLength(textOf('linkedin'))
+    if (linkedinLength > LINKEDIN_CAPTION_LIMIT) {
+      error('linkedin', `LinkedIn posts can be up to ${LINKEDIN_CAPTION_LIMIT.toLocaleString('en-GB')} characters (this one has ${linkedinLength.toLocaleString('en-GB')}).`)
     }
     if (videos > 0 && videos < media.length) error('linkedin', 'LinkedIn cannot mix photos and video in the same post.')
     if (videos > 1) error('linkedin', 'LinkedIn accepts at most one video per post.')
-    if (!caption && media.length === 0) error('linkedin', 'LinkedIn posts need text or media.')
+    if (!textOf('linkedin') && media.length === 0) error('linkedin', 'LinkedIn posts need text or media.')
   }
 
   if (post.platforms.includes('website')) {

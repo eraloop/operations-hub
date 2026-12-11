@@ -4,8 +4,12 @@ import { extractWebhookEvents, verifySubscription, verifyWebhookSignature } from
 import { getPlatformCredentials, type PlatformCredentials } from '@/lib/server/meta'
 import { ingestWhatsAppEvents } from '@/lib/server/whatsapp-webhook'
 
-/** Leaves room for post-response work (inbound media downloads) scheduled with after(). */
-export const maxDuration = 60
+/**
+ * Leaves room for post-response work scheduled with after(): inbound media
+ * downloads, and the assistant's answers (a few seconds' wait, then Claude;
+ * lib/server/assistant/run.ts starts none it cannot finish in this time).
+ */
+export const maxDuration = 300
 
 /** After a signature mismatch, credentials younger than this are trusted instead of reloaded. */
 const ROTATION_RECHECK_MAX_AGE_MS = 15_000

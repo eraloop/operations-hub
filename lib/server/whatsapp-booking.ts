@@ -8,20 +8,26 @@ import {
   serviceList,
   summarizeDays,
   timeList,
+  withFullDays,
   type BookingStep,
   type Slot,
 } from '@/lib/appointments/booking'
 import { addDays, daysBetween, localTime } from '@/lib/appointments/calendar'
 import { appointmentFields, describeAppointment, eventDedupeKey } from '@/lib/appointments/messages'
-import { customerLanguage } from '@/lib/customer-language.mjs'
+import { decodeWaitlistReply } from '@/lib/appointments/waitlist'
+import { decodeAftercareReply } from '@/supabase/functions/_shared/aftercare-payloads'
+import { decodeJoinReply, isJoinWord } from '@/lib/community/format'
+import { decodeWantedReply } from '@/lib/wanted/format'
+import { customerLanguage, type CustomerLanguage } from '@/lib/customer-language.mjs'
 import type { InboundMessageEvent } from '@/lib/meta/webhook'
 import type { OutboundMessage, WhatsAppRecipient } from '@/lib/meta/whatsapp'
 import { messages } from '@/lib/meta/whatsapp'
 
-import { businessDb } from './business-db'
+import { businessDb, type BusinessDb } from './business-db'
+import { depositLinkNotDelivered, requestDeposit, sendDepositLink } from './deposits'
 import { sendAndRecord } from './whatsapp-outbox'
 
-interface Target {
+export interface Target {
   businessId: string
   contactId: string
   conversationId: string
@@ -31,7 +37,86 @@ interface Target {
 /** Inbound messages that could start or continue a booking (the settings decide in continueBooking). */
 export function mayBeBooking(event: InboundMessageEvent): boolean {
   if (decodeBookingStep(event.reply?.id)) return true
+  // Waitlist, aftercare and wanted-list buttons ("Réserver" may well be a booking keyword) have their own answers.
+  if (decodeWaitlistReply(event.reply?.id) || decodeAftercareReply(event.reply?.id) || decodeWantedReply(event.reply?.id)) return false
+  // A join word, or a tap on the question after it: the community answers (answerCommunity).
+  if ((event.type === 'text' && isJoinWord(event.content)) || decodeJoinReply(event.reply?.id)) return false
   return ['text', 'button', 'interactive'].includes(event.type) && Boolean(event.content) && (event.content?.length ?? 0) <= 60
+}
+
+export interface BookableService {
+  name: string
+  durationMins: number | null
+  catalogItemId: string | null
+}
+
+/**
+ * The services a customer chooses from on WhatsApp, in the order of the list
+ * (a button's service index points into it): the active services of the
+ * catalogue, then the business's other service names.
+ */
+export async function bookableServices(db: BusinessDb, serviceNames: string[]): Promise<BookableService[]> {
+  const { data: catalogRows, error } = await db
+    .from('catalog_items')
+    .select('id, name, duration_mins')
+    .eq('item_type', 'service')
+    .eq('is_active', true)
+    .is('archived_at', null)
+    .order('sort_order')
+    .order('name')
+  if (error) throw error
+  const services: BookableService[] = (catalogRows ?? []).map((row) => ({ name: row.name, durationMins: row.duration_mins, catalogItemId: row.id }))
+  const seenNames = new Set(services.map((s) => s.name.toLowerCase()))
+  for (const fallbackName of serviceNames) {
+    if (!seenNames.has(fallbackName.toLowerCase())) {
+      services.push({ name: fallbackName, durationMins: null, catalogItemId: null })
+      seenNames.add(fallbackName.toLowerCase())
+    }
+  }
+  return services
+}
+
+/**
+ * After a customer booked on WhatsApp (the booking lists, a waitlist offer):
+ * the confirmation (or "request received"), then the service's deposit with a
+ * payment link of the salon's own Fapshi account, when the owner turned it on.
+ * The booking is made whatever happens here.
+ */
+export async function confirmCustomerBooking(
+  target: Target,
+  booked: { appointment_id: string; status: string; start_time: string },
+  what: string,
+  language: CustomerLanguage,
+): Promise<void> {
+  const text = BOOKING_TEXTS[language]
+  const say = (content: string, dedupeKey: string) =>
+    sendAndRecord({
+      businessId: target.businessId,
+      conversationId: target.conversationId,
+      recipient: target.recipient,
+      message: messages.text(content),
+      type: 'text',
+      content,
+      dedupeKey,
+      appointmentId: booked.appointment_id,
+    })
+  if (booked.status === 'confirmed') {
+    // Same key as the staff-side confirmation, so confirming again later does not repeat it.
+    await say(text.confirmed(what), eventDedupeKey('booked', { id: booked.appointment_id, start_time: booked.start_time }))
+  } else {
+    await say(text.requested(what), `appt:requested:${booked.appointment_id}`)
+  }
+  try {
+    const deposit = await requestDeposit(target.businessId, booked.appointment_id, { customerBooking: true })
+    if (deposit.ok) {
+      const sent = await sendDepositLink({ businessId: target.businessId, conversationId: target.conversationId, recipient: target.recipient, deposit: deposit.deposit, link: deposit.link })
+      if (sent === 'failed') await depositLinkNotDelivered(target.businessId, target.conversationId, deposit.deposit)
+    } else if (deposit.reason === 'fapshi') {
+      console.warn('[booking] no deposit link', { appointmentId: booked.appointment_id, problem: deposit.message })
+    }
+  } catch (problem) {
+    console.error('[booking] the deposit could not be asked', { appointmentId: booked.appointment_id, error: problem instanceof Error ? problem.message : problem })
+  }
 }
 
 /**
@@ -52,7 +137,7 @@ async function step(event: InboundMessageEvent, target: Target): Promise<void> {
   const db = businessDb(target.businessId)
   const { data: settings, error } = await db
     .from('business_settings')
-    .select('timezone, business_name, service_names, booking_enabled, booking_keywords, booking_horizon_days, customer_language')
+    .select('timezone, business_name, service_names, booking_enabled, booking_keywords, booking_horizon_days, customer_language, waitlist_enabled')
     .single()
   if (error) throw error
   if (!settings.booking_enabled) return
@@ -66,26 +151,7 @@ async function step(event: InboundMessageEvent, target: Target): Promise<void> {
   const describe = (appointment: { start_time: string; service_name: string | null }) =>
     describeAppointment(appointmentFields(appointment, timeZone, settings!.business_name, language), language)
 
-  const { data: catalogRows } = await db
-    .from('catalog_items')
-    .select('name, duration_mins')
-    .eq('item_type', 'service')
-    .eq('is_active', true)
-    .is('archived_at', null)
-    .order('sort_order')
-    .order('name')
-
-  const serviceOptions: { name: string; durationMins: number | null }[] = (catalogRows ?? []).map((row) => ({
-    name: row.name,
-    durationMins: row.duration_mins,
-  }))
-  const seenNames = new Set(serviceOptions.map((s) => s.name.toLowerCase()))
-  for (const fallbackName of settings.service_names) {
-    if (!seenNames.has(fallbackName.toLowerCase())) {
-      serviceOptions.push({ name: fallbackName, durationMins: null })
-      seenNames.add(fallbackName.toLowerCase())
-    }
-  }
+  const serviceOptions = await bookableServices(db, settings.service_names)
   const services = serviceOptions.map((s) => s.name)
   const serviceName = (index: number) => (index >= 0 && index < serviceOptions.length ? serviceOptions[index].name : null)
   const serviceDuration = (index: number) => (index >= 0 && index < serviceOptions.length ? serviceOptions[index].durationMins : null)
@@ -116,9 +182,25 @@ async function step(event: InboundMessageEvent, target: Target): Promise<void> {
     return (data ?? []).filter((slot) => slot.local_date <= lastDay)
   }
 
+  /** Days the business is open for the service (from `from` on, `days` of them): those without a free time can be waited for. */
+  async function openDays(from: string, days: number, serviceIndex: number): Promise<string[]> {
+    const duration = serviceDuration(serviceIndex)
+    const { data, error: openError } = await db.rpc('open_days', {
+      p_from: from,
+      p_days: Math.min(Math.max(days, 1), 92),
+      p_business_id: target.businessId,
+      ...(duration ? { p_duration_mins: duration } : {}),
+    })
+    if (openError) throw openError
+    return (data ?? []).map((row) => row.day).filter((day) => day <= lastDay)
+  }
+
   async function offerDays(serviceIndex: number, from: string) {
     const start = from < today ? today : from
-    const found = start > lastDay ? [] : summarizeDays(await slots(start, daysBetween(start, lastDay) + 1, serviceIndex))
+    const span = daysBetween(start, lastDay) + 1
+    const free = start > lastDay ? [] : summarizeDays(await slots(start, span, serviceIndex))
+    // With the waitlist on, the full days are listed too: a tap puts the customer on that day's waitlist.
+    const found = settings!.waitlist_enabled && start <= lastDay ? withFullDays(free, await openDays(start, span, serviceIndex)) : free
     if (found.length === 0) return say(text.noTimes(settings!.booking_horizon_days))
     const service = serviceName(serviceIndex)
     return send(dayList(found, serviceIndex, service, language), text.chooseDay(service))
@@ -159,12 +241,7 @@ async function step(event: InboundMessageEvent, target: Target): Promise<void> {
       if (bookError.code === '23514') return // switched off in the meantime
       throw bookError
     }
-    const what = describe({ start_time: data.start_time, service_name: service })
-    if (data.status === 'confirmed') {
-      // Same key as the staff-side confirmation, so confirming again later does not repeat it.
-      return say(text.confirmed(what), { dedupeKey: eventDedupeKey('booked', { id: data.appointment_id, start_time: data.start_time }), appointmentId: data.appointment_id })
-    }
-    return say(text.requested(what), { dedupeKey: `appt:requested:${data.appointment_id}`, appointmentId: data.appointment_id })
+    await confirmCustomerBooking(target, data, describe({ start_time: data.start_time, service_name: service }), language)
   }
 
   if (!listed || listed.step === 'start') {
@@ -180,6 +257,7 @@ async function step(event: InboundMessageEvent, target: Target): Promise<void> {
           .from('winback_offers')
           .select('service_or_category')
           .eq('contact_id', target.contactId)
+          .eq('kind', 'winback')
           .eq('status', 'issued')
           .gte('valid_until', today)
           .order('created_at', { ascending: false })

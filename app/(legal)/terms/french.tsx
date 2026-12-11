@@ -76,6 +76,17 @@ export function FrenchTerms({ operator }: { operator: Operator }) {
             messages marketing, et vous respectez chaque demande d’arrêt ou de désinscription.
           </li>
           <li>Vous n’envoyez que des messages que les destinataires attendent, conformément aux règles de WhatsApp.</li>
+          <li>
+            Si vous activez l’assistant WhatsApp, il répond automatiquement à vos clients, en votre nom, à partir de votre catalogue, de vos
+            horaires et des notes que vous écrivez. Ses réponses peuvent comporter des erreurs : vous tenez ces informations à jour, vous
+            regardez ses réponses dans la boîte de réception et vous reprenez la main si nécessaire. Il indique aux clients qu’il est
+            automatique et confie la conversation à votre équipe lorsqu’ils demandent une personne. Il ne répond qu’au sujet de votre
+            entreprise : vous ne l’utilisez pas à d’autres fins.
+          </li>
+          <li>
+            Les publications que l’IA rédige pour vous (boutons « Write with AI » et « Plan my week ») sont des propositions : vous les vérifiez
+            avant leur publication et vous êtes responsable de ce que vous publiez, comme pour toute autre publication.
+          </li>
         </ul>
       </Section>
 

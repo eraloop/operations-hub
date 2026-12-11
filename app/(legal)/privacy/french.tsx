@@ -68,8 +68,12 @@ export function FrenchPrivacyPolicy({ operator, origin }: { operator: Operator; 
             <strong>Clients des entreprises</strong> (pour le compte de l’entreprise) : nom, numéro de téléphone, identifiant WhatsApp, nom
             ou nom d’utilisateur du profil WhatsApp, adresse e-mail, date d’anniversaire ou autres dates ajoutées par l’entreprise, étiquettes
             et notes, et s’ils ont accepté ou non de recevoir des messages marketing ; leurs conversations WhatsApp avec l’entreprise (messages, photos,
-            documents et autres fichiers, et l’état de remise et de lecture des messages) ; leurs rendez-vous ; les notes et commentaires
-            qu’ils donnent ; et les campagnes qui leur ont été envoyées.
+            documents et autres fichiers, et l’état de remise et de lecture des messages) ; leurs rendez-vous et visites, avec ce qu’ils ont
+            acheté et payé ; les notes et commentaires qu’ils donnent ; et les campagnes qui leur ont été envoyées. À partir des visites et des
+            rendez-vous, l’application calcule pour l’entreprise ce que chaque client a dépensé sur les 12 derniers mois, le temps qui passe
+            d’habitude entre ses visites, quand il risque de ne plus revenir, et les groupes intelligents dont il fait partie. Lorsque
+            l’entreprise s’en sert : les photos prises par son équipe avant et après la visite d’un client, des notes sur ses allergies ou
+            sensibilités (écrites avec son accord), la personne qui s’occupe habituellement de lui, et sa carte de fidélité.
           </li>
           <li>
             <strong>Publications :</strong> les textes, photos et vidéos qu’une entreprise publie sur Facebook et Instagram, et les
@@ -86,6 +90,54 @@ export function FrenchPrivacyPolicy({ operator, origin }: { operator: Operator; 
             montant convenu), le montant, les dates, l’identifiant de transaction de Fapshi, la personne de l’entreprise qui a lancé le
             paiement, et le reçu. Le paiement se fait sur la page de Fapshi : le numéro de téléphone et le compte mobile money vont à Fapshi, pas
             à nous.
+          </li>
+          <li>
+            <strong>Acomptes payés à une entreprise :</strong> lorsqu’une entreprise demande un acompte en ligne à ses clients, le client paie
+            sur la page de Fapshi, sur le propre compte Fapshi de l’entreprise (l’argent ne passe jamais par nous). Nous gardons le montant,
+            l’heure limite, s’il a été payé et quand, par MTN Mobile Money ou Orange Money, et l’identifiant de transaction de Fapshi ; pas le
+            numéro ni le nom de la personne qui paie. Les clés Fapshi de l’entreprise sont conservées chiffrées sur nos serveurs.
+          </li>
+          <li>
+            <strong>Forfaits prépayés :</strong> lorsqu’un client achète un forfait de séances à une entreprise (payé au comptoir), nous gardons ce
+            qu’il couvre, le prix payé et le moyen (espèces, mobile money…), la référence de paiement saisie par l’équipe, les séances qu’il a
+            réglées et sa date de fin, afin que l’équipe puisse l’utiliser au moment du paiement et que le client sache ce qu’il lui reste.
+          </li>
+          <li>
+            <strong>Produits mis de côté :</strong> lorsqu’un client demande à une entreprise de lui garder un produit, ou un article précis comme
+            un ordinateur portable (avec un bouton dans un message après sa visite, avec l’assistant, ou auprès de l’équipe), nous gardons le
+            produit ou l’article, la quantité, jusqu’à quand, qui l’a mis de côté et s’il a été retiré, afin que l’équipe le tienne prêt ; il est
+            payé au retrait.
+          </li>
+          <li>
+            <strong>Articles achetés à l’unité :</strong> lorsqu’un client achète un article qu’une entreprise suit un par un (un ordinateur
+            portable, un téléphone), nous gardons lequel c’était (son numéro de série, son état et le prix payé) et jusqu’à quand court sa
+            garantie, avec l’achat, afin que l’entreprise puisse honorer la garantie.
+          </li>
+          <li>
+            <strong>Listes de recherche :</strong> lorsqu’un client demande à une entreprise de le prévenir quand un article qu’il cherche
+            arrive (avec l’assistant ou auprès de l’équipe), nous gardons ce qu’il cherche (un modèle, quelques mots, un prix maximum, un
+            état, et toute note ajoutée par l’équipe), jusqu’à quand, ainsi que les messages qui lui sont envoyés sur les articles correspondants et ses réponses, afin qu’un
+            article correspondant puisse lui être annoncé sur WhatsApp ; sa demande vaut accord pour ces messages. Une recherche prend fin
+            après 60 jours, lorsqu’il le demande, lorsqu’il met de côté ou achète un article qui lui a été annoncé, lorsqu’il arrête les
+            messages marketing, ou après trois messages de suite sans réponse (sauf s’il a écrit à l’entreprise depuis). Lorsqu’un client
+            refuse les messages marketing, nous notons quand, même s’il ne les avait jamais acceptés, afin qu’aucune recherche ne soit
+            ajoutée pour lui sans qu’il la redemande.
+          </li>
+          <li>
+            <strong>Communautés WhatsApp :</strong> lorsqu’un client rejoint la communauté d’une entreprise (en envoyant le mot pour la
+            rejoindre à son numéro WhatsApp puis en confirmant par « Oui, rejoindre », ou ajouté par l’équipe s’il avait accepté les messages
+            marketing), nous gardons qu’il en est membre, depuis quand, comment il l’a rejointe (sa confirmation, quand et en quels mots, preuve
+            de son accord) et quand et comment
+            il l’a quittée, afin que les nouvelles de l’entreprise puissent lui être envoyées une à une sur WhatsApp. La rejoindre active son
+            accord aux messages marketing ; répondre STOP, ou arrêter les messages marketing dans WhatsApp, met fin à son adhésion. Les
+            membres ne voient jamais les numéros des autres. Les nouvelles qu’une entreprise écrit pour sa communauté (le texte et la photo)
+            sont gardées avec la campagne et la publication qui les ont portées.
+          </li>
+          <li>
+            <strong>Listes d’attente :</strong> lorsqu’un client demande à attendre un créneau sur un jour complet (sur WhatsApp, avec
+            l’assistant ou par l’équipe de l’entreprise), nous gardons le jour, le service, le moment de la journée qui lui convient, les
+            créneaux qui lui ont été proposés et ses réponses, afin de pouvoir lui proposer sur WhatsApp un créneau qui se libère. L’attente
+            prend fin avec son jour.
           </li>
           <li>
             <strong>Données techniques :</strong> notre hébergeur enregistre les requêtes adressées à l’application (par exemple l’adresse IP,
@@ -106,17 +158,32 @@ export function FrenchPrivacyPolicy({ operator, origin }: { operator: Operator; 
           envoyer ses messages, exécuter les automatisations et campagnes qu’elle configure, publier ses posts et répondre aux commentaires
           auxquels elle demande à l’application de répondre. Nous séparons les données
           de chaque entreprise de celles de toutes les autres. Nous ne vendons pas ces données, ne les utilisons pas à des fins
-          publicitaires, ne nous en servons pas pour établir le profil de personnes, ne les combinons pas d’une entreprise à l’autre et ne les
-          utilisons pas pour entraîner une intelligence artificielle.
+          publicitaires, ne nous en servons pas pour établir le profil de personnes pour quiconque d’autre que l’entreprise avec laquelle
+          elles traitent, ne les combinons pas d’une entreprise à l’autre et ne les utilisons pas pour entraîner une intelligence
+          artificielle.
         </p>
       </Section>
 
       <Section id="purposes" title="5. Pourquoi nous utilisons les données">
         <ul>
           <li>
-            Pour fournir l’application : afficher et envoyer des messages, tenir les fichiers clients, envoyer les rappels, campagnes et
-            messages de vœux qu’une entreprise configure, publier ses posts, et envoyer son message privé aux personnes qui commentent une
+            Pour fournir l’application : afficher et envoyer des messages, tenir les fichiers clients, envoyer les rappels, campagnes,
+            messages de vœux et messages après une visite qu’une entreprise configure, tenir les cartes de fidélité de ses clients
+            (récompenses gagnées et utilisées), publier ses posts, et envoyer son message privé aux personnes qui commentent une
             publication avec les mots qu’elle a choisis.
+          </li>
+          <li>
+            Lorsqu’une entreprise active son assistant WhatsApp : pour répondre automatiquement aux messages de ses clients, en son nom, et
+            réserver, déplacer ou annuler leurs rendez-vous à leur demande (voir la section 6).
+          </li>
+          <li>
+            Pour montrer à une entreprise des informations simples sur ses propres clients, calculées à partir de ses propres relevés de
+            visites et de rendez-vous : ce que chacun a dépensé sur les 12 derniers mois, à quel rythme il revient d’habitude, et quand il
+            risque de ne plus revenir. L’entreprise peut regrouper ses clients selon ces informations, et l’application se sert des groupes
+            pour choisir qui reçoit les campagnes et messages automatiques que l’entreprise configure (seulement les clients qui ont accepté
+            les messages marketing, et ils peuvent les arrêter à tout moment). Ces informations ne servent à rien d’autre : aucune décision
+            produisant des effets juridiques ou des effets similaires importants n’est prise à partir d’elles, et aucune intelligence
+            artificielle n’est utilisée pour les calculer.
           </li>
           <li>Pour facturer aux entreprises leur offre, établir les reçus et prévenir les propriétaires avant la fin d’une offre payante.</li>
           <li>Pour sécuriser les comptes et faire fonctionner le service : connexion, prévention des abus, correction des problèmes.</li>
@@ -149,12 +216,28 @@ export function FrenchPrivacyPolicy({ operator, origin }: { operator: Operator; 
             payante : il reçoit l’adresse e-mail du destinataire et l’e-mail.
           </li>
           <li>
-            <strong>Fapshi</strong>, qui encaisse les paiements qui nous sont faits par MTN Mobile Money et Orange Money : il reçoit le montant,
-            notre référence de paiement et ce que la personne qui paie lui donne sur sa page, selon ses propres{' '}
+            <strong>Fapshi</strong>, qui encaisse les paiements qui nous sont faits par MTN Mobile Money et Orange Money, ainsi que les acomptes
+            d’une entreprise qui utilise son propre compte Fapshi : il reçoit le montant, la référence du paiement et ce que la personne qui paie
+            lui donne sur sa page, selon ses propres{' '}
             <a href="https://fapshi.com" target="_blank" rel="noreferrer">
               conditions et politique de confidentialité
             </a>
             .
+          </li>
+          <li>
+            <strong>Anthropic</strong>, uniquement pour une entreprise qui active son assistant WhatsApp ou fait rédiger des publications par
+            l’IA : pour rédiger une réponse, les messages récents du client dans cette conversation (texte et photos), son nom, ses visites,
+            rendez-vous, forfaits prépayés et produits mis de côté chez l’entreprise, ainsi que le catalogue et les notes de l’entreprise sont transmis à l’API Claude
+            d’Anthropic ; pour
+            rédiger une publication, les photos de la publication (celles de l’entreprise, ou les photos de visite qu’un client a accepté de
+            partager), ainsi que les mots, le catalogue et les notes de l’entreprise. Anthropic les traite pour notre compte, en
+            tant que prestataire ; ses conditions commerciales ne lui permettent pas de les utiliser pour entraîner ses modèles, et il ne les
+            conserve que pour une durée limitée (voir{' '}
+            <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noreferrer">
+              la politique de confidentialité d’Anthropic
+            </a>
+            ). L’assistant indique aux clients qu’il est automatique, et une personne de l’entreprise peut reprendre la conversation à tout
+            moment.
           </li>
           <li>
             <strong>L’entreprise elle-même</strong> et les personnes qu’elle ajoute à son équipe.
@@ -187,6 +270,22 @@ export function FrenchPrivacyPolicy({ operator, origin }: { operator: Operator; 
           </li>
           <li>Des copies peuvent subsister dans les sauvegardes de nos prestataires pendant une durée limitée, jusqu’à leur remplacement.</li>
           <li>Les commentaires auxquels une publication a répondu, et le résultat de la réponse, sont supprimés au bout de 90 jours.</li>
+          <li>
+            Les traces des réponses de l’assistant (date, résultat et coût, pas les messages, qui restent dans la conversation) sont supprimées
+            au bout de 90 jours.
+          </li>
+          <li>
+            Les informations calculées sur un client (dépenses, rythme habituel, risque de départ) sont recalculées chaque nuit et supprimées
+            avec le client.
+          </li>
+          <li>
+            Les photos des visites d’un client et ses notes de soins sont conservées en privé pour l’équipe de l’entreprise. Les notes de
+            soins ne sont jamais envoyées au fournisseur d’intelligence artificielle ni à Meta. Une photo n’est utilisée dans une publication
+            que si le client a donné son accord (l’équipe note qui l’a enregistré, et quand), et seulement après qu’une personne de
+            l’entreprise a préparé et vérifié cette publication ; la photo est alors copiée avec la publication. Les photos sont supprimées
+            lorsque l’équipe les retire, ou avec le client. Lorsque le client retire son accord, ou est supprimé, les publications non encore
+            parues sont supprimées avec les copies ; celles déjà publiées sont signalées à l’entreprise pour qu’elle les retire des plateformes.
+          </li>
           <li>
             Les traces de paiement et les reçus sont conservés aussi longtemps que l’exige le droit comptable, y compris après le départ d’une
             entreprise (avec son seul nom).

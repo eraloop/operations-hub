@@ -36,6 +36,16 @@ const APPOINTMENT_FIELDS: MappableField[] = [
   { field: 'appointment_date', label: 'Appointment day', sample: 'Friday 24 December' },
   { field: 'appointment_time', label: 'Appointment time', sample: '10:30' },
 ]
+const VISIT_FIELDS: MappableField[] = [
+  { field: 'last_visit_date', label: 'Last visit day', sample: 'Monday 3 November' },
+  { field: 'weeks_since_last_visit', label: 'Weeks since the last visit', sample: '7' },
+]
+const FOLLOWUP_FIELDS: MappableField[] = [
+  { field: 'visit_services', label: 'Services of the visit', sample: 'Knotless braids' },
+  { field: 'visit_date', label: 'Day of the visit', sample: 'Monday 3 November' },
+  { field: 'aftercare_notes', label: 'Aftercare notes of the services', sample: 'Sleep with a satin scarf. Oil the scalp twice a week.' },
+  { field: 'aftercare_products', label: 'Products that go well with the services (with prices)', sample: 'Braid spray (3,500 XAF), Edge control (2,000 XAF)' },
+]
 const WINBACK_FIELDS: MappableField[] = [
   { field: 'winback_item', label: 'Personalized service or category', sample: 'Hair Braiding' },
   { field: 'discount_label', label: 'Discount percentage (e.g. 15%)', sample: '15%' },
@@ -52,6 +62,8 @@ export function routineFields(type: RoutineType): MappableField[] {
     ...BUSINESS_FIELDS,
     ...(appointment ? APPOINTMENT_FIELDS : []),
     ...(winback ? WINBACK_FIELDS : []),
+    ...(type === 'smart_group' ? VISIT_FIELDS : []),
+    ...(type === 'visit_followup' ? FOLLOWUP_FIELDS : []),
   ]
 }
 

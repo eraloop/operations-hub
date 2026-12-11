@@ -1,8 +1,9 @@
-import { CakeIcon, DownloadIcon, SmartphoneIcon, TagsIcon, UploadIcon, UsersIcon } from 'lucide-react'
+import { CakeIcon, DownloadIcon, SmartphoneIcon, SparklesIcon, TagsIcon, UploadIcon, UsersIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
+import { CustomerBadges } from '@/components/customer-badges'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,15 +14,18 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireStaff } from '@/lib/auth'
 import { countryOptions } from '@/lib/countries'
+import { groupRefValue } from '@/lib/customers/insights'
 import {
   CONTACTS_PAGE_SIZE,
   contactDisplayName,
+  contactFilterParams,
   getDefaultRegion,
   getTagCounts,
   listContacts,
   readContactFilters,
   type ContactFilters,
 } from '@/lib/data/contacts'
+import { getInsights, listSmartGroupOptions } from '@/lib/data/insights'
 import { relativeTime } from '@/lib/format'
 import { formatPhone } from '@/lib/phone'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -39,6 +43,10 @@ export default function ContactsPage({ searchParams }: PageProps<'/contacts'>) {
         description="Your clients, segments and marketing consent."
         actions={
           <>
+            <Button variant="outline" nativeButton={false} render={<Link href="/contacts/groups" />}>
+              <SparklesIcon />
+              Smart groups
+            </Button>
             <Button variant="outline" nativeButton={false} render={<Link href="/contacts/birthdays" />}>
               <CakeIcon />
               Birthdays
@@ -114,12 +122,18 @@ async function ContactsTable({ searchParams }: { searchParams: PageProps<'/conta
   await requireStaff()
   const filters = readContactFilters(await searchParams)
   const supabase = await createSupabaseServerClient()
-  const [{ contacts, total }, tags, defaultRegion] = await Promise.all([
+  const [{ contacts, total }, tags, defaultRegion, groups] = await Promise.all([
     listContacts(supabase, filters),
     getTagCounts(supabase),
     getDefaultRegion(supabase),
+    listSmartGroupOptions(supabase),
   ])
-  const filtered = Boolean(filters.q || filters.tag || filters.consent || filters.activity)
+  const insights = await getInsights(
+    supabase,
+    contacts.map((contact) => contact.id),
+  )
+  const filtered = Boolean(filters.q || filters.tag || filters.consent || filters.activity || filters.group)
+  const groupValue = filters.group ? groupRefValue(filters.group) : ''
   const pages = Math.max(1, Math.ceil(total / CONTACTS_PAGE_SIZE))
 
   return (
@@ -138,6 +152,17 @@ async function ContactsTable({ searchParams }: { searchParams: PageProps<'/conta
           <NativeSelectOption value="">Any consent</NativeSelectOption>
           <NativeSelectOption value="opted_in">Opted in</NativeSelectOption>
           <NativeSelectOption value="opted_out">Not opted in</NativeSelectOption>
+        </NativeSelect>
+        <NativeSelect name="group" defaultValue={groupValue} aria-label="Smart group">
+          <NativeSelectOption value="">Any smart group</NativeSelectOption>
+          {groups.map((group) => (
+            <NativeSelectOption key={group.value} value={group.value}>
+              {group.name}
+            </NativeSelectOption>
+          ))}
+          {filters.group && !groups.some((group) => group.value === groupValue) ? (
+            <NativeSelectOption value={groupValue}>A deleted group</NativeSelectOption>
+          ) : null}
         </NativeSelect>
         <NativeSelect name="activity" defaultValue={filters.activity} aria-label="Visit activity">
           <NativeSelectOption value="">Any visit activity</NativeSelectOption>
@@ -207,6 +232,7 @@ async function ContactsTable({ searchParams }: { searchParams: PageProps<'/conta
                 <TableHead className="hidden lg:table-cell">Email</TableHead>
                 <TableHead className="hidden md:table-cell">Tags</TableHead>
                 <TableHead>Visits</TableHead>
+                <TableHead className="hidden sm:table-cell">Customer</TableHead>
                 <TableHead>Marketing</TableHead>
                 <TableHead className="hidden xl:table-cell">Last message</TableHead>
               </TableRow>
@@ -248,6 +274,9 @@ async function ContactsTable({ searchParams }: { searchParams: PageProps<'/conta
                       <span className="text-muted-foreground">None</span>
                     )}
                   </TableCell>
+                  <TableCell className="hidden sm:table-cell">
+                    <CustomerBadges insight={insights.get(contact.id)} />
+                  </TableCell>
                   <TableCell>
                     {contact.marketing_opt_in ? <Badge variant="outline">Opted in</Badge> : <span className="text-sm text-muted-foreground">No</span>}
                   </TableCell>
@@ -268,13 +297,7 @@ async function ContactsTable({ searchParams }: { searchParams: PageProps<'/conta
 
 /** The list URL for a page, keeping the current filters. */
 function pageHref(filters: ContactFilters, page: number) {
-  const params = new URLSearchParams()
-  if (filters.q) params.set('q', filters.q)
-  if (filters.tag) params.set('tag', filters.tag)
-  if (filters.consent) params.set('consent', filters.consent)
-  if (filters.activity) params.set('activity', filters.activity)
-  if (page > 1) params.set('page', String(page))
-  const query = params.toString()
+  const query = contactFilterParams(filters, page).toString()
   return query ? `/contacts?${query}` : '/contacts'
 }
 

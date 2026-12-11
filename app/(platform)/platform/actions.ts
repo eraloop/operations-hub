@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { refresh } from 'next/cache'
 import { z } from 'zod'
 
+import { AI_MODELS, isAiModel } from '@/lib/assistant/models'
 import { authorizePlatformAdmin, isActionResult } from '@/lib/auth'
 import { fail, invalid, ok, text, type ActionResult } from '@/lib/forms'
 import { invalidateMetaCredentials } from '@/lib/server/meta'
@@ -181,4 +182,33 @@ export async function savePlatformSiteUrlAction(_previous: ActionResult | null, 
   if (error) return fail(error.message)
   refresh()
   return { ok: true, message: `Live App URL saved (${raw}).` }
+}
+
+// ---------------------------------------------------------------------------
+// The WhatsApp assistant (AI): the Anthropic API key and the model
+// ---------------------------------------------------------------------------
+
+export async function saveAiKey(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const user = await authorizePlatformAdmin()
+  if (isActionResult(user)) return user
+  const value = text(formData, 'value')
+  if (!/^[A-Za-z0-9_-]{20,300}$/.test(value)) return fail('That does not look like an Anthropic API key.', { value: 'Paste the whole key (it starts with sk-ant-)' })
+  const supabase = await createSessionClient()
+  const { error } = await supabase.rpc('set_ai_secret', { p_value: value })
+  if (error) return fail(error.code === '22023' ? 'That does not look like an Anthropic API key.' : error.message)
+  refresh()
+  return ok('Saved to the encrypted vault. The assistant uses it within a minute.')
+}
+
+export async function saveAiModel(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const user = await authorizePlatformAdmin()
+  if (isActionResult(user)) return user
+  const model = text(formData, 'ai_model')
+  if (!isAiModel(model)) return fail('Pick a model from the list.', { ai_model: 'Pick a model' })
+  const supabase = await createSessionClient()
+  const { data, error } = await supabase.from('platform_settings').update({ ai_model: model }).eq('id', 1).select('id')
+  if (error) return fail(error.message)
+  if (!data?.length) return fail('Your account is not allowed to change the platform settings.')
+  refresh()
+  return ok(`The assistant uses ${AI_MODELS[model].label} from its next answer (within a minute).`)
 }

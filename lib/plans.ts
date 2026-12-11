@@ -26,7 +26,10 @@ export interface PlanOverview {
   /** First day of the business's month, YYYY-MM-DD. */
   month: string
   paymentsReady: boolean
-  usage: { customers: number; campaignMessages: number; teamMembers: number; posts: number }
+  /** The platform has an AI key (the WhatsApp assistant can run). */
+  aiReady: boolean
+  assistantEnabled: boolean
+  usage: { customers: number; campaignMessages: number; teamMembers: number; posts: number; aiReplies: number; aiWrites: number }
 }
 
 const num = (value: unknown): number => (typeof value === 'number' ? value : Number(value ?? 0))
@@ -44,11 +47,15 @@ export function readPlanOverview(json: unknown): PlanOverview | null {
     extraMessages: num(o.extra_messages),
     month: String(o.month ?? ''),
     paymentsReady: o.payments_ready === true,
+    aiReady: o.ai_ready === true,
+    assistantEnabled: o.assistant_enabled === true,
     usage: {
       customers: num(usage.customers),
       campaignMessages: num(usage.campaign_messages),
       teamMembers: num(usage.team_members),
       posts: num(usage.posts),
+      aiReplies: num(usage.ai_replies),
+      aiWrites: num(usage.ai_writes),
     },
   }
 }
@@ -64,6 +71,18 @@ export function paidPlanEnd(overview: Pick<PlanOverview, 'paidPlanCode' | 'paidU
 export function campaignMessagesLeft(overview: PlanOverview): number | null {
   if (overview.plan.campaign_messages === null) return null
   return Math.max(overview.plan.campaign_messages - overview.usage.campaignMessages, 0) + overview.extraMessages
+}
+
+/** Posts the AI content studio may still write this month; null: no limit. */
+export function aiWritesLeft(overview: PlanOverview): number | null {
+  const limit = overview.plan.ai_writes
+  return limit === null ? null : Math.max(limit - overview.usage.aiWrites, 0)
+}
+
+/** Answers the WhatsApp assistant may still send this month; null: no limit. */
+export function aiRepliesLeft(overview: PlanOverview): number | null {
+  const limit = overview.plan.ai_replies
+  return limit === null ? null : Math.max(limit - overview.usage.aiReplies, 0)
 }
 
 /** "Your Free plan allows 2 people on the team…" when the team is full; null while there is room. */

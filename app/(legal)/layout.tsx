@@ -8,7 +8,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
       <header className="border-b">
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-6 py-4 font-medium">
           <Link href="/" className="flex items-center gap-2">
-            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <span className="flex size-7 items-center justify-center rounded-md bg-sidebar text-sidebar-primary">
               <MessagesSquareIcon className="size-4" />
             </span>
             Operations Hub

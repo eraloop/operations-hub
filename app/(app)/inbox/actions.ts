@@ -21,6 +21,7 @@ import {
   type TemplateVariable,
 } from '@/lib/meta/templates'
 import { messages, type OutboundMessage, type WhatsAppRecipient } from '@/lib/meta/whatsapp'
+import { pauseAssistantForTeam } from '@/lib/server/assistant/pause'
 import { getWhatsAppApi, MetaNotConfiguredError } from '@/lib/server/meta'
 import { adoptStandardTemplates } from '@/lib/server/standard-templates'
 import { syncWhatsAppTemplates } from '@/lib/server/template-sync'
@@ -39,6 +40,8 @@ const uuid = z.uuid()
 
 interface Target {
   businessId: string
+  /** The team member sending: their messages count as a person's answer. */
+  userId: string
   supabase: ServerClient
   conversation: InboxConversation
   recipient: WhatsAppRecipient
@@ -53,7 +56,13 @@ async function target(conversationId: unknown): Promise<Target | ActionResult<ne
   const supabase = await createSupabaseServerClient(user.business.id)
   const conversation = await fetchConversation(supabase, id.data)
   if (!conversation) return fail('Conversation not found.')
-  return { businessId: user.business.id, supabase, conversation, recipient: { phone: conversation.phone_e164, userId: conversation.whatsapp_user_id } }
+  return {
+    businessId: user.business.id,
+    userId: user.id,
+    supabase,
+    conversation,
+    recipient: { phone: conversation.phone_e164, userId: conversation.whatsapp_user_id },
+  }
 }
 
 const isTarget = (value: Target | ActionResult<never>): value is Target => !('ok' in value)
@@ -70,7 +79,11 @@ async function deliver(input: OutboxMessage): Promise<SendResult> {
   try {
     await getWhatsAppApi(input.businessId)
     const result = await sendAndRecord(input)
-    if (result.ok) return ok(undefined, { messageId: result.messageId })
+    if (result.ok) {
+      // A person answers: the assistant stays quiet in this chat for a while.
+      after(() => pauseAssistantForTeam(input.businessId, input.conversationId))
+      return ok(undefined, { messageId: result.messageId })
+    }
     return fail(result.duplicate ? 'This message was already sent.' : `WhatsApp did not accept the message: ${result.error}`)
   } catch (error) {
     console.error('[inbox] send failed', error)
@@ -123,6 +136,7 @@ export async function sendText(conversationId: string, body: string): Promise<Se
 
   return deliver({
     businessId: t.businessId,
+    sentBy: t.userId,
     conversationId: t.conversation.id,
     recipient: t.recipient,
     message: messages.text(text.data, { previewUrl: /https?:\/\//i.test(text.data) }),
@@ -151,6 +165,7 @@ export async function sendButtons(conversationId: string, body: string, titles: 
   const batch = crypto.randomUUID().slice(0, 8)
   return deliver({
     businessId: t.businessId,
+    sentBy: t.userId,
     conversationId: t.conversation.id,
     recipient: t.recipient,
     message: messages.replyButtons({
@@ -188,6 +203,7 @@ export async function sendMedia(conversationId: string, input: { path: string; c
   const kind = attachment.kind as 'image' | 'document'
   return deliver({
     businessId: t.businessId,
+    sentBy: t.userId,
     conversationId: t.conversation.id,
     recipient: t.recipient,
     message: messages.media(kind, { id: attachment.mediaId }, { caption: caption || undefined, filename: kind === 'document' ? filename || undefined : undefined }),
@@ -262,6 +278,7 @@ export async function sendTemplate(
 
   return deliver({
     businessId: t.businessId,
+    sentBy: t.userId,
     conversationId: t.conversation.id,
     recipient: t.recipient,
     message: messages.template(template.name, template.language, components),
@@ -299,6 +316,7 @@ export async function retryMessage(messageId: string): Promise<SendResult> {
   }
   return deliver({
     businessId: t.businessId,
+    sentBy: t.userId,
     conversationId: t.conversation.id,
     recipient: t.recipient,
     message: message.payload as unknown as OutboundMessage,

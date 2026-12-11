@@ -150,11 +150,11 @@ export function ContextDrawer({
         <section className="flex flex-col gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
             <TicketPercentIcon className="size-3.5" />
-            Active win-back offer
+            {contactContext.activeOffer.kind === 'loyalty' ? 'Loyalty reward waiting' : 'Active win-back offer'}
           </p>
           <p className="text-xs">
             <span className="font-mono font-semibold">{contactContext.activeOffer.code}</span> · {contactContext.activeOffer.discount_percent}% off{' '}
-            {contactContext.activeOffer.service_or_category}
+            {contactContext.activeOffer.kind === 'loyalty' ? 'their next visit' : contactContext.activeOffer.service_or_category}
           </p>
           <p className="text-[11px] text-muted-foreground">Valid until {formatDate(contactContext.activeOffer.valid_until)}</p>
         </section>

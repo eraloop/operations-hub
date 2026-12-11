@@ -4,6 +4,7 @@ import { CalendarPlusIcon, CheckCircle2Icon, ClockIcon, MessageCircleIcon, Sciss
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 
+import { CopyButton } from '@/components/copy-button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -59,6 +60,10 @@ const COPY = {
     donePendingText: 'We’ll confirm your appointment shortly on WhatsApp.',
     depositTitle: (amount: string) => `Deposit required: ${amount}`,
     depositFallback: 'Please contact us to pay your deposit and secure your booking.',
+    payDeposit: 'Pay the deposit now',
+    keepLink: 'To pay later, keep this link:',
+    payBy: (by: string, releases: boolean) =>
+      `Pay with MTN MoMo or Orange Money by ${by}${releases ? ' to keep your booking' : ''}.`,
     addToCalendar: 'Add to calendar',
     chatWhatsApp: 'Chat with us on WhatsApp',
     bookAnother: 'Book another appointment',
@@ -91,6 +96,10 @@ const COPY = {
     donePendingText: 'Nous confirmons votre rendez-vous très vite sur WhatsApp.',
     depositTitle: (amount: string) => `Acompte requis : ${amount}`,
     depositFallback: 'Contactez-nous pour régler votre acompte et garantir votre réservation.',
+    payDeposit: 'Payer l’acompte maintenant',
+    keepLink: 'Pour payer plus tard, gardez ce lien :',
+    payBy: (by: string, releases: boolean) =>
+      `Payez par MTN MoMo ou Orange Money avant ${by}${releases ? ' pour garder votre rendez-vous' : ''}.`,
     addToCalendar: 'Ajouter au calendrier',
     chatWhatsApp: 'Nous écrire sur WhatsApp',
     bookAnother: 'Réserver un autre rendez-vous',
@@ -119,6 +128,7 @@ function downloadIcs(result: PublicBookingResult, businessName: string) {
     `DTSTART:${icsStamp(result.startTime)}`,
     `DTEND:${icsStamp(result.endTime)}`,
     `SUMMARY:${icsEscape(title)}`,
+    ...(result.depositPage ? [`DESCRIPTION:${icsEscape(result.depositPage)}`, `URL:${result.depositPage}`] : []),
     'BEGIN:VALARM',
     'TRIGGER:-PT2H',
     'ACTION:DISPLAY',
@@ -274,7 +284,25 @@ export function PublicBookingForm({
             <Alert className="text-left">
               <WalletIcon />
               <AlertTitle>{t.depositTitle(formatXaf(done.depositAmount))}</AlertTitle>
-              <AlertDescription className="whitespace-pre-wrap">{done.depositInstructions || t.depositFallback}</AlertDescription>
+              {done.depositLink && done.depositPayBy ? (
+                <AlertDescription className="flex flex-col items-start gap-2">
+                  <span>{t.payBy(done.depositPayBy, done.depositReleases)}</span>
+                  <Button size="sm" nativeButton={false} render={<a href={done.depositLink} rel="noreferrer" />}>
+                    {t.payDeposit}
+                  </Button>
+                  {done.depositPage ? (
+                    <span className="flex w-full flex-col gap-1 text-xs">
+                      {t.keepLink}
+                      <span className="flex items-center gap-2">
+                        <span className="truncate font-mono">{done.depositPage}</span>
+                        <CopyButton value={done.depositPage} />
+                      </span>
+                    </span>
+                  ) : null}
+                </AlertDescription>
+              ) : (
+                <AlertDescription className="whitespace-pre-wrap">{done.depositInstructions || t.depositFallback}</AlertDescription>
+              )}
             </Alert>
           ) : null}
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">

@@ -1,5 +1,6 @@
 import type { Database, Json } from '@/lib/supabase/database.types'
 
+import { daysText, readFollowupConfig } from './followup'
 import { readWinbackConfig } from './winback'
 
 type Enums = Database['public']['Enums']
@@ -32,22 +33,41 @@ export function percent(part: number, whole: number): string {
   return `${Math.floor((part / whole) * 100)}%`
 }
 
-export function audienceLabel(tags: string[]): string {
+/** Who a campaign goes to, in words: the smart group (its name), the tags, or everyone. */
+export function audienceLabel(tags: string[], group?: string | null): string {
+  if (group && tags.length) return `${group} · tagged ${tags.join(', ')}`
+  if (group) return group
   return tags.length ? tags.join(', ') : 'Everyone with marketing consent'
 }
 
-export const ROUTINE_TYPES: Record<RoutineType, { label: string; timing: 'daily' | 'offset' | 'winback' }> = {
+export const ROUTINE_TYPES: Record<RoutineType, { label: string; timing: 'daily' | 'offset' | 'winback' | 'group' | 'followup' }> = {
   birthday: { label: 'Birthday', timing: 'daily' },
   special_date: { label: 'Special date', timing: 'daily' },
   appointment_reminder: { label: 'Appointment reminder', timing: 'offset' },
   review_request: { label: 'Review request', timing: 'offset' },
   inactivity_winback: { label: 'Inactive client win-back', timing: 'winback' },
+  smart_group: { label: 'Smart group message', timing: 'group' },
+  visit_followup: { label: 'After a visit', timing: 'followup' },
+}
+
+/** How often a smart-group message may reach the same customer, in words. */
+export function repeatLabel(days: number | null): string {
+  return days === null ? 'once only' : `at most once every ${days} days`
 }
 
 /** When and to whom a routine sends, in words. */
 export function routineTrigger(
-  routine: { type: RoutineType; send_time: string | null; offset_hours: number | null; winback_config?: Json },
+  routine: {
+    type: RoutineType
+    send_time: string | null
+    offset_hours: number | null
+    winback_config?: Json
+    repeat_after_days?: number | null
+    followup_config?: Json
+  },
   timeZone: string,
+  /** smart_group: the group's name. visit_followup: the services it is for (empty: any). */
+  groupName?: string,
 ): string {
   const hours = (n: number | null) => `${n ?? 0} hour${n === 1 ? '' : 's'}`
   switch (routine.type) {
@@ -74,6 +94,13 @@ export function routineTrigger(
               ? `On the 1st of each month at ${time}`
               : `At the end of each month at ${time}`
       return `${when}, offering ${cfg.discount_percent}% off to clients inactive for ${range}`
+    }
+    case 'smart_group':
+      return `Every day at ${routine.send_time?.slice(0, 5) ?? '10:00'} (${timeZone}), to customers in “${groupName ?? 'a smart group'}” with marketing consent, each ${repeatLabel(routine.repeat_after_days ?? null)}`
+    case 'visit_followup': {
+      const cfg = readFollowupConfig(routine.followup_config)
+      const what = groupName ? `a visit with ${groupName}` : 'a visit with a service'
+      return `Every day at ${routine.send_time?.slice(0, 5) ?? '10:00'} (${timeZone}), ${daysText(cfg.days)} after ${what}${cfg.with_products ? ' and products that go well with it' : ''}, once per visit${cfg.skip_if_back ? ' (not if they came back or have a booking coming up)' : ''}`
     }
   }
 }

@@ -29,15 +29,23 @@ export function captionExcerpt(caption: string | null | undefined, max = 80): st
 }
 
 // ---------------------------------------------------------------------------
-// Files: the public social-media bucket, under <business id>/social/<uuid>.<jpg|mp4|mov>
+// Files: the public social-media bucket, under <business id>/social/<uuid>.<jpg|mp4|mov>,
+// and copies of a visit's photos (with the customer's agreement) under
+// <business id>/social/visits/<visit>/<photo>.jpg
 // ---------------------------------------------------------------------------
 
 export const SOCIAL_BUCKET = 'social-media'
-const OBJECT = /^([0-9a-f-]{36})\/social\/[0-9a-f-]{36}\.(jpg|mp4|mov)$/
+const OBJECT = /^([0-9a-f-]{36})\/social\/(?:visits\/[0-9a-f-]{36}\/)?[0-9a-f-]{36}\.(jpg|mp4|mov)$/
 
 /** Where the composer stores a new file. */
 export const socialObjectPath = (businessId: string, extension: 'jpg' | 'mp4' | 'mov') =>
   `${businessId}/social/${crypto.randomUUID()}.${extension}`
+
+/** The copies of one visit's photos made for posts: removed together when the customer withdraws. */
+export const visitCopyFolder = (businessId: string, visitId: string) => `${businessId}/social/visits/${visitId}`
+export const visitCopyPath = (businessId: string, visitId: string, photoId: string) => `${visitCopyFolder(businessId, visitId)}/${photoId}.jpg`
+/** The visit a copied photo came from (null for the business's own files). */
+export const visitOfCopy = (path: string) => /^[0-9a-f-]{36}\/social\/visits\/([0-9a-f-]{36})\//.exec(path)?.[1] ?? null
 
 /**
  * The object path of a file the composer uploaded for this business, from its

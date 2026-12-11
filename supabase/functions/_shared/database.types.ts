@@ -144,6 +144,100 @@ export type Database = {
           },
         ]
       }
+      assistant_turns: {
+        Row: {
+          id: string
+          business_id: string
+          conversation_id: string
+          status: string
+          message_id: string | null
+          due_at: string
+          locked_until: string | null
+          attempts: number
+          started_at: string | null
+          finished_at: string | null
+          seen_until: string | null
+          model: string | null
+          replies: number
+          tool_calls: number
+          input_tokens: number
+          output_tokens: number
+          cache_write_tokens: number
+          cache_read_tokens: number
+          cost_usd: number
+          note: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          conversation_id: string
+          status?: string
+          message_id?: string | null
+          due_at?: string
+          locked_until?: string | null
+          attempts?: number
+          started_at?: string | null
+          finished_at?: string | null
+          seen_until?: string | null
+          model?: string | null
+          replies?: number
+          tool_calls?: number
+          input_tokens?: number
+          output_tokens?: number
+          cache_write_tokens?: number
+          cache_read_tokens?: number
+          cost_usd?: number
+          note?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          conversation_id?: string
+          status?: string
+          message_id?: string | null
+          due_at?: string
+          locked_until?: string | null
+          attempts?: number
+          started_at?: string | null
+          finished_at?: string | null
+          seen_until?: string | null
+          model?: string | null
+          replies?: number
+          tool_calls?: number
+          input_tokens?: number
+          output_tokens?: number
+          cache_write_tokens?: number
+          cache_read_tokens?: number
+          cost_usd?: number
+          note?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_turns_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_turns_conversation_fkey"
+            columns: ["business_id", "conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "assistant_turns_message_fkey"
+            columns: ["business_id", "message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
       automation_routines: {
         Row: {
           id: string
@@ -157,6 +251,10 @@ export type Database = {
           is_active: boolean
           last_run_at: string | null
           winback_config: Json
+          target_group: string | null
+          target_group_id: string | null
+          repeat_after_days: number | null
+          followup_config: Json
           created_at: string
           updated_at: string
         }
@@ -172,6 +270,10 @@ export type Database = {
           is_active?: boolean
           last_run_at?: string | null
           winback_config?: Json
+          target_group?: string | null
+          target_group_id?: string | null
+          repeat_after_days?: number | null
+          followup_config?: Json
           created_at?: string
           updated_at?: string
         }
@@ -187,6 +289,10 @@ export type Database = {
           is_active?: boolean
           last_run_at?: string | null
           winback_config?: Json
+          target_group?: string | null
+          target_group_id?: string | null
+          repeat_after_days?: number | null
+          followup_config?: Json
           created_at?: string
           updated_at?: string
         }
@@ -203,6 +309,13 @@ export type Database = {
             columns: ["business_id", "template_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_templates"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "automation_routines_target_group_id_fkey"
+            columns: ["business_id", "target_group_id"]
+            isOneToOne: false
+            referencedRelation: "smart_groups"
             referencedColumns: ["business_id", "id"]
           },
         ]
@@ -475,6 +588,25 @@ export type Database = {
           tiktok_client_secret_vault_id: string | null
           linkedin_client_id: string | null
           linkedin_client_secret_vault_id: string | null
+          assistant_enabled: boolean
+          assistant_name: string | null
+          assistant_instructions: string | null
+          assistant_pause_hours: number
+          assistant_can_book: boolean
+          loyalty_enabled: boolean
+          loyalty_every: number
+          loyalty_discount_percent: number
+          loyalty_valid_days: number
+          loyalty_started_at: string | null
+          deposits_online: boolean
+          deposit_pay_minutes: number
+          deposit_release: boolean
+          waitlist_enabled: boolean
+          waitlist_offer_minutes: number
+          wanted_enabled: boolean
+          community_enabled: boolean
+          community_name: string | null
+          community_welcome: string | null
         }
         Insert: {
           business_id: string
@@ -530,7 +662,7 @@ export type Database = {
           booking_auto_confirm?: boolean
           booking_lead_minutes?: number
           booking_horizon_days?: number
-          checkin_slug?: string
+          checkin_slug: string
           checkin_enabled?: boolean
           checkin_headline?: string | null
           checkin_questions?: Json
@@ -566,6 +698,33 @@ export type Database = {
           booking_deposit_instructions?: string | null
           google_review_url?: string | null
           blog_cta_enabled?: boolean
+          instagram_token_vault_id?: string | null
+          instagram_access_ends_at?: string | null
+          instagram_username?: string | null
+          instagram_notice?: string | null
+          tiktok_client_key?: string | null
+          tiktok_client_secret_vault_id?: string | null
+          linkedin_client_id?: string | null
+          linkedin_client_secret_vault_id?: string | null
+          assistant_enabled?: boolean
+          assistant_name?: string | null
+          assistant_instructions?: string | null
+          assistant_pause_hours?: number
+          assistant_can_book?: boolean
+          loyalty_enabled?: boolean
+          loyalty_every?: number
+          loyalty_discount_percent?: number
+          loyalty_valid_days?: number
+          loyalty_started_at?: string | null
+          deposits_online?: boolean
+          deposit_pay_minutes?: number
+          deposit_release?: boolean
+          waitlist_enabled?: boolean
+          waitlist_offer_minutes?: number
+          wanted_enabled?: boolean
+          community_enabled?: boolean
+          community_name?: string | null
+          community_welcome?: string | null
         }
         Update: {
           business_id?: string
@@ -657,6 +816,33 @@ export type Database = {
           booking_deposit_instructions?: string | null
           google_review_url?: string | null
           blog_cta_enabled?: boolean
+          instagram_token_vault_id?: string | null
+          instagram_access_ends_at?: string | null
+          instagram_username?: string | null
+          instagram_notice?: string | null
+          tiktok_client_key?: string | null
+          tiktok_client_secret_vault_id?: string | null
+          linkedin_client_id?: string | null
+          linkedin_client_secret_vault_id?: string | null
+          assistant_enabled?: boolean
+          assistant_name?: string | null
+          assistant_instructions?: string | null
+          assistant_pause_hours?: number
+          assistant_can_book?: boolean
+          loyalty_enabled?: boolean
+          loyalty_every?: number
+          loyalty_discount_percent?: number
+          loyalty_valid_days?: number
+          loyalty_started_at?: string | null
+          deposits_online?: boolean
+          deposit_pay_minutes?: number
+          deposit_release?: boolean
+          waitlist_enabled?: boolean
+          waitlist_offer_minutes?: number
+          wanted_enabled?: boolean
+          community_enabled?: boolean
+          community_name?: string | null
+          community_welcome?: string | null
         }
         Relationships: [
           {
@@ -790,6 +976,8 @@ export type Database = {
           template_id: string
           variable_mapping: Json
           target_tags: string[]
+          target_group: string | null
+          target_group_id: string | null
           scheduled_for: string | null
           status: Database["public"]["Enums"]["campaign_status"]
           started_at: string | null
@@ -814,6 +1002,8 @@ export type Database = {
           template_id: string
           variable_mapping?: Json
           target_tags?: string[]
+          target_group?: string | null
+          target_group_id?: string | null
           scheduled_for?: string | null
           status?: Database["public"]["Enums"]["campaign_status"]
           started_at?: string | null
@@ -838,6 +1028,8 @@ export type Database = {
           template_id?: string
           variable_mapping?: Json
           target_tags?: string[]
+          target_group?: string | null
+          target_group_id?: string | null
           scheduled_for?: string | null
           status?: Database["public"]["Enums"]["campaign_status"]
           started_at?: string | null
@@ -856,6 +1048,13 @@ export type Database = {
           messages_from_packs?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "campaigns_target_group_id_fkey"
+            columns: ["business_id", "target_group_id"]
+            isOneToOne: false
+            referencedRelation: "smart_groups"
+            referencedColumns: ["business_id", "id"]
+          },
           {
             foreignKeyName: "campaigns_business_id_fkey"
             columns: ["business_id"]
@@ -1079,6 +1278,8 @@ export type Database = {
           last_product_category_name: string | null
           total_spent_amount: number
           acquisition_source: string | null
+          care_notes: string | null
+          preferred_member_id: string | null
         }
         Insert: {
           id?: string
@@ -1113,6 +1314,8 @@ export type Database = {
           last_product_category_name?: string | null
           total_spent_amount?: number
           acquisition_source?: string | null
+          care_notes?: string | null
+          preferred_member_id?: string | null
         }
         Update: {
           id?: string
@@ -1147,6 +1350,8 @@ export type Database = {
           last_product_category_name?: string | null
           total_spent_amount?: number
           acquisition_source?: string | null
+          care_notes?: string | null
+          preferred_member_id?: string | null
         }
         Relationships: [
           {
@@ -1171,6 +1376,9 @@ export type Database = {
           created_at: string
           updated_at: string
           assigned_to: string | null
+          assistant_paused_until: string | null
+          assistant_handover_at: string | null
+          assistant_last_reply_at: string | null
         }
         Insert: {
           id?: string
@@ -1184,6 +1392,9 @@ export type Database = {
           created_at?: string
           updated_at?: string
           assigned_to?: string | null
+          assistant_paused_until?: string | null
+          assistant_handover_at?: string | null
+          assistant_last_reply_at?: string | null
         }
         Update: {
           id?: string
@@ -1197,6 +1408,9 @@ export type Database = {
           created_at?: string
           updated_at?: string
           assigned_to?: string | null
+          assistant_paused_until?: string | null
+          assistant_handover_at?: string | null
+          assistant_last_reply_at?: string | null
         }
         Relationships: [
           {
@@ -1337,6 +1551,8 @@ export type Database = {
           from_business_app: boolean
           edited_at: string | null
           deleted_at: string | null
+          assistant_turn_id: string | null
+          sent_by: string | null
         }
         Insert: {
           id?: string
@@ -1367,6 +1583,8 @@ export type Database = {
           from_business_app?: boolean
           edited_at?: string | null
           deleted_at?: string | null
+          assistant_turn_id?: string | null
+          sent_by?: string | null
         }
         Update: {
           id?: string
@@ -1397,6 +1615,8 @@ export type Database = {
           from_business_app?: boolean
           edited_at?: string | null
           deleted_at?: string | null
+          assistant_turn_id?: string | null
+          sent_by?: string | null
         }
         Relationships: [
           {
@@ -1564,18 +1784,27 @@ export type Database = {
           month: string
           campaign_messages: number
           posts_published: number
+          ai_replies: number
+          ai_cost_usd: number
+          ai_writes: number
         }
         Insert: {
           business_id: string
           month: string
           campaign_messages?: number
           posts_published?: number
+          ai_replies?: number
+          ai_cost_usd?: number
+          ai_writes?: number
         }
         Update: {
           business_id?: string
           month?: string
           campaign_messages?: number
           posts_published?: number
+          ai_replies?: number
+          ai_cost_usd?: number
+          ai_writes?: number
         }
         Relationships: [
           {
@@ -1600,6 +1829,8 @@ export type Database = {
           for_sale: boolean
           sort_order: number
           updated_at: string
+          ai_replies: number | null
+          ai_writes: number | null
         }
         Insert: {
           code: string
@@ -1613,6 +1844,8 @@ export type Database = {
           for_sale?: boolean
           sort_order?: number
           updated_at?: string
+          ai_replies?: number | null
+          ai_writes?: number | null
         }
         Update: {
           code?: string
@@ -1626,6 +1859,8 @@ export type Database = {
           for_sale?: boolean
           sort_order?: number
           updated_at?: string
+          ai_replies?: number | null
+          ai_writes?: number | null
         }
         Relationships: []
       }
@@ -1678,6 +1913,8 @@ export type Database = {
           linkedin_client_secret_vault_id: string | null
           instagram_app_id: string | null
           instagram_app_secret_vault_id: string | null
+          anthropic_api_key_vault_id: string | null
+          ai_model: string
         }
         Insert: {
           id?: number
@@ -1704,6 +1941,8 @@ export type Database = {
           linkedin_client_secret_vault_id?: string | null
           instagram_app_id?: string | null
           instagram_app_secret_vault_id?: string | null
+          anthropic_api_key_vault_id?: string | null
+          ai_model?: string
         }
         Update: {
           id?: number
@@ -1730,6 +1969,8 @@ export type Database = {
           linkedin_client_secret_vault_id?: string | null
           instagram_app_id?: string | null
           instagram_app_secret_vault_id?: string | null
+          anthropic_api_key_vault_id?: string | null
+          ai_model?: string
         }
         Relationships: []
       }
@@ -1830,6 +2071,8 @@ export type Database = {
           ig_container_id: string | null
           ig_media_id: string | null
           published_at: string | null
+          photos_withdrawn_at: string | null
+          source_visit_id: string | null
           attempts: number
           last_attempt_at: string | null
           error_log: string | null
@@ -1846,6 +2089,9 @@ export type Database = {
           linkedin_post_id: string | null
           website_post_id: string | null
           website_post_url: string | null
+          captions: Json
+          team_note: string | null
+          source_unit_id: string | null
         }
         Insert: {
           id?: string
@@ -1859,6 +2105,8 @@ export type Database = {
           ig_container_id?: string | null
           ig_media_id?: string | null
           published_at?: string | null
+          photos_withdrawn_at?: string | null
+          source_visit_id?: string | null
           attempts?: number
           last_attempt_at?: string | null
           error_log?: string | null
@@ -1875,6 +2123,9 @@ export type Database = {
           linkedin_post_id?: string | null
           website_post_id?: string | null
           website_post_url?: string | null
+          captions?: Json
+          team_note?: string | null
+          source_unit_id?: string | null
         }
         Update: {
           id?: string
@@ -1888,6 +2139,8 @@ export type Database = {
           ig_container_id?: string | null
           ig_media_id?: string | null
           published_at?: string | null
+          photos_withdrawn_at?: string | null
+          source_visit_id?: string | null
           attempts?: number
           last_attempt_at?: string | null
           error_log?: string | null
@@ -1904,14 +2157,344 @@ export type Database = {
           linkedin_post_id?: string | null
           website_post_id?: string | null
           website_post_url?: string | null
+          captions?: Json
+          team_note?: string | null
+          source_unit_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "social_posts_source_unit_fkey"
+            columns: ["business_id", "source_unit_id"]
+            isOneToOne: false
+            referencedRelation: "product_units"
+            referencedColumns: ["business_id", "id"]
+          },
           {
             foreignKeyName: "social_posts_business_id_fkey"
             columns: ["business_id"]
             isOneToOne: false
             referencedRelation: "businesses"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      wanted_alerts: {
+        Row: {
+          id: string
+          business_id: string
+          wanted_id: string
+          contact_id: string
+          unit_id: string | null
+          status: string
+          via: string | null
+          error: string | null
+          answer: string | null
+          missed_at: string | null
+          lease_until: string | null
+          sent_at: string | null
+          answered_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          wanted_id: string
+          contact_id: string
+          unit_id?: string | null
+          status?: string
+          via?: string | null
+          error?: string | null
+          answer?: string | null
+          missed_at?: string | null
+          lease_until?: string | null
+          sent_at?: string | null
+          answered_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          wanted_id?: string
+          contact_id?: string
+          unit_id?: string | null
+          status?: string
+          via?: string | null
+          error?: string | null
+          answer?: string | null
+          missed_at?: string | null
+          lease_until?: string | null
+          sent_at?: string | null
+          answered_at?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wanted_alerts_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wanted_alerts_contact_fkey"
+            columns: ["business_id", "contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "wanted_alerts_unit_fkey"
+            columns: ["business_id", "unit_id"]
+            isOneToOne: false
+            referencedRelation: "product_units"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "wanted_alerts_wanted_fkey"
+            columns: ["business_id", "wanted_id"]
+            isOneToOne: false
+            referencedRelation: "wanted_requests"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      wanted_requests: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string
+          catalog_item_id: string | null
+          terms: string[]
+          max_price: number | null
+          min_grade: string | null
+          status: string
+          source: string
+          note: string | null
+          expires_on: string
+          asked_at: string
+          alerts: number
+          last_alert_at: string | null
+          tried_at: string | null
+          next_try_at: string | null
+          waiting: string | null
+          ended_at: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          business_id?: string
+          contact_id: string
+          catalog_item_id?: string | null
+          terms?: string[]
+          max_price?: number | null
+          min_grade?: string | null
+          status?: string
+          source: string
+          note?: string | null
+          expires_on: string
+          asked_at?: string
+          alerts?: number
+          last_alert_at?: string | null
+          tried_at?: string | null
+          next_try_at?: string | null
+          waiting?: string | null
+          ended_at?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string
+          catalog_item_id?: string | null
+          terms?: string[]
+          max_price?: number | null
+          min_grade?: string | null
+          status?: string
+          source?: string
+          note?: string | null
+          expires_on?: string
+          asked_at?: string
+          alerts?: number
+          last_alert_at?: string | null
+          tried_at?: string | null
+          next_try_at?: string | null
+          waiting?: string | null
+          ended_at?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wanted_requests_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wanted_requests_contact_fkey"
+            columns: ["business_id", "contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "wanted_requests_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wanted_requests_item_fkey"
+            columns: ["business_id", "catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      community_members: {
+        Row: {
+          business_id: string
+          contact_id: string
+          status: string
+          joined_at: string
+          joined_via: string
+          joined_by: string | null
+          join_message_id: string | null
+          join_wamid: string | null
+          join_text: string | null
+          join_confirmed_at: string | null
+          left_at: string | null
+          left_via: string | null
+          updated_at: string
+        }
+        Insert: {
+          business_id?: string
+          contact_id: string
+          status?: string
+          joined_at?: string
+          joined_via: string
+          joined_by?: string | null
+          join_message_id?: string | null
+          join_wamid?: string | null
+          join_text?: string | null
+          join_confirmed_at?: string | null
+          left_at?: string | null
+          left_via?: string | null
+          updated_at?: string
+        }
+        Update: {
+          business_id?: string
+          contact_id?: string
+          status?: string
+          joined_at?: string
+          joined_via?: string
+          joined_by?: string | null
+          join_message_id?: string | null
+          join_wamid?: string | null
+          join_text?: string | null
+          join_confirmed_at?: string | null
+          left_at?: string | null
+          left_via?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_members_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_members_contact_fkey"
+            columns: ["business_id", "contact_id"]
+            isOneToOne: true
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "community_members_joined_by_fkey"
+            columns: ["joined_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_members_message_fkey"
+            columns: ["business_id", "join_message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      community_updates: {
+        Row: {
+          id: string
+          business_id: string
+          body: string
+          photo_url: string | null
+          campaign_id: string | null
+          social_post_id: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id?: string
+          body: string
+          photo_url?: string | null
+          campaign_id?: string | null
+          social_post_id?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          body?: string
+          photo_url?: string | null
+          campaign_id?: string | null
+          social_post_id?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_updates_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_updates_campaign_fkey"
+            columns: ["business_id", "campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "community_updates_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_updates_post_fkey"
+            columns: ["business_id", "social_post_id"]
+            isOneToOne: false
+            referencedRelation: "social_posts"
+            referencedColumns: ["business_id", "id"]
           },
         ]
       }
@@ -2050,6 +2633,8 @@ export type Database = {
           deposit_amount: number | null
           aftercare_notes: string | null
           rebook_days: number | null
+          tracked_by_unit: boolean
+          warranty_days: number | null
         }
         Insert: {
           id?: string
@@ -2076,6 +2661,8 @@ export type Database = {
           deposit_amount?: number | null
           aftercare_notes?: string | null
           rebook_days?: number | null
+          tracked_by_unit?: boolean
+          warranty_days?: number | null
         }
         Update: {
           id?: string
@@ -2102,6 +2689,8 @@ export type Database = {
           deposit_amount?: number | null
           aftercare_notes?: string | null
           rebook_days?: number | null
+          tracked_by_unit?: boolean
+          warranty_days?: number | null
         }
         Relationships: [
           {
@@ -2146,6 +2735,10 @@ export type Database = {
           checked_out_at: string | null
           receipt_sent_at: string | null
           stock_deducted: boolean
+          photos_shareable: boolean
+          photos_shareable_at: string | null
+          photos_shareable_by: string | null
+          package_amount: number
         }
         Insert: {
           id?: string
@@ -2172,6 +2765,10 @@ export type Database = {
           checked_out_at?: string | null
           receipt_sent_at?: string | null
           stock_deducted?: boolean
+          photos_shareable?: boolean
+          photos_shareable_at?: string | null
+          photos_shareable_by?: string | null
+          package_amount?: number
         }
         Update: {
           id?: string
@@ -2198,6 +2795,10 @@ export type Database = {
           checked_out_at?: string | null
           receipt_sent_at?: string | null
           stock_deducted?: boolean
+          photos_shareable?: boolean
+          photos_shareable_at?: string | null
+          photos_shareable_by?: string | null
+          package_amount?: number
         }
         Relationships: [
           {
@@ -2237,6 +2838,8 @@ export type Database = {
           unit_price: number | null
           duration_mins: number | null
           created_at: string
+          customer_package_id: string | null
+          product_unit_id: string | null
         }
         Insert: {
           id?: string
@@ -2251,6 +2854,8 @@ export type Database = {
           unit_price?: number | null
           duration_mins?: number | null
           created_at?: string
+          customer_package_id?: string | null
+          product_unit_id?: string | null
         }
         Update: {
           id?: string
@@ -2265,8 +2870,24 @@ export type Database = {
           unit_price?: number | null
           duration_mins?: number | null
           created_at?: string
+          customer_package_id?: string | null
+          product_unit_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "visit_items_unit_fkey"
+            columns: ["business_id", "product_unit_id"]
+            isOneToOne: false
+            referencedRelation: "product_units"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "visit_items_customer_package_fkey"
+            columns: ["business_id", "customer_package_id"]
+            isOneToOne: false
+            referencedRelation: "customer_packages"
+            referencedColumns: ["business_id", "id"]
+          },
           {
             foreignKeyName: "visit_items_visit_id_fkey"
             columns: ["business_id", "visit_id"]
@@ -2293,6 +2914,7 @@ export type Database = {
           redeemed_at: string | null
           created_at: string
           updated_at: string
+          kind: "winback" | "loyalty"
         }
         Insert: {
           id?: string
@@ -2310,6 +2932,7 @@ export type Database = {
           redeemed_at?: string | null
           created_at?: string
           updated_at?: string
+          kind?: "winback" | "loyalty"
         }
         Update: {
           id?: string
@@ -2327,6 +2950,7 @@ export type Database = {
           redeemed_at?: string | null
           created_at?: string
           updated_at?: string
+          kind?: "winback" | "loyalty"
         }
         Relationships: [
           {
@@ -2424,11 +3048,1615 @@ export type Database = {
           },
         ]
       }
+      customer_insights: {
+        Row: {
+          contact_id: string
+          business_id: string
+          visits_12m: number
+          spend_12m: number
+          first_visit_at: string
+          anchor_at: string
+          usual_gap_days: number
+          gap_basis: "personal" | "catalog" | "category" | "business" | "default"
+          gaps_seen: number
+          next_booking_at: string | null
+          expected_back_at: string
+          risk_level: "booked" | "on_track" | "due" | "at_risk" | "lost"
+          risk_score: number
+          value_score: number | null
+          value_tier: "vip" | "high" | "medium" | "low" | null
+          refreshed_at: string
+        }
+        Insert: {
+          contact_id: string
+          business_id: string
+          visits_12m: number
+          spend_12m: number
+          first_visit_at: string
+          anchor_at: string
+          usual_gap_days: number
+          gap_basis: "personal" | "catalog" | "category" | "business" | "default"
+          gaps_seen: number
+          next_booking_at?: string | null
+          expected_back_at: string
+          risk_level: "booked" | "on_track" | "due" | "at_risk" | "lost"
+          risk_score: number
+          value_score?: number | null
+          value_tier?: "vip" | "high" | "medium" | "low" | null
+          refreshed_at?: string
+        }
+        Update: {
+          contact_id?: string
+          business_id?: string
+          visits_12m?: number
+          spend_12m?: number
+          first_visit_at?: string
+          anchor_at?: string
+          usual_gap_days?: number
+          gap_basis?: "personal" | "catalog" | "category" | "business" | "default"
+          gaps_seen?: number
+          next_booking_at?: string | null
+          expected_back_at?: string
+          risk_level?: "booked" | "on_track" | "due" | "at_risk" | "lost"
+          risk_score?: number
+          value_score?: number | null
+          value_tier?: "vip" | "high" | "medium" | "low" | null
+          refreshed_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_insights_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_insights_contact_fkey"
+            columns: ["business_id", "contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      smart_groups: {
+        Row: {
+          id: string
+          business_id: string
+          name: string
+          rules: Json
+          archived_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          business_id?: string
+          name: string
+          rules: Json
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          name?: string
+          rules?: Json
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "smart_groups_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      appointment_deposits: {
+        Row: {
+          account_ref: string
+          amount: number
+          appointment_id: string | null
+          asked_at: string | null
+          business_id: string
+          check_after: string
+          checked_at: string | null
+          checks: number
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          due_at: string
+          ended_at: string | null
+          fapshi_status: string | null
+          fapshi_trans_id: string | null
+          handled_at: string | null
+          handled_by: string | null
+          id: string
+          last_error: string | null
+          link: string | null
+          link_closed_at: string | null
+          medium: string | null
+          mode: string
+          paid_at: string | null
+          retries: number
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          account_ref: string
+          amount: number
+          appointment_id?: string | null
+          asked_at?: string | null
+          business_id: string
+          check_after?: string
+          checked_at?: string | null
+          checks?: number
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          due_at: string
+          ended_at?: string | null
+          fapshi_status?: string | null
+          fapshi_trans_id?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          last_error?: string | null
+          link?: string | null
+          link_closed_at?: string | null
+          medium?: string | null
+          mode: string
+          paid_at?: string | null
+          retries?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_ref?: string
+          amount?: number
+          appointment_id?: string | null
+          asked_at?: string | null
+          business_id?: string
+          check_after?: string
+          checked_at?: string | null
+          checks?: number
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          due_at?: string
+          ended_at?: string | null
+          fapshi_status?: string | null
+          fapshi_trans_id?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          last_error?: string | null
+          link?: string | null
+          link_closed_at?: string | null
+          medium?: string | null
+          mode?: string
+          paid_at?: string | null
+          retries?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "appointment_deposits_appointment_fkey"
+            columns: ["business_id", "appointment_id"]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      deposit_accounts: {
+        Row: {
+          account_ref: string
+          api_key_vault_id: string
+          api_user_vault_id: string
+          business_id: string
+          connected_at: string
+          connected_by: string | null
+          disconnected_at: string | null
+          keys_problem: string | null
+          mode: string
+          service_name: string | null
+          updated_at: string
+          webhook_token: string
+        }
+        Insert: {
+          account_ref: string
+          api_key_vault_id: string
+          api_user_vault_id: string
+          business_id: string
+          connected_at?: string
+          connected_by?: string | null
+          disconnected_at?: string | null
+          keys_problem?: string | null
+          mode: string
+          service_name?: string | null
+          updated_at?: string
+          webhook_token?: string
+        }
+        Update: {
+          account_ref?: string
+          api_key_vault_id?: string
+          api_user_vault_id?: string
+          business_id?: string
+          connected_at?: string
+          connected_by?: string | null
+          disconnected_at?: string | null
+          keys_problem?: string | null
+          mode?: string
+          service_name?: string | null
+          updated_at?: string
+          webhook_token?: string
+        }
+        Relationships: []
+      }
+      visit_photos: {
+        Row: {
+          id: string
+          business_id: string
+          visit_id: string
+          contact_id: string
+          kind: "before" | "after"
+          path: string
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id?: string
+          visit_id: string
+          contact_id?: string
+          kind: "before" | "after"
+          path: string
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          visit_id?: string
+          contact_id?: string
+          kind?: "before" | "after"
+          path?: string
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "visit_photos_visit_fkey"
+            columns: ["business_id", "visit_id"]
+            isOneToOne: false
+            referencedRelation: "visits"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "visit_photos_contact_fkey"
+            columns: ["business_id", "contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      waitlist_entries: {
+        Row: {
+          appointment_id: string | null
+          business_id: string
+          catalog_item_id: string | null
+          contact_id: string
+          created_at: string
+          created_by: string | null
+          day: string
+          declined_starts: string[]
+          duration_mins: number | null
+          id: string
+          last_error: string | null
+          offer_end: string | null
+          offer_expires_at: string | null
+          offer_start: string | null
+          offers: number
+          part_of_day: string
+          service_name: string | null
+          source: string
+          status: string
+          turn_at: string
+          updated_at: string
+        }
+        Insert: {
+          appointment_id?: string | null
+          business_id?: string
+          catalog_item_id?: string | null
+          contact_id: string
+          created_at?: string
+          created_by?: string | null
+          day: string
+          declined_starts?: string[]
+          duration_mins?: number | null
+          id?: string
+          last_error?: string | null
+          offer_end?: string | null
+          offer_expires_at?: string | null
+          offer_start?: string | null
+          offers?: number
+          part_of_day?: string
+          service_name?: string | null
+          source: string
+          status?: string
+          turn_at?: string
+          updated_at?: string
+        }
+        Update: {
+          appointment_id?: string | null
+          business_id?: string
+          catalog_item_id?: string | null
+          contact_id?: string
+          created_at?: string
+          created_by?: string | null
+          day?: string
+          declined_starts?: string[]
+          duration_mins?: number | null
+          id?: string
+          last_error?: string | null
+          offer_end?: string | null
+          offer_expires_at?: string | null
+          offer_start?: string | null
+          offers?: number
+          part_of_day?: string
+          service_name?: string | null
+          source?: string
+          status?: string
+          turn_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "waitlist_entries_appointment_fkey"
+            columns: ["business_id", "appointment_id"]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "waitlist_entries_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "waitlist_entries_contact_fkey"
+            columns: ["business_id", "contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "waitlist_entries_item_fkey"
+            columns: ["business_id", "catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      waitlist_checks: {
+        Row: {
+          business_id: string
+          day: string
+          due_at: string
+        }
+        Insert: {
+          business_id: string
+          day: string
+          due_at?: string
+        }
+        Update: {
+          business_id?: string
+          day?: string
+          due_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "waitlist_checks_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      packages: {
+        Row: {
+          business_id: string
+          catalog_item_id: string | null
+          category_id: string | null
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          price_amount: number
+          sort_order: number
+          updated_at: string
+          uses: number
+          valid_days: number
+        }
+        Insert: {
+          business_id?: string
+          catalog_item_id?: string | null
+          category_id?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          price_amount: number
+          sort_order?: number
+          updated_at?: string
+          uses: number
+          valid_days?: number
+        }
+        Update: {
+          business_id?: string
+          catalog_item_id?: string | null
+          category_id?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          price_amount?: number
+          sort_order?: number
+          updated_at?: string
+          uses?: number
+          valid_days?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "packages_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "packages_category_fkey"
+            columns: ["business_id", "category_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_categories"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "packages_item_fkey"
+            columns: ["business_id", "catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      customer_packages: {
+        Row: {
+          business_id: string
+          cancel_note: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          catalog_item_id: string | null
+          category_id: string | null
+          contact_id: string
+          created_at: string
+          expires_on: string
+          id: string
+          name: string
+          package_id: string | null
+          payment_method: Database["public"]["Enums"]["visit_payment_method"]
+          payment_reference: string | null
+          price_paid: number
+          refunded_amount: number | null
+          sold_at: string
+          sold_by: string | null
+          updated_at: string
+          uses_total: number
+        }
+        Insert: {
+          business_id?: string
+          cancel_note?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          catalog_item_id?: string | null
+          category_id?: string | null
+          contact_id: string
+          created_at?: string
+          expires_on: string
+          id?: string
+          name: string
+          package_id?: string | null
+          payment_method: Database["public"]["Enums"]["visit_payment_method"]
+          payment_reference?: string | null
+          price_paid: number
+          refunded_amount?: number | null
+          sold_at?: string
+          sold_by?: string | null
+          updated_at?: string
+          uses_total: number
+        }
+        Update: {
+          business_id?: string
+          cancel_note?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          catalog_item_id?: string | null
+          category_id?: string | null
+          contact_id?: string
+          created_at?: string
+          expires_on?: string
+          id?: string
+          name?: string
+          package_id?: string | null
+          payment_method?: Database["public"]["Enums"]["visit_payment_method"]
+          payment_reference?: string | null
+          price_paid?: number
+          refunded_amount?: number | null
+          sold_at?: string
+          sold_by?: string | null
+          updated_at?: string
+          uses_total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_packages_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_packages_category_fkey"
+            columns: ["business_id", "category_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_categories"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "customer_packages_contact_fkey"
+            columns: ["business_id", "contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "customer_packages_item_fkey"
+            columns: ["business_id", "catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "customer_packages_package_fkey"
+            columns: ["business_id", "package_id"]
+            isOneToOne: false
+            referencedRelation: "packages"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      catalog_suggestions: {
+        Row: {
+          business_id: string
+          created_at: string
+          product_id: string
+          service_id: string
+          sort_order: number
+        }
+        Insert: {
+          business_id?: string
+          created_at?: string
+          product_id: string
+          service_id: string
+          sort_order?: number
+        }
+        Update: {
+          business_id?: string
+          created_at?: string
+          product_id?: string
+          service_id?: string
+          sort_order?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_suggestions_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalog_suggestions_product_fkey"
+            columns: ["business_id", "product_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "catalog_suggestions_service_fkey"
+            columns: ["business_id", "service_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      product_reservations: {
+        Row: {
+          business_id: string
+          cancelled_at: string | null
+          catalog_item_id: string
+          collected_at: string | null
+          collected_visit_id: string | null
+          contact_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          product_name: string
+          quantity: number
+          reserved_until: string
+          source: string
+          status: string
+          updated_at: string
+          visit_id: string | null
+          product_unit_id: string | null
+        }
+        Insert: {
+          business_id?: string
+          cancelled_at?: string | null
+          catalog_item_id: string
+          collected_at?: string | null
+          collected_visit_id?: string | null
+          contact_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          product_name: string
+          quantity?: number
+          reserved_until: string
+          source: string
+          status?: string
+          updated_at?: string
+          visit_id?: string | null
+          product_unit_id?: string | null
+        }
+        Update: {
+          business_id?: string
+          cancelled_at?: string | null
+          catalog_item_id?: string
+          collected_at?: string | null
+          collected_visit_id?: string | null
+          contact_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          product_name?: string
+          quantity?: number
+          reserved_until?: string
+          source?: string
+          status?: string
+          updated_at?: string
+          visit_id?: string | null
+          product_unit_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_reservations_unit_fkey"
+            columns: ["business_id", "product_unit_id"]
+            isOneToOne: false
+            referencedRelation: "product_units"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "product_reservations_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_reservations_collected_visit_fkey"
+            columns: ["business_id", "collected_visit_id"]
+            isOneToOne: false
+            referencedRelation: "visits"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "product_reservations_contact_fkey"
+            columns: ["business_id", "contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "product_reservations_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_reservations_item_fkey"
+            columns: ["business_id", "catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "product_reservations_visit_fkey"
+            columns: ["business_id", "visit_id"]
+            isOneToOne: false
+            referencedRelation: "visits"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      product_units: {
+        Row: {
+          battery_health: number | null
+          business_id: string
+          catalog_item_id: string
+          created_at: string
+          created_by: string | null
+          grade: string
+          id: string
+          image_urls: string[]
+          notes: string | null
+          price_amount: number | null
+          received_on: string
+          serial: string | null
+          sold_at: string | null
+          sold_contact_id: string | null
+          sold_price: number | null
+          sold_visit_id: string | null
+          specs: string | null
+          status: string | null
+          updated_at: string
+          warranty_until: string | null
+          withdrawn: boolean
+        }
+        Insert: {
+          battery_health?: number | null
+          business_id?: string
+          catalog_item_id: string
+          created_at?: string
+          created_by?: string | null
+          grade?: string
+          id?: string
+          image_urls?: string[]
+          notes?: string | null
+          price_amount?: number | null
+          received_on?: string
+          serial?: string | null
+          sold_at?: string | null
+          sold_contact_id?: string | null
+          sold_price?: number | null
+          sold_visit_id?: string | null
+          specs?: string | null
+          status?: never
+          updated_at?: string
+          warranty_until?: string | null
+          withdrawn?: boolean
+        }
+        Update: {
+          battery_health?: number | null
+          business_id?: string
+          catalog_item_id?: string
+          created_at?: string
+          created_by?: string | null
+          grade?: string
+          id?: string
+          image_urls?: string[]
+          notes?: string | null
+          price_amount?: number | null
+          received_on?: string
+          serial?: string | null
+          sold_at?: string | null
+          sold_contact_id?: string | null
+          sold_price?: number | null
+          sold_visit_id?: string | null
+          specs?: string | null
+          status?: never
+          updated_at?: string
+          warranty_until?: string | null
+          withdrawn?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_units_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_units_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_units_item_fkey"
+            columns: ["business_id", "catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "product_units_sold_contact_fkey"
+            columns: ["business_id", "sold_contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "product_units_sold_visit_fkey"
+            columns: ["business_id", "sold_visit_id"]
+            isOneToOne: false
+            referencedRelation: "visits"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      add_wanted: {
+        Args: {
+          p_contact_id: string
+          p_catalog_item_id?: string
+          p_terms?: string[]
+          p_max_price?: number
+          p_min_grade?: string
+          p_source?: string
+          p_note?: string
+        }
+        Returns: {
+          alerts: number
+          asked_at: string
+          business_id: string
+          catalog_item_id: string | null
+          contact_id: string
+          created_at: string
+          created_by: string | null
+          ended_at: string | null
+          expires_on: string
+          id: string
+          last_alert_at: string | null
+          max_price: number | null
+          min_grade: string | null
+          next_try_at: string | null
+          note: string | null
+          source: string
+          status: string
+          terms: string[]
+          tried_at: string | null
+          updated_at: string
+          waiting: string | null
+        }
+      }
+      answer_wanted_alert: {
+        Args: {
+          p_alert_id: string
+          p_contact_id: string
+          p_answer: string
+        }
+        Returns: {
+          answer: string | null
+          answered_at: string | null
+          business_id: string
+          contact_id: string
+          created_at: string
+          error: string | null
+          id: string
+          lease_until: string | null
+          missed_at: string | null
+          sent_at: string | null
+          status: string
+          unit_id: string | null
+          via: string | null
+          wanted_id: string
+        }
+      }
+      claim_wanted_alerts: {
+        Args: {
+          p_limit?: number
+        }
+        Returns: {
+          alert_id: string
+          business_id: string
+          wanted_id: string
+          contact_id: string
+          unit_id: string
+        }[]
+      }
+      end_wanted: {
+        Args: {
+          p_wanted_id: string
+          p_status?: string
+        }
+        Returns: {
+          alerts: number
+          asked_at: string
+          business_id: string
+          catalog_item_id: string | null
+          contact_id: string
+          created_at: string
+          created_by: string | null
+          ended_at: string | null
+          expires_on: string
+          id: string
+          last_alert_at: string | null
+          max_price: number | null
+          min_grade: string | null
+          next_try_at: string | null
+          note: string | null
+          source: string
+          status: string
+          terms: string[]
+          tried_at: string | null
+          updated_at: string
+          waiting: string | null
+        }
+      }
+      smart_group_contacts: {
+        Args: {
+          p_group?: string | null
+          p_group_id?: string | null
+        }
+        Returns: Database["public"]["Tables"]["contacts"]["Row"][]
+        SetofOptions: {
+          from: "*"
+          to: "contacts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      attach_deposit_page: {
+        Args: { p_deposit_id: string; p_link: string; p_trans_id: string }
+        Returns: {
+          account_ref: string
+          amount: number
+          appointment_id: string | null
+          asked_at: string | null
+          business_id: string
+          check_after: string
+          checked_at: string | null
+          checks: number
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          due_at: string
+          ended_at: string | null
+          fapshi_status: string | null
+          fapshi_trans_id: string | null
+          handled_at: string | null
+          handled_by: string | null
+          id: string
+          last_error: string | null
+          link: string | null
+          link_closed_at: string | null
+          medium: string | null
+          mode: string
+          paid_at: string | null
+          retries: number
+          status: string
+          updated_at: string
+        }
+      }
+      begin_deposit: {
+        Args: { p_appointment_id: string; p_business_id: string; p_created_by?: string }
+        Returns: {
+          account_ref: string
+          amount: number
+          appointment_id: string | null
+          asked_at: string | null
+          business_id: string
+          check_after: string
+          checked_at: string | null
+          checks: number
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          due_at: string
+          ended_at: string | null
+          fapshi_status: string | null
+          fapshi_trans_id: string | null
+          handled_at: string | null
+          handled_by: string | null
+          id: string
+          last_error: string | null
+          link: string | null
+          link_closed_at: string | null
+          medium: string | null
+          mode: string
+          paid_at: string | null
+          retries: number
+          status: string
+          updated_at: string
+        }
+      }
+      claim_deposit_check: {
+        Args: { p_deposit_id: string; p_min_seconds: number }
+        Returns: boolean
+      }
+      claim_deposits_due: {
+        Args: { p_limit?: number }
+        Returns: {
+          account_ref: string
+          amount: number
+          appointment_id: string | null
+          asked_at: string | null
+          business_id: string
+          check_after: string
+          checked_at: string | null
+          checks: number
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          due_at: string
+          ended_at: string | null
+          fapshi_status: string | null
+          fapshi_trans_id: string | null
+          handled_at: string | null
+          handled_by: string | null
+          id: string
+          last_error: string | null
+          link: string | null
+          link_closed_at: string | null
+          medium: string | null
+          mode: string
+          paid_at: string | null
+          retries: number
+          status: string
+          updated_at: string
+        }[]
+      }
+      deposit_done: {
+        Args: { p_deposit_id: string; p_note?: string }
+        Returns: undefined
+      }
+      deposit_page_closed: {
+        Args: { p_deposit_id: string }
+        Returns: undefined
+      }
+      deposit_page_failed: {
+        Args: { p_deposit_id: string; p_error: string }
+        Returns: undefined
+      }
+      deposit_retry_later: {
+        Args: { p_deposit_id: string; p_error: string }
+        Returns: undefined
+      }
+      disconnect_deposit_account: {
+        Args: { p_business_id: string }
+        Returns: undefined
+      }
+      end_deposit_request: {
+        Args: { p_deposit_id: string; p_reason: string }
+        Returns: undefined
+      }
+      end_unpaid_deposit: {
+        Args: { p_deposit_id: string; p_release?: boolean }
+        Returns: boolean
+      }
+      finish_deposit_disconnects: {
+        Args: never
+        Returns: number
+      }
+      get_deposit_account: {
+        Args: { p_business_id: string }
+        Returns: {
+          account_ref: string
+          api_key: string
+          api_user: string
+          can_ask: boolean
+          mode: string
+          webhook_token: string
+        }[]
+      }
+      note_deposit_keys_problem: {
+        Args: { p_business_id: string; p_problem: string }
+        Returns: undefined
+      }
+      resolve_deposit: {
+        Args: { p_deposit_id: string; p_refunded: boolean }
+        Returns: boolean
+      }
+      save_deposit_account: {
+        Args: {
+          p_api_key: string
+          p_api_user: string
+          p_business_id: string
+          p_mode: string
+          p_service_name: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      settle_deposit: {
+        Args: { p_amount?: number; p_deposit_id: string; p_error?: string; p_medium?: string; p_status: string }
+        Returns: {
+          account_ref: string
+          amount: number
+          appointment_id: string | null
+          asked_at: string | null
+          business_id: string
+          check_after: string
+          checked_at: string | null
+          checks: number
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          due_at: string
+          ended_at: string | null
+          fapshi_status: string | null
+          fapshi_trans_id: string | null
+          handled_at: string | null
+          handled_by: string | null
+          id: string
+          last_error: string | null
+          link: string | null
+          link_closed_at: string | null
+          medium: string | null
+          mode: string
+          paid_at: string | null
+          retries: number
+          status: string
+          updated_at: string
+        }
+      }
+      deposit_page_not_closed: {
+        Args: { p_deposit_id: string }
+        Returns: undefined
+      }
+      deposits_to_sort_out: {
+        Args: { p_limit?: number }
+        Returns: {
+          amount: number
+          contact_id: string | null
+          full_name: string | null
+          id: string
+          mode: string
+          paid_at: string | null
+          phone_e164: string | null
+          start_time: string | null
+          status: string
+          whatsapp_profile_name: string | null
+          whatsapp_username: string | null
+        }[]
+      }
+      book_waitlist_offer: {
+        Args: { p_contact_id: string; p_entry_id: string; p_offer_start: string }
+        Returns: {
+          appointment_id: string | null
+          end_time: string | null
+          outcome: string
+          start_time: string | null
+          status: Database["public"]["Enums"]["appointment_status"] | null
+        }[]
+      }
+      claim_waitlist_days: {
+        Args: { p_limit?: number }
+        Returns: {
+          business_id: string
+          day: string
+          lease: string
+        }[]
+      }
+      decline_waitlist_offer: {
+        Args: { p_contact_id: string; p_entry_id: string; p_leave?: boolean; p_offer_start?: string }
+        Returns: string
+      }
+      join_waitlist: {
+        Args: {
+          p_catalog_item_id?: string
+          p_contact_id: string
+          p_day: string
+          p_part_of_day?: string
+          p_service_name?: string
+          p_source?: string
+        }
+        Returns: {
+          appointment_id: string | null
+          business_id: string
+          catalog_item_id: string | null
+          contact_id: string
+          created_at: string
+          created_by: string | null
+          day: string
+          declined_starts: string[]
+          duration_mins: number | null
+          id: string
+          last_error: string | null
+          offer_end: string | null
+          offer_expires_at: string | null
+          offer_start: string | null
+          offers: number
+          part_of_day: string
+          service_name: string | null
+          source: string
+          status: string
+          turn_at: string
+          updated_at: string
+        }
+      }
+      leave_waitlist: {
+        Args: { p_entry_id: string }
+        Returns: boolean
+      }
+      offer_waitlist_slot: {
+        Args: { p_end: string; p_entry_id: string; p_start: string }
+        Returns: {
+          appointment_id: string | null
+          business_id: string
+          catalog_item_id: string | null
+          contact_id: string
+          created_at: string
+          created_by: string | null
+          day: string
+          declined_starts: string[]
+          duration_mins: number | null
+          id: string
+          last_error: string | null
+          offer_end: string | null
+          offer_expires_at: string | null
+          offer_start: string | null
+          offers: number
+          part_of_day: string
+          service_name: string | null
+          source: string
+          status: string
+          turn_at: string
+          updated_at: string
+        }
+      }
+      open_days: {
+        Args: { p_business_id: string; p_days: number; p_duration_mins?: number; p_from: string }
+        Returns: {
+          day: string
+        }[]
+      }
+      waitlist_day_checked: {
+        Args: { p_business_id: string; p_day: string; p_lease: string }
+        Returns: undefined
+      }
+      waitlist_offer_not_sent: {
+        Args: { p_entry_id: string; p_error: string }
+        Returns: undefined
+      }
+      cancel_customer_package: {
+        Args: { p_customer_package_id: string; p_note?: string; p_refunded_amount?: number }
+        Returns: boolean
+      }
+      contact_packages: {
+        Args: { p_contact_id: string }
+        Returns: {
+          cancel_note: string | null
+          cancelled_at: string | null
+          catalog_item_id: string | null
+          category_id: string | null
+          covers: string | null
+          expires_on: string
+          id: string
+          name: string
+          payment_method: Database["public"]["Enums"]["visit_payment_method"]
+          price_paid: number
+          refunded_amount: number | null
+          sold_at: string
+          state: string
+          uses_left: number
+          uses_total: number
+          uses_used: number
+        }[]
+      }
+      contacts_packages: {
+        Args: { p_contact_ids: string[] }
+        Returns: {
+          cancelled_at: string | null
+          catalog_item_id: string | null
+          category_id: string | null
+          contact_id: string
+          covers: string | null
+          expires_on: string
+          id: string
+          name: string
+          price_paid: number
+          sold_at: string
+          state: string
+          uses_left: number
+          uses_total: number
+          uses_used: number
+        }[]
+      }
+      sell_package: {
+        Args: {
+          p_contact_id: string
+          p_package_id: string
+          p_payment_method: Database["public"]["Enums"]["visit_payment_method"]
+          p_payment_reference?: string
+          p_price_paid: number
+        }
+        Returns: {
+          business_id: string
+          cancel_note: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          catalog_item_id: string | null
+          category_id: string | null
+          contact_id: string
+          created_at: string
+          expires_on: string
+          id: string
+          name: string
+          package_id: string | null
+          payment_method: Database["public"]["Enums"]["visit_payment_method"]
+          payment_reference: string | null
+          price_paid: number
+          refunded_amount: number | null
+          sold_at: string
+          sold_by: string | null
+          updated_at: string
+          uses_total: number
+        }
+      }
+      set_customer_package_expiry: {
+        Args: { p_customer_package_id: string; p_expires_on: string }
+        Returns: undefined
+      }
+      set_service_suggestions: {
+        Args: { p_product_ids: string[]; p_service_id: string }
+        Returns: undefined
+      }
+      visit_product_suggestions: {
+        Args: { p_visit_id: string }
+        Returns: {
+          name: string
+          price_amount: number | null
+          price_display: Database["public"]["Enums"]["price_display"]
+          product_id: string
+        }[]
+      }
+      reserve_product: {
+        Args: { p_catalog_item_id: string; p_contact_id: string; p_quantity?: number; p_source?: string; p_visit_id?: string }
+        Returns: {
+          business_id: string
+          cancelled_at: string | null
+          catalog_item_id: string
+          collected_at: string | null
+          collected_visit_id: string | null
+          contact_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          product_name: string
+          product_unit_id: string | null
+          quantity: number
+          reserved_until: string
+          source: string
+          status: string
+          updated_at: string
+          visit_id: string | null
+        }
+      }
+      reserve_unit: {
+        Args: { p_contact_id: string; p_source?: string; p_unit_id: string }
+        Returns: {
+          business_id: string
+          cancelled_at: string | null
+          catalog_item_id: string
+          collected_at: string | null
+          collected_visit_id: string | null
+          contact_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          product_name: string
+          product_unit_id: string | null
+          quantity: number
+          reserved_until: string
+          source: string
+          status: string
+          updated_at: string
+          visit_id: string | null
+        }
+      }
+      close_product_reservation: {
+        Args: { p_collected: boolean; p_reservation_id: string }
+        Returns: boolean
+      }
+      client_last_visits: {
+        Args: {
+          p_contact_ids: string[]
+        }
+        Returns: {
+          contact_id: string
+          completed_at: string | null
+          services: string | null
+          photo_path: string | null
+        }[]
+      }
+      contact_loyalty: {
+        Args: {
+          p_contact_id: string
+        }
+        Returns: {
+          enabled: boolean
+          every: number
+          discount_percent: number
+          visits: number | null
+          reward_id: string | null
+          reward_code: string | null
+          reward_valid_until: string | null
+        }[]
+      }
+      contact_acquisition_sources: {
+        Args: never
+        Returns: {
+          source: string
+        }[]
+      }
+      contact_smart_groups: {
+        Args: {
+          p_contact_id: string
+        }
+        Returns: {
+          group_key: string
+          group_id: string | null
+        }[]
+      }
+      smart_group_counts: {
+        Args: never
+        Returns: {
+          group_key: string
+          group_id: string | null
+          contacts: number
+          reachable: number
+        }[]
+      }
+      ai_usage_by_client: {
+        Args: {
+          p_month: string
+        }
+        Returns: {
+          business_id: string
+          business_name: string
+          plan_name: string
+          ai_replies: number
+          ai_replies_limit: number | null
+          ai_writes: number
+          ai_writes_limit: number | null
+          ai_cost_usd: number
+        }[]
+      }
+      assistant_book_slot: {
+        Args: {
+          p_contact_id: string
+          p_slot_start: string
+          p_catalog_item_id?: string
+          p_service_name?: string
+        }
+        Returns: {
+          appointment_id: string
+          status: Database["public"]["Enums"]["appointment_status"]
+          start_time: string
+          end_time: string
+        }[]
+      }
+      assistant_cancel_appointment: {
+        Args: {
+          p_contact_id: string
+          p_appointment_id: string
+        }
+        Returns: {
+          appointment_id: string
+          start_time: string
+          service_name: string | null
+        }[]
+      }
+      assistant_move_appointment: {
+        Args: {
+          p_contact_id: string
+          p_appointment_id: string
+          p_slot_start: string
+        }
+        Returns: {
+          appointment_id: string
+          status: Database["public"]["Enums"]["appointment_status"]
+          start_time: string
+          end_time: string
+        }[]
+      }
+      claim_assistant_turn: {
+        Args: {
+          p_turn_id: string
+        }
+        Returns: Database["public"]["Tables"]["assistant_turns"]["Row"][]
+        SetofOptions: {
+          from: "*"
+          to: "assistant_turns"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_due_assistant_turns: {
+        Args: {
+          p_limit?: number
+        }
+        Returns: Database["public"]["Tables"]["assistant_turns"]["Row"][]
+        SetofOptions: {
+          from: "*"
+          to: "assistant_turns"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      finish_assistant_turn: {
+        Args: {
+          p_turn_id: string
+          p_status: string
+          p_replies?: number
+          p_tool_calls?: number
+          p_model?: string
+          p_input_tokens?: number
+          p_output_tokens?: number
+          p_cache_write_tokens?: number
+          p_cache_read_tokens?: number
+          p_cost_usd?: number
+          p_note?: string
+          p_retry_in_seconds?: number
+          p_handover_summary?: string
+          p_attempt?: number
+          p_seen_until?: string
+        }
+        Returns: string | null
+      }
+      get_ai_credentials: {
+        Args: never
+        Returns: {
+          model: string
+          api_key: string | null
+        }[]
+      }
+      queue_assistant_turn: {
+        Args: {
+          p_business_id: string
+          p_conversation_id: string
+          p_message_id: string
+          p_delay_seconds?: number
+        }
+        Returns: {
+          turn_id: string | null
+          due_at: string | null
+          blocked: string | null
+        }[]
+      }
+      release_stalled_assistant_turns: {
+        Args: never
+        Returns: number
+      }
+      set_ai_secret: {
+        Args: {
+          p_value: string
+        }
+        Returns: undefined
+      }
       set_channel_app_secret: {
         Args: {
           p_kind: string
@@ -2610,6 +4838,16 @@ export type Database = {
           p_slug: string
         }
         Returns: Json
+      }
+      settle_ai_writes: {
+        Args: {
+          p_business_id: string
+          p_month: string
+          p_taken: number
+          p_written: number
+          p_cost_usd: number
+        }
+        Returns: undefined
       }
       submit_public_checkin: {
         Args: {
@@ -2876,6 +5114,8 @@ export type Database = {
       campaign_audience: {
         Args: {
           p_target_tags?: string[]
+          p_group?: string | null
+          p_group_id?: string | null
         }
         Returns: {
           recipients: number
@@ -3679,6 +5919,16 @@ export type Database = {
           error: string
         }[]
       }
+      take_ai_writes: {
+        Args: {
+          p_business_id: string
+          p_writes: number
+        }
+        Returns: {
+          left_count: number | null
+          month: string
+        }[]
+      }
       team_members: {
         Args: {
           p_business_id?: string
@@ -3689,6 +5939,64 @@ export type Database = {
           role: Database["public"]["Enums"]["member_role"]
           joined: boolean
           added_at: string
+        }[]
+      }
+      wanted_alert_outcome: {
+        Args: {
+          p_alert_id: string
+          p_outcome: string
+          p_via?: string
+          p_error?: string
+          p_retry_minutes?: number
+        }
+        Returns: undefined
+      }
+      wanted_alert_ready: {
+        Args: {
+          p_alert_id: string
+        }
+        Returns: boolean
+      }
+      leave_community: {
+        Args: {
+          p_contact_id: string
+        }
+        Returns: boolean
+      }
+      join_community: {
+        Args: {
+          p_contact_id: string
+          p_message_id?: string
+        }
+        Returns: boolean
+      }
+      wanted_business_wait: {
+        Args: {
+          p_business_id: string
+          p_minutes: number
+          p_why: string
+        }
+        Returns: undefined
+      }
+      wanted_latest_alerts: {
+        Args: {
+          p_ids: string[]
+        }
+        Returns: unknown[]
+        SetofOptions: {
+          from: "*"
+          to: "wanted_alerts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      wanted_match_counts: {
+        Args: {
+          p_ids?: string[]
+        }
+        Returns: {
+          wanted_id: string
+          matches: number
         }[]
       }
     }
@@ -3805,6 +6113,8 @@ export type Database = {
         | "appointment_reminder"
         | "review_request"
         | "inactivity_winback"
+        | "smart_group"
+        | "visit_followup"
       social_post_status:
         | "draft"
         | "scheduled"
@@ -3885,7 +6195,7 @@ export const Constants = {
       price_display: ["fixed", "from", "hidden"],
       recipient_status: ["pending", "sending", "sent", "delivered", "read", "failed", "skipped"],
       review_source: ["whatsapp", "manual"],
-      routine_type: ["birthday", "special_date", "appointment_reminder", "review_request", "inactivity_winback"],
+      routine_type: ["birthday", "special_date", "appointment_reminder", "review_request", "inactivity_winback", "smart_group", "visit_followup"],
       social_post_status: ["draft", "scheduled", "publishing", "published", "failed"],
       template_category: ["marketing", "utility", "authentication"],
       template_status: ["approved", "pending", "rejected", "paused", "disabled", "in_appeal", "pending_deletion", "deleted", "limit_exceeded", "archived"],

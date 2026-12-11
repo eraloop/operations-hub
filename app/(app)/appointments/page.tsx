@@ -6,10 +6,10 @@ import { PageBody, PageHeader } from '@/components/page-header'
 import { APPOINTMENT_TABS, SectionTabs } from '@/components/section-tabs'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { calendarRange, CALENDAR_VIEWS, isDate, localTime, type CalendarView } from '@/lib/appointments/calendar'
+import { addDays, calendarRange, CALENDAR_VIEWS, isDate, localTime, type CalendarView } from '@/lib/appointments/calendar'
 import { requireStaff } from '@/lib/auth'
 import { contactDisplayName } from '@/lib/data/contacts'
-import { appointmentsInRange, getAppointmentSettings, listAvailability, pendingRequests } from '@/lib/data/appointments'
+import { appointmentsInRange, depositsToSortOut, getAppointmentSettings, listAvailability, listWaitlist, pendingRequests } from '@/lib/data/appointments'
 import { getCheckinSettings, listCatalog } from '@/lib/data/catalog'
 import { getTeam } from '@/lib/data/platform'
 import { renderTime } from '@/lib/server/clock'
@@ -19,6 +19,8 @@ import { zonedLocalToUtc } from '@/lib/time'
 
 import { ShareCheckinDialog } from '../visits/_components/share-checkin-dialog'
 import { AppointmentsCalendar } from './_components/calendar'
+import { DepositsToSortOut } from './_components/deposits-to-sort-out'
+import { WaitlistCard } from './_components/waitlist-card'
 
 export const metadata: Metadata = { title: 'Appointments' }
 
@@ -43,8 +45,14 @@ export default function AppointmentsPage({ searchParams }: PageProps<'/appointme
       />
       <SectionTabs label="Appointments" tabs={APPOINTMENT_TABS} active="/appointments" />
       <PageBody>
+        <Suspense fallback={null}>
+          <SortOutDeposits />
+        </Suspense>
         <Suspense fallback={<Skeleton className="h-[36rem] w-full" />}>
           <Calendar searchParams={searchParams} />
+        </Suspense>
+        <Suspense fallback={null}>
+          <Waitlist />
         </Suspense>
       </PageBody>
     </>
@@ -68,6 +76,39 @@ async function ShareCheckinAction() {
   )
 }
 
+/** Deposits paid that no booking needs any more: the team refunds or keeps them. */
+async function SortOutDeposits() {
+  const user = await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [deposits, settings] = await Promise.all([depositsToSortOut(supabase), getAppointmentSettings(supabase)])
+  return <DepositsToSortOut deposits={deposits} timeZone={settings.timezone} canRefund={user.role === 'owner'} />
+}
+
+/** Customers waiting for a time on a full day: shown while the waitlist is on, or someone still waits. */
+async function Waitlist() {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const settings = await getAppointmentSettings(supabase)
+  const today = localTime(renderTime(), settings.timezone).date
+  const [entries, flags, catalog] = await Promise.all([
+    listWaitlist(supabase, today),
+    supabase.from('business_settings').select('waitlist_enabled').single(),
+    listCatalog(supabase, { includeArchived: false }),
+  ])
+  const enabled = flags.data?.waitlist_enabled ?? false
+  if (!enabled && entries.length === 0) return null
+  return (
+    <WaitlistCard
+      entries={entries}
+      enabled={enabled}
+      timeZone={settings.timezone}
+      today={today}
+      lastDay={addDays(today, settings.booking_horizon_days)}
+      services={catalog.items.filter((item) => item.item_type === 'service' && item.is_active).map((item) => ({ id: item.id, name: item.name }))}
+    />
+  )
+}
+
 async function Calendar({ searchParams }: { searchParams: PageProps<'/appointments'>['searchParams'] }) {
   const user = await requireStaff()
   const params = await searchParams
@@ -83,7 +124,7 @@ async function Calendar({ searchParams }: { searchParams: PageProps<'/appointmen
   const to = zonedLocalToUtc(`${range.end}T00:00`, timeZone)!
 
   const newFor = typeof params.new === 'string' && /^[0-9a-f-]{36}$/i.test(params.new) ? params.new : null
-  const [appointments, pending, availability, catalog, team, contact] = await Promise.all([
+  const [appointments, pending, availability, catalog, team, contact, depositAccount] = await Promise.all([
     appointmentsInRange(supabase, from, to),
     pendingRequests(supabase),
     listAvailability(supabase, timeZone),
@@ -92,6 +133,7 @@ async function Calendar({ searchParams }: { searchParams: PageProps<'/appointmen
     newFor
       ? supabase.from('contacts').select('id, full_name, whatsapp_profile_name, phone_e164, whatsapp_username').eq('id', newFor).maybeSingle()
       : Promise.resolve({ data: null }),
+    supabase.from('deposit_accounts').select('disconnected_at').maybeSingle(),
   ])
 
   const catalogServices = catalog.items
@@ -120,6 +162,7 @@ async function Calendar({ searchParams }: { searchParams: PageProps<'/appointmen
       catalogServices={catalogServices}
       teamMembers={team.map((m) => ({ id: m.user_id, email: m.email }))}
       showCancelled={params.cancelled === '1'}
+      depositsConnected={Boolean(depositAccount.data) && depositAccount.data?.disconnected_at === null}
       initialContact={contact.data ? { id: contact.data.id, name: contactDisplayName(contact.data), detail: contact.data.phone_e164 } : null}
     />
   )

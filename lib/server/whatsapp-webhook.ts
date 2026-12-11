@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { isJoinWord } from '@/lib/community/format'
 import { profileFromFlowResponse } from '@/lib/contacts/flow-profile'
 import { customerLanguage } from '@/lib/customer-language.mjs'
 import { normalizeTemplateCategory, normalizeTemplateStatus } from '@/lib/meta/templates'
@@ -17,6 +18,9 @@ import type {
 import { messages, type WhatsAppRecipient } from '@/lib/meta/whatsapp'
 import type { Json, TablesUpdate } from '@/lib/supabase/database.types'
 
+import { answerAftercare, mayBeAftercare } from './aftercare'
+import { mayAssistantAnswer, pauseAssistantForTeam } from './assistant/pause'
+import { answerWithAssistant } from './assistant/run'
 import { businessDb } from './business-db'
 import { ingestComment } from './comment-replies'
 import { runConnectionHealthCheck } from './connection-health'
@@ -25,6 +29,9 @@ import { ingestIntegrationEvent } from './social-connection'
 import { adoptStandardTemplates, isStandardTemplate } from './standard-templates'
 import { supabaseAdmin } from './supabase-admin'
 import { syncWhatsAppTemplates } from './template-sync'
+import { answerWaitlist, mayBeWaitlist } from './waitlist'
+import { answerWanted, mayBeWanted } from './wanted'
+import { answerCommunity, mayBeCommunity } from './community'
 import { continueBooking, mayBeBooking } from './whatsapp-booking'
 import { sendAndRecord } from './whatsapp-outbox'
 import { captureComment, ratingOf, recordRating, thankForRating } from './whatsapp-reviews'
@@ -219,7 +226,8 @@ function queueAnswers(
   const { contactId, conversationId, messageId, recipient } = stored
   const media = event.media
   if (media) result.followUps.push(() => storeInboundMedia({ businessId, messageId, conversationId, media }))
-  if (event.type === 'text') result.followUps.push(() => captureComment(messageId))
+  // (A join word is never a review's comment.)
+  if (event.type === 'text' && !isJoinWord(event.content)) result.followUps.push(() => captureComment(messageId))
 
   const flowData = event.reply?.kind === 'flow' ? event.reply.data : null
   if (flowData && String(flowData.flow_token ?? '').startsWith('welcome:')) {
@@ -227,8 +235,22 @@ function queueAnswers(
   }
 
   if (!isActive) return
-  if (stored.contactCreated) result.followUps.push(() => sendWelcome({ businessId, contactId, conversationId, recipient }))
+  const welcome = () => sendWelcome({ businessId, contactId, conversationId, recipient })
+  // A join word (or a tap on the question after it): the community answers, instead of the usual welcome
+  // (where the business keeps no community, the usual one).
+  const joining = mayBeCommunity(event)
+  if (stored.contactCreated && !joining) result.followUps.push(welcome)
+  if (joining) {
+    result.followUps.push(() =>
+      answerCommunity(event, { businessId, contactId, conversationId, recipient }, { messageId: stored.messageId, whenOff: stored.contactCreated ? welcome : undefined }),
+    )
+  }
   if (mayBeBooking(event)) result.followUps.push(() => continueBooking(event, { businessId, contactId, conversationId, recipient }))
+  if (mayBeWaitlist(event)) result.followUps.push(() => answerWaitlist(event, { businessId, contactId, conversationId, recipient }))
+  if (mayBeAftercare(event)) result.followUps.push(() => answerAftercare(event, { businessId, contactId, conversationId, recipient }))
+  if (mayBeWanted(event)) result.followUps.push(() => answerWanted(event, { businessId, contactId, conversationId, recipient }))
+  // The AI assistant, when the business turned it on: it waits a few seconds for more messages first.
+  if (mayAssistantAnswer(event)) result.followUps.push(() => answerWithAssistant({ businessId, conversationId, messageId }))
 }
 
 // ---------------------------------------------------------------------------
@@ -389,6 +411,9 @@ async function ingestEcho(event: EchoEvent, owner: Owner, result: IngestResult):
     return
   }
   result.messages++
+  // Written on the business's phone: someone on the team is answering, the assistant steps back
+  // (not for the WhatsApp Business app's instant greeting or away message).
+  result.followUps.push(() => pauseAssistantForTeam(owner.businessId, data.conversation_id, { echoAt: event.timestamp }))
   const { media } = event
   if (media) {
     result.followUps.push(() =>

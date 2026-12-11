@@ -72,6 +72,9 @@ export interface BusinessAnalyticsReport {
   prevTotalRevenue: number
   serviceRevenue: number
   productRevenue: number
+  /** Prepaid packages sold in the period (counted when paid, in the totals above). */
+  packageRevenue: number
+  packagesSold: number
   discountsGranted: number
   avgTicket: number | null
   uniqueClientsServed: number
@@ -122,14 +125,16 @@ function sourceLabel(raw: string | null | undefined): string {
   return SOURCE_LABELS[key] ?? key.replace(/_/g, ' ')
 }
 
+/** What a visit brought in: what was collected (lines a prepaid package paid for were paid when it was sold). */
 function effectiveVisitRevenue(visit: {
   amount_paid: number | null
   discount_amount: number
+  package_amount?: number | null
   items?: { unit_price: number | null; quantity: number }[]
 }): number {
   if (visit.amount_paid !== null) return visit.amount_paid
   const sum = (visit.items ?? []).reduce((acc, i) => acc + (i.unit_price ?? 0) * i.quantity, 0)
-  return Math.max(sum - (visit.discount_amount ?? 0), 0)
+  return Math.max(sum - (visit.package_amount ?? 0) - (visit.discount_amount ?? 0), 0)
 }
 
 export async function loadBusinessAnalytics(
@@ -156,11 +161,12 @@ export async function loadBusinessAnalytics(
     vipsRes,
     lowStockRes,
     team,
+    packagesRes,
   ] = await Promise.all([
     supabase
       .from('visits')
       .select(
-        'id, contact_id, served_by, status, subtotal_amount, discount_amount, amount_paid, payment_method, checked_in_at, started_at, completed_at, items:visit_items(item_type, item_name, category_name, quantity, unit_price)',
+        'id, contact_id, served_by, status, subtotal_amount, discount_amount, package_amount, amount_paid, payment_method, checked_in_at, started_at, completed_at, items:visit_items(item_type, item_name, category_name, quantity, unit_price, customer_package_id)',
       )
       .eq('status', 'completed')
       .gte('completed_at', startIso)
@@ -168,7 +174,7 @@ export async function loadBusinessAnalytics(
       .limit(2500),
     supabase
       .from('visits')
-      .select('id, amount_paid, discount_amount, items:visit_items(quantity, unit_price)')
+      .select('id, amount_paid, discount_amount, package_amount, items:visit_items(quantity, unit_price)')
       .eq('status', 'completed')
       .gte('completed_at', prevStartIso)
       .lt('completed_at', startIso)
@@ -182,6 +188,7 @@ export async function loadBusinessAnalytics(
     supabase
       .from('winback_offers')
       .select('id, status, redeemed_visit_id, created_at, redeemed_at')
+      .eq('kind', 'winback')
       .or(`created_at.gte.${startIso},redeemed_at.gte.${startIso}`)
       .limit(1500),
     supabase
@@ -215,6 +222,12 @@ export async function loadBusinessAnalytics(
       .is('archived_at', null)
       .not('stock_quantity', 'is', null),
     getTeam(supabase, businessId),
+    // Prepaid packages sold in this period and the one before (what was kept, after any refund).
+    supabase
+      .from('customer_packages')
+      .select('price_paid, refunded_amount, payment_method, sold_at')
+      .gte('sold_at', prevStartIso)
+      .limit(5000),
   ])
 
   const visits = visitsRes.data ?? []
@@ -273,12 +286,15 @@ export async function loadBusinessAnalytics(
     visitRevenueById.set(v.id, rev)
     totalRevenue += rev
     discountsGranted += v.discount_amount ?? 0
-    if (rev > 0 || v.amount_paid !== null) pricedVisitCount++
+    // A visit a package paid in full brought nothing in that day: not a ticket.
+    if ((rev > 0 || v.amount_paid !== null) && !(rev === 0 && (v.package_amount ?? 0) > 0)) pricedVisitCount++
 
-    const rawSvc = (v.items ?? [])
+    // What was collected, split by the lines it paid for (not those a package paid).
+    const collected = (v.items ?? []).filter((i) => !i.customer_package_id)
+    const rawSvc = collected
       .filter((i) => i.item_type === 'service')
       .reduce((acc, i) => acc + (i.unit_price ?? 0) * i.quantity, 0)
-    const rawPrd = (v.items ?? [])
+    const rawPrd = collected
       .filter((i) => i.item_type === 'product')
       .reduce((acc, i) => acc + (i.unit_price ?? 0) * i.quantity, 0)
     const rawTotal = rawSvc + rawPrd
@@ -324,7 +340,8 @@ export async function loadBusinessAnalytics(
 
     for (const item of v.items ?? []) {
       const key = `${item.item_type}:${item.item_name.toLowerCase()}`
-      const lineRev = (item.unit_price ?? 0) * item.quantity
+      // A line a package paid: done (units), but its money came in when the package was sold.
+      const lineRev = item.customer_package_id ? 0 : (item.unit_price ?? 0) * item.quantity
       const prev = itemStats.get(key)
       if (prev) {
         prev.units += item.quantity
@@ -346,13 +363,36 @@ export async function loadBusinessAnalytics(
       const st = staffMap.get(v.served_by) ?? { visits: 0, clients: new Set<string>(), revenue: 0, durations: [] }
       st.visits++
       st.clients.add(v.contact_id)
-      st.revenue += rev
+      // The value of the work: what was collected and what prepaid packages paid for.
+      st.revenue += rev + (v.package_amount ?? 0)
       if (serviceDuration !== null) st.durations.push(serviceDuration)
       staffMap.set(v.served_by, st)
     }
   }
 
-  const prevTotalRevenue = prevVisits.reduce((acc, v) => acc + effectiveVisitRevenue(v), 0)
+  // Prepaid packages: money in when sold (as services paid ahead), in the totals, payments and trend.
+  const visitRevenue = totalRevenue
+  let packageRevenue = 0
+  let packagesSold = 0
+  let prevPackageRevenue = 0
+  for (const p of packagesRes.data ?? []) {
+    const kept = Math.max(p.price_paid - (p.refunded_amount ?? 0), 0)
+    if (Date.parse(p.sold_at) < startMs) {
+      prevPackageRevenue += kept
+      continue
+    }
+    packageRevenue += kept
+    packagesSold++
+    const label = VISIT_PAYMENT_LABELS[p.payment_method as VisitPaymentMethod] ?? 'Unspecified'
+    const pay = paymentMap.get(label) ?? { count: 0, amount: 0 }
+    paymentMap.set(label, { count: pay.count + 1, amount: pay.amount + kept })
+    const b = bucketKeyOf(p.sold_at)
+    const bucket = bucketMap.get(b.key) ?? { label: b.label, visits: 0, revenue: 0 }
+    bucketMap.set(b.key, { ...bucket, revenue: bucket.revenue + kept })
+  }
+  totalRevenue += packageRevenue
+  serviceRevenue += packageRevenue
+  const prevTotalRevenue = prevVisits.reduce((acc, v) => acc + effectiveVisitRevenue(v), 0) + prevPackageRevenue
 
   // Win-back ROI
   const offers = offersRes.data ?? []
@@ -367,7 +407,7 @@ export async function loadBusinessAnalytics(
   if (missingRedeemedVisitIds.length > 0) {
     const { data: extraVisits } = await supabase
       .from('visits')
-      .select('id, amount_paid, discount_amount, items:visit_items(quantity, unit_price)')
+      .select('id, amount_paid, discount_amount, package_amount, items:visit_items(quantity, unit_price)')
       .in('id', missingRedeemedVisitIds)
     for (const ev of extraVisits ?? []) {
       visitRevenueById.set(ev.id, effectiveVisitRevenue(ev))
@@ -485,8 +525,11 @@ export async function loadBusinessAnalytics(
     prevTotalRevenue,
     serviceRevenue,
     productRevenue,
+    packageRevenue,
+    packagesSold,
     discountsGranted,
-    avgTicket: pricedVisitCount > 0 ? Math.round(totalRevenue / pricedVisitCount) : null,
+    // Per visit: what visits brought in (a package's price is not one visit's).
+    avgTicket: pricedVisitCount > 0 ? Math.round(visitRevenue / pricedVisitCount) : null,
     uniqueClientsServed: servedContactIds.length,
     returningClientsServed: servedContactIds.filter((id) => returningSet.has(id)).length,
     newContactsAdded: (contactsWindowRes.data ?? []).length,

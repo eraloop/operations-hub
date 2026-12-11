@@ -3,7 +3,7 @@
 import { ChevronsUpDownIcon, FileTextIcon, KeyRoundIcon, LifeBuoyIcon, LogOutIcon, ShieldCheckIcon } from 'lucide-react'
 import Link from 'next/link'
 
-import { signOut } from '@/app/(auth)/actions'
+import { endSession } from '@/app/(auth)/actions'
 import { LEGAL_PATHS } from '@/lib/legal/version'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
@@ -25,11 +25,11 @@ export function NavUserMenu({ email, role }: { email: string; role: 'owner' | 's
         <DropdownMenu>
           <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
             <Avatar className="size-8 rounded-lg">
-              <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
+              <AvatarFallback className="rounded-lg bg-sidebar-accent text-sidebar-accent-foreground">{initials}</AvatarFallback>
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{email}</span>
-              <span className="truncate text-xs text-muted-foreground first-letter:uppercase">{role}</span>
+              <span className="truncate text-xs opacity-70 first-letter:uppercase">{role}</span>
             </div>
             <ChevronsUpDownIcon className="ml-auto size-4" />
           </DropdownMenuTrigger>
@@ -56,7 +56,16 @@ export function NavUserMenu({ email, role }: { email: string; role: 'owner' | 's
               Terms of service
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => void signOut()}>
+            <DropdownMenuItem
+              onClick={() =>
+                void endSession().finally(() => {
+                  // A full page load, as Next's docs advise for logout: pages kept in the background
+                  // (customers' notes and photos) must not stay in the browser for the next person.
+                  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the full reload is the point
+                  window.location.href = '/login'
+                })
+              }
+            >
               <LogOutIcon />
               Sign out
             </DropdownMenuItem>

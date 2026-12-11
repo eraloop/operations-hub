@@ -65,7 +65,9 @@ export async function deleteCatalogCategory(categoryId: string): Promise<ActionR
   const supabase = await createSupabaseServerClient(user.business.id)
   const { error } = await supabase.from('catalog_categories').delete().eq('id', id.data)
   if (error) {
-    if (error.code === '23503') return fail('Move or remove the items in this category before deleting it.')
+    if (error.code === '23503') {
+      return fail('This category still has items or packages, or packages were sold for it (those keep it): move or remove its items and packages, or switch it off instead.')
+    }
     return fail(error.message)
   }
   refresh()
@@ -92,6 +94,9 @@ const itemSchema = z
     depositAmount: z.number().int().min(0, 'Cannot be negative').max(100_000_000).nullable().optional(),
     aftercareNotes: z.string().trim().max(1000, 'At most 1,000 characters').optional(),
     rebookDays: z.number().int().min(3, 'At least 3 days').max(365, 'At most 365 days').nullable().optional(),
+    /** Products: each item in stock its own record (Units); the stock count is then the units for sale. */
+    trackedByUnit: z.boolean().optional(),
+    warrantyDays: z.number().int('Whole days').min(0, 'Not below 0').max(1825, 'At most 5 years').nullable().optional(),
     sortOrder: z.number().int().min(0).max(9999),
     isActive: z.boolean(),
   })
@@ -110,6 +115,7 @@ export async function saveCatalogItem(input: CatalogItemInput): Promise<ActionRe
   const supabase = await createSupabaseServerClient(user.business.id)
 
   const isService = parsed.data.itemType === 'service'
+  const byUnit = !isService && Boolean(parsed.data.trackedByUnit)
   const trackedStock = isService ? null : (parsed.data.stockQuantity ?? null)
   const row = {
     category_id: parsed.data.categoryId,
@@ -123,8 +129,11 @@ export async function saveCatalogItem(input: CatalogItemInput): Promise<ActionRe
     buffer_mins: isService ? parsed.data.bufferMins : 0,
     visible_on_checkin: parsed.data.visibleOnCheckin,
     bookable_on_whatsapp: isService ? parsed.data.bookableOnWhatsapp : false,
-    in_stock: isService ? true : trackedStock !== null ? trackedStock > 0 : parsed.data.inStock,
-    stock_quantity: trackedStock,
+    // By unit: the database counts the units for sale.
+    in_stock: isService || byUnit ? true : trackedStock !== null ? trackedStock > 0 : parsed.data.inStock,
+    stock_quantity: byUnit ? null : trackedStock,
+    tracked_by_unit: byUnit,
+    warranty_days: byUnit ? (parsed.data.warrantyDays ?? null) : null,
     low_stock_threshold: parsed.data.lowStockThreshold ?? 3,
     deposit_amount: isService ? (parsed.data.depositAmount ?? null) : null,
     aftercare_notes: parsed.data.aftercareNotes?.trim() || null,
@@ -135,7 +144,14 @@ export async function saveCatalogItem(input: CatalogItemInput): Promise<ActionRe
 
   if (parsed.data.id) {
     const { error } = await supabase.from('catalog_items').update(row).eq('id', parsed.data.id)
-    if (error) return fail(error.message)
+    if (error) {
+      if (error.hint === 'has_units') {
+        return fail('This product has units (sold ones too: their warranties refer to them), so it stays tracked by unit. Archive it instead, and add a new product to count stock by hand.', {
+          trackedByUnit: 'Has units',
+        })
+      }
+      return fail(error.message)
+    }
     refresh()
     return ok('Catalog item updated.', { id: parsed.data.id })
   }

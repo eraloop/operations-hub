@@ -2,6 +2,7 @@ import 'server-only'
 
 import { contactSearchFilter } from '@/lib/contacts/search'
 import { textArrayLiteral } from '@/lib/contacts/tags'
+import { groupRefValue, parseGroupRef, type GroupRef } from '@/lib/customers/insights'
 import type { ServerClient } from '@/lib/supabase/server'
 import type { Tables } from '@/lib/supabase/database.types'
 
@@ -16,6 +17,8 @@ export interface ContactFilters {
   tag: string
   consent: '' | 'opted_in' | 'opted_out'
   activity: ActivityFilter
+  /** A smart group: a built-in key or a custom group's id. */
+  group: GroupRef | null
   page: number
 }
 
@@ -35,8 +38,21 @@ export function readContactFilters(params: Record<string, string | string[] | un
       activity === 'visited' || activity === 'inactive_30d' || activity === 'inactive_60d' || activity === 'never_visited'
         ? activity
         : '',
+    group: parseGroupRef(one('group')),
     page: Number.isFinite(page) && page > 0 ? page : 1,
   }
+}
+
+/** The filters as URL parameters (the list's links keep them). */
+export function contactFilterParams(filters: ContactFilters, page = 1): URLSearchParams {
+  const params = new URLSearchParams()
+  if (filters.q) params.set('q', filters.q)
+  if (filters.tag) params.set('tag', filters.tag)
+  if (filters.consent) params.set('consent', filters.consent)
+  if (filters.activity) params.set('activity', filters.activity)
+  if (filters.group) params.set('group', groupRefValue(filters.group))
+  if (page > 1) params.set('page', String(page))
+  return params
 }
 
 const LIST_COLUMNS =
@@ -44,7 +60,10 @@ const LIST_COLUMNS =
 
 /** One page of contacts matching the filters, plus the total match count. */
 export async function listContacts(supabase: ServerClient, filters: ContactFilters) {
-  let query = supabase.from('contacts').select(LIST_COLUMNS, { count: 'exact' })
+  // In a smart group: the group's members, filtered like the rest.
+  let query = filters.group
+    ? supabase.rpc('smart_group_contacts', { p_group: filters.group.group, p_group_id: filters.group.groupId }, { count: 'exact' }).select(LIST_COLUMNS)
+    : supabase.from('contacts').select(LIST_COLUMNS, { count: 'exact' })
 
   const search = contactSearchFilter(filters.q)
   if (search) query = query.or(search)

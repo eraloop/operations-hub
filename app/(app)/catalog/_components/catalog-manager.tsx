@@ -10,6 +10,7 @@ import {
   PencilIcon,
   PlusIcon,
   ScissorsIcon,
+  SparklesIcon,
   Trash2Icon,
   XIcon,
 } from 'lucide-react'
@@ -49,23 +50,30 @@ import {
   setCatalogItemArchived,
   toggleCatalogItemFlag,
 } from '../actions'
+import { SuggestionsDialog } from './suggestions-dialog'
 
 export function CatalogManager({
   categories,
   items,
+  suggestions = {},
   canEdit,
 }: {
   categories: CatalogCategory[]
   items: CatalogItem[]
+  /** What goes well with each service: product ids, best first. */
+  suggestions?: Record<string, string[]>
   canEdit: boolean
 }) {
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const [typeFilter, setTypeFilter] = useState<'all' | CatalogItemType | 'archived'>('all')
   const [categoryDialog, setCategoryDialog] = useState<{ open: true; category: CatalogCategory | null } | null>(null)
   const [itemDialog, setItemDialog] = useState<{ open: true; item: CatalogItem | null; defaultType?: CatalogItemType } | null>(null)
+  const [suggestionsFor, setSuggestionsFor] = useState<CatalogItem | null>(null)
   const [pending, startTransition] = useTransition()
 
   const categoryMap = new Map(categories.map((c) => [c.id, c]))
+  const itemMap = new Map(items.map((i) => [i.id, i]))
+  const products = items.filter((i) => i.item_type === 'product' && !i.archived_at)
   const visibleItems = items.filter((item) => {
     if (typeFilter === 'archived') return item.archived_at !== null
     if (item.archived_at !== null) return false
@@ -247,9 +255,10 @@ export function CatalogManager({
                       {item.item_type === 'product' && !item.in_stock ? <Badge variant="destructive">Out of stock</Badge> : null}
                       {item.item_type === 'product' && item.stock_quantity !== null && item.in_stock ? (
                         <Badge variant={item.stock_quantity <= item.low_stock_threshold ? 'destructive' : 'outline'}>
-                          {item.stock_quantity} in stock
+                          {item.tracked_by_unit ? `${item.stock_quantity} unit${item.stock_quantity === 1 ? '' : 's'} for sale` : `${item.stock_quantity} in stock`}
                         </Badge>
                       ) : null}
+                      {item.tracked_by_unit ? <Badge variant="secondary">By unit</Badge> : null}
                       {item.item_type === 'service' && item.deposit_amount ? (
                         <Badge variant="outline">Deposit {formatXaf(item.deposit_amount)}</Badge>
                       ) : null}
@@ -278,6 +287,30 @@ export function CatalogManager({
                     </p>
                   ) : null}
                   {item.description ? <CardDescription className="line-clamp-3">{item.description}</CardDescription> : null}
+                  {item.item_type === 'service' && !item.archived_at && (canEdit || (suggestions[item.id] ?? []).length > 0) ? (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      <SparklesIcon className="size-3.5" />
+                      {(suggestions[item.id] ?? []).length > 0 ? (
+                        <span>
+                          Goes well with{' '}
+                          {(suggestions[item.id] ?? [])
+                            .map((id) => itemMap.get(id))
+                            .filter((p): p is CatalogItem => Boolean(p))
+                            .map((p) =>
+                              p.archived_at ? `${p.name} (archived)` : p.in_stock && p.is_active ? p.name : `${p.name} (${p.is_active ? 'out of stock' : 'hidden'})`,
+                            )
+                            .join(', ')}
+                        </span>
+                      ) : (
+                        <span>No products suggested with it</span>
+                      )}
+                      {canEdit ? (
+                        <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setSuggestionsFor(item)}>
+                          {(suggestions[item.id] ?? []).length > 0 ? 'Change' : 'Choose'}
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </CardHeader>
                 {canEdit && !item.archived_at ? (
                   <CardContent className="flex flex-wrap items-center gap-4 border-t pt-3 text-xs text-muted-foreground">
@@ -289,7 +322,9 @@ export function CatalogManager({
                       />
                       Active
                     </label>
-                    {item.item_type === 'product' ? (
+                    {item.item_type === 'product' && item.tracked_by_unit ? (
+                      <span>Stock: its units for sale (Units)</span>
+                    ) : item.item_type === 'product' ? (
                       <label className="flex items-center gap-1.5">
                         <Switch
                           checked={item.in_stock}
@@ -314,6 +349,16 @@ export function CatalogManager({
           category={categoryDialog.category}
           defaultSortOrder={categories.length}
           onClose={() => setCategoryDialog(null)}
+        />
+      ) : null}
+
+      {suggestionsFor ? (
+        <SuggestionsDialog
+          key={suggestionsFor.id}
+          service={suggestionsFor}
+          chosen={suggestions[suggestionsFor.id] ?? []}
+          products={products}
+          onClose={() => setSuggestionsFor(null)}
         />
       ) : null}
 
@@ -519,6 +564,8 @@ function CatalogItemDialog({
     item?.rebook_days !== null && item?.rebook_days !== undefined ? String(item.rebook_days) : '',
   )
   const [aftercareNotes, setAftercareNotes] = useState(item?.aftercare_notes ?? '')
+  const [trackedByUnit, setTrackedByUnit] = useState(item?.tracked_by_unit ?? false)
+  const [warrantyDays, setWarrantyDays] = useState(item?.warranty_days !== null && item?.warranty_days !== undefined ? String(item.warranty_days) : '')
   const [isActive, setIsActive] = useState(item?.is_active ?? true)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [pending, startTransition] = useTransition()
@@ -562,10 +609,12 @@ function CatalogItemDialog({
         bookableOnWhatsapp,
         inStock,
         stockQuantity: itemType === 'product' && stockQuantity.trim() !== '' ? Number(stockQuantity) : null,
-        lowStockThreshold: Number(lowStockThreshold) || 3,
+        lowStockThreshold: lowStockThreshold.trim() === '' || !Number.isFinite(Number(lowStockThreshold)) ? 3 : Number(lowStockThreshold),
         depositAmount: itemType === 'service' && depositAmount.trim() !== '' ? Number(depositAmount) : null,
         rebookDays: rebookDays.trim() !== '' ? Number(rebookDays) : null,
         aftercareNotes,
+        trackedByUnit: itemType === 'product' && trackedByUnit,
+        warrantyDays: itemType === 'product' && trackedByUnit && warrantyDays.trim() !== '' ? Number(warrantyDays) : null,
         sortOrder: item?.sort_order ?? defaultSortOrder,
         isActive,
       })
@@ -765,6 +814,49 @@ function CatalogItemDialog({
               </div>
             </>
           ) : (
+            <>
+            <Field orientation="horizontal" data-invalid={Boolean(errors.trackedByUnit)}>
+              <Checkbox id="item-by-unit" checked={trackedByUnit} onCheckedChange={(c) => setTrackedByUnit(c === true)} />
+              <div className="flex flex-col gap-0.5">
+                <FieldLabel htmlFor="item-by-unit">Track stock by unit</FieldLabel>
+                <FieldDescription>
+                  Each item in stock is its own record (serial number, grade, battery, its price and photos), added under Units. Checkout sells a
+                  chosen unit; the stock count is the units for sale. Once it has units, it stays tracked by unit.
+                </FieldDescription>
+                {errors.trackedByUnit ? <FieldError>{errors.trackedByUnit}</FieldError> : null}
+              </div>
+            </Field>
+            {trackedByUnit ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+              <Field data-invalid={Boolean(errors.warrantyDays)}>
+                <FieldLabel htmlFor="item-warranty">Warranty (days)</FieldLabel>
+                <Input
+                  id="item-warranty"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={1825}
+                  step={1}
+                  placeholder="e.g. 90"
+                  value={warrantyDays}
+                  onChange={(e) => setWarrantyDays(e.target.value)}
+                />
+                {errors.warrantyDays ? <FieldError>{errors.warrantyDays}</FieldError> : <FieldDescription>From the day it is sold; blank for none.</FieldDescription>}
+              </Field>
+              <Field data-invalid={Boolean(errors.lowStockThreshold)}>
+                <FieldLabel htmlFor="item-low-stock-units">Low-stock alert at</FieldLabel>
+                <Input
+                  id="item-low-stock-units"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={lowStockThreshold}
+                  onChange={(e) => setLowStockThreshold(e.target.value)}
+                />
+                {errors.lowStockThreshold ? <FieldError>{errors.lowStockThreshold}</FieldError> : <FieldDescription>Units for sale; 0 for no alert until none is left.</FieldDescription>}
+              </Field>
+              </div>
+            ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={Boolean(errors.stockQuantity)}>
                 <FieldLabel htmlFor="item-stock-qty">Stock quantity (optional)</FieldLabel>
@@ -793,6 +885,8 @@ function CatalogItemDialog({
                 {errors.lowStockThreshold ? <FieldError>{errors.lowStockThreshold}</FieldError> : null}
               </Field>
             </div>
+            )}
+            </>
           )}
 
           <Field data-invalid={Boolean(errors.aftercareNotes)}>
@@ -818,7 +912,7 @@ function CatalogItemDialog({
                 <Checkbox id="item-wa" checked={bookableOnWhatsapp} onCheckedChange={(c) => setBookableOnWhatsapp(c === true)} />
                 <FieldLabel htmlFor="item-wa">Selectable when booking appointments on WhatsApp</FieldLabel>
               </Field>
-            ) : (
+            ) : trackedByUnit ? null : (
               <Field orientation="horizontal">
                 <Checkbox id="item-stock" checked={inStock} onCheckedChange={(c) => setInStock(c === true)} />
                 <FieldLabel htmlFor="item-stock">Currently in stock</FieldLabel>

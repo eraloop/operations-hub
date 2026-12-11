@@ -14,6 +14,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CONTACT_FIELDS, defaultMapping, previewRecord } from '@/lib/campaigns/mapping'
 import { textArrayLiteral } from '@/lib/contacts/tags'
+import { parseGroupRef } from '@/lib/customers/insights'
 import type { InboxTemplate } from '@/lib/inbox/types'
 import { renderTemplateText, resolveTemplateValues, type VariableMapping } from '@/lib/meta/templates'
 import { supabaseBrowser } from '@/lib/supabase/client'
@@ -29,7 +30,14 @@ export interface BuilderCampaign {
   template_id: string
   variable_mapping: VariableMapping
   target_tags: string[]
+  /** A built-in group's key or a custom group's id; '' for none. */
+  target_group: string
   scheduled_for: string | null
+}
+
+export interface BuilderGroup {
+  value: string
+  name: string
 }
 
 const CATEGORY = { marketing: 'Marketing', utility: 'Utility', authentication: 'Authentication' } as const
@@ -39,11 +47,17 @@ export function CampaignBuilder({
   campaign,
   templates,
   tags,
+  groups,
+  initialGroup = '',
   timeZone,
   renderedAt,
   allowance,
 }: {
   campaign?: BuilderCampaign
+  /** Smart groups to choose from (built-in first). */
+  groups: BuilderGroup[]
+  /** A new campaign opened from a smart group. */
+  initialGroup?: string
   /** Approved marketing and utility templates. */
   templates: InboxTemplate[]
   tags: { tag: string; contacts: number }[]
@@ -57,6 +71,8 @@ export function CampaignBuilder({
   const template = templates.find((t) => t.id === templateId) ?? null
   const [mapping, setMapping] = useState<VariableMapping>(campaign?.variable_mapping ?? {})
   const [targetTags, setTargetTags] = useState<string[]>(campaign?.target_tags ?? [])
+  const [targetGroup, setTargetGroup] = useState(campaign?.target_group ?? initialGroup)
+  const group = parseGroupRef(targetGroup)
   const nextHour = utcToZonedLocal(Math.ceil((renderedAt + 1) / 3_600_000) * 3_600_000, timeZone)
   const [mode, setMode] = useState<'now' | 'schedule'>(campaign?.scheduled_for ? 'schedule' : 'now')
   const [scheduledLocal, setScheduledLocal] = useState(campaign?.scheduled_for ? utcToZonedLocal(campaign.scheduled_for, timeZone) : nextHour)
@@ -76,15 +92,25 @@ export function CampaignBuilder({
     const id = ++request.current
     const timer = setTimeout(async () => {
       const supabase = supabaseBrowser()
-      let sampleQuery = supabase.from('contacts').select(PREVIEW_COLUMNS).eq('marketing_opt_in', true).limit(1)
+      const ref = parseGroupRef(targetGroup)
+      let sampleQuery = (
+        ref
+          ? supabase.rpc('smart_group_contacts', { p_group: ref.group, p_group_id: ref.groupId }).select(PREVIEW_COLUMNS)
+          : supabase.from('contacts').select(PREVIEW_COLUMNS)
+      )
+        .eq('marketing_opt_in', true)
+        .limit(1)
       if (targetTags.length) sampleQuery = sampleQuery.filter('tags', 'ov', textArrayLiteral(targetTags))
-      const [count, first] = await Promise.all([supabase.rpc('campaign_audience', { p_target_tags: targetTags }).single(), sampleQuery.maybeSingle()])
+      const [count, first] = await Promise.all([
+        supabase.rpc('campaign_audience', { p_target_tags: targetTags, p_group: ref?.group ?? null, p_group_id: ref?.groupId ?? null }).single(),
+        sampleQuery.maybeSingle(),
+      ])
       if (id !== request.current) return
       setAudience(count.data ? { recipients: Number(count.data.recipients), excluded: Number(count.data.excluded) } : null)
       setSample((first.data as Record<string, unknown> | null) ?? null)
     }, 250)
     return () => clearTimeout(timer)
-  }, [targetTags])
+  }, [targetTags, targetGroup])
 
   const preview = useMemo(() => {
     if (!template) return ''
@@ -108,6 +134,7 @@ export function CampaignBuilder({
         templateId,
         mapping,
         targetTags,
+        targetGroup: group ? targetGroup : '',
         mode: intent === 'draft' ? 'draft' : mode,
         scheduledLocal: mode === 'schedule' ? scheduledLocal : undefined,
       })
@@ -170,11 +197,25 @@ export function CampaignBuilder({
           <CardHeader>
             <CardTitle>Audience</CardTitle>
             <CardDescription>
-              Contacts with any of the chosen tags. Contacts without marketing consent are always left out; consent is checked again
-              when each message is sent.
+              A smart group, and contacts with any of the chosen tags. Contacts without marketing consent are always left out; the group
+              and consent are checked again when sending starts.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
+            <Field data-invalid={Boolean(errors.targetGroup)} className="max-w-md">
+              <FieldLabel htmlFor="campaign-group">Smart group</FieldLabel>
+              <NativeSelect id="campaign-group" value={targetGroup} onChange={(e) => setTargetGroup(e.target.value)}>
+                <NativeSelectOption value="">No group: everyone (or the tags below)</NativeSelectOption>
+                {groups.map((g) => (
+                  <NativeSelectOption key={g.value} value={g.value}>
+                    {g.name}
+                  </NativeSelectOption>
+                ))}
+                {targetGroup && !groups.some((g) => g.value === targetGroup) ? <NativeSelectOption value={targetGroup}>A deleted group</NativeSelectOption> : null}
+              </NativeSelect>
+              {errors.targetGroup ? <FieldError>{errors.targetGroup}</FieldError> : null}
+            </Field>
+            {tags.length ? <p className="text-sm font-medium">{group ? 'And tagged (optional)' : 'Tags'}</p> : null}
             {tags.length ? (
               <div className="flex flex-wrap gap-2" role="group" aria-label="Tags">
                 {tags.map(({ tag, contacts }) => {
@@ -195,7 +236,7 @@ export function CampaignBuilder({
                   )
                 })}
               </div>
-            ) : (
+            ) : group ? null : (
               <p className="text-sm text-muted-foreground">No tags yet: the campaign goes to every contact with marketing consent.</p>
             )}
             <p className="text-sm" aria-live="polite">
@@ -204,7 +245,7 @@ export function CampaignBuilder({
               ) : (
                 <>
                   <strong>{audience.recipients.toLocaleString('en-GB')}</strong> recipient{audience.recipients === 1 ? '' : 's'}
-                  {targetTags.length ? '' : ' (everyone with marketing consent)'}
+                  {targetTags.length || group ? '' : ' (everyone with marketing consent)'}
                   {audience.excluded ? (
                     <span className="text-muted-foreground"> · {audience.excluded.toLocaleString('en-GB')} left out without marketing consent</span>
                   ) : null}

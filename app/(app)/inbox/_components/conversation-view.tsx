@@ -26,6 +26,7 @@ import type { ConversationNote, InboxContactContext, InboxConversation, InboxMes
 import { supabaseBrowser } from '@/lib/supabase/client'
 
 import { assignConversationAction, markConversationRead, retryMessage, setArchived } from '../actions'
+import { AssistantToggle } from './assistant-toggle'
 import { Composer, type ComposerCatalogItem } from './composer'
 import { ContextDrawer } from './context-drawer'
 import { MessageBubble } from './message-bubble'
@@ -53,6 +54,8 @@ export function ConversationView({
   catalogItems,
   bookingUrl,
   checkinUrl,
+  assistantEnabled = false,
+  assistantIdle = null,
   banner,
 }: {
   conversation: InboxConversation
@@ -70,6 +73,10 @@ export function ConversationView({
   catalogItems: ComposerCatalogItem[]
   bookingUrl: string | null
   checkinUrl: string | null
+  /** The business lets the WhatsApp assistant answer: the header shows it and lets the team stop it here. */
+  assistantEnabled?: boolean
+  /** Why the assistant cannot answer anywhere now (no answers left this month, not set up), if so. */
+  assistantIdle?: string | null
   /** Shown under the header, e.g. feedback that needs attention (rendered on the server). */
   banner?: React.ReactNode
 }) {
@@ -160,10 +167,15 @@ export function ConversationView({
         }
         return mergeMessages(current, [row])
       })
-      if (payload.eventType === 'INSERT' && row.direction === 'inbound') {
+      if (payload.eventType === 'INSERT') {
+        // The assistant's state in this chat changes with new messages (a team reply pauses it).
         void refreshConversation()
-        if (document.visibilityState === 'visible') scheduleMarkRead()
-        else unreadWhileHidden.current = true
+        // A hand-over is recorded just after the assistant's last message.
+        if (row.assistant_turn_id) window.setTimeout(() => void refreshConversation(), 4_000)
+        if (row.direction === 'inbound') {
+          if (document.visibilityState === 'visible') scheduleMarkRead()
+          else unreadWhileHidden.current = true
+        }
       }
     },
     onSubscribed: () => void reloadLatest(),
@@ -312,6 +324,17 @@ export function ConversationView({
           >
             {replyWindow.open ? `Reply window open · ${formatDuration(replyWindow.closesAt! - now)} left` : 'Reply window closed'}
           </Badge>
+          {assistantEnabled || conversation.assistant_handover_at ? (
+            <AssistantToggle
+              conversationId={id}
+              handoverAt={conversation.assistant_handover_at}
+              pausedUntil={conversation.assistant_paused_until}
+              idle={assistantEnabled ? assistantIdle : 'Assistant off for the business'}
+              now={now}
+              timeZone={timeZone}
+              onChanged={() => void refreshConversation()}
+            />
+          ) : null}
           <span
             className={cn('size-2 shrink-0 rounded-full', status === 'live' ? 'bg-emerald-500' : 'animate-pulse bg-amber-500')}
             title={status === 'live' ? 'Live' : 'Reconnecting…'}
@@ -400,7 +423,10 @@ export function ConversationView({
             catalogItems={catalogItems}
             bookingUrl={bookingUrl}
             checkinUrl={checkinUrl}
-            onSent={() => void reloadLatest(20)}
+            onSent={() => {
+              void reloadLatest(20)
+              void refreshConversation()
+            }}
             onOpenTemplates={() => setTemplatesOpen(true)}
           />
         ) : (
@@ -464,7 +490,15 @@ export function ConversationView({
         </SheetContent>
       </Sheet>
 
-      <TemplateDialog open={templatesOpen} onOpenChange={setTemplatesOpen} conversation={conversation} onSent={() => void reloadLatest(20)} />
+      <TemplateDialog
+        open={templatesOpen}
+        onOpenChange={setTemplatesOpen}
+        conversation={conversation}
+        onSent={() => {
+          void reloadLatest(20)
+          void refreshConversation()
+        }}
+      />
     </div>
   )
 }

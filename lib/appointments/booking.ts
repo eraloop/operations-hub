@@ -9,6 +9,7 @@ import type { CustomerLanguage } from '@/lib/customer-language.mjs'
 import { messages, type OutboundMessage } from '@/lib/meta/whatsapp'
 
 import { clock, longDay, minutesOf, shortDay } from './calendar'
+import { encodeWaitlistReply, WAITLIST_TEXTS } from './waitlist'
 
 /** serviceIndex -1: no service (none configured, or "something else"). */
 export type BookingStep =
@@ -76,6 +77,7 @@ const cut = (text: string, max: number) => (Array.from(text).length > max ? `${A
 
 export interface DaySummary {
   date: string
+  /** 0: the business is open but every time is taken (offered when the waitlist is on). */
   times: number
 }
 
@@ -94,20 +96,21 @@ export function serviceList(services: string[], language: CustomerLanguage = 'en
   return messages.list({ body: text.chooseService, buttonText: text.serviceButton, sections: [{ rows }] })
 }
 
-/** Days with free times, MAX_ROWS - 1 at a time, then "Later days". */
+/** Days with free times (and full ones, to join their waitlist), MAX_ROWS - 1 at a time, then "Later days". */
 export function dayList(days: DaySummary[], serviceIndex: number, service: string | null, language: CustomerLanguage = 'en'): OutboundMessage {
   const text = BOOKING_TEXTS[language]
   const shown = days.length > MAX_ROWS ? days.slice(0, MAX_ROWS - 1) : days
   const rows = shown.map((day) => ({
-    id: encodeBookingStep({ step: 'day', serviceIndex, date: day.date }),
+    id: day.times > 0 ? encodeBookingStep({ step: 'day', serviceIndex, date: day.date }) : encodeWaitlistReply({ action: 'join', serviceIndex, date: day.date }),
     title: shortDay(day.date, language),
-    description: text.timesFree(day.times),
+    description: day.times > 0 ? text.timesFree(day.times) : WAITLIST_TEXTS[language].fullDay,
   }))
   if (days.length > MAX_ROWS) {
     rows.push({ id: encodeBookingStep({ step: 'more_days', serviceIndex, from: days[MAX_ROWS - 1].date }), title: text.laterDays, description: '' })
   }
+  const shortService = service ? cut(service, 60) : null
   return messages.list({
-    body: text.chooseDay(service ? cut(service, 60) : null),
+    body: days.some((day) => day.times > 0) ? text.chooseDay(shortService) : WAITLIST_TEXTS[language].onlyFullDays(shortService),
     buttonText: text.dayButton,
     sections: [{ rows: rows.map(({ description, ...row }) => (description ? { ...row, description } : row)) }],
   })
@@ -138,6 +141,13 @@ export function summarizeDays(slots: Pick<Slot, 'local_date'>[]): DaySummary[] {
   const counts = new Map<string, number>()
   for (const slot of slots) counts.set(slot.local_date, (counts.get(slot.local_date) ?? 0) + 1)
   return [...counts].map(([date, times]) => ({ date, times }))
+}
+
+/** The free days with the open days that have no free time (times 0) among them, in order. */
+export function withFullDays(free: DaySummary[], openDays: string[]): DaySummary[] {
+  const known = new Set(free.map((day) => day.date))
+  const full = openDays.filter((date) => !known.has(date)).map((date) => ({ date, times: 0 }))
+  return [...free, ...full].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 }
 
 /**

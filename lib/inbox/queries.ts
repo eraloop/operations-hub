@@ -25,19 +25,30 @@ export const MEDIA_BUCKET = 'whatsapp-media'
 export const MEDIA_URL_TTL_SECONDS = 3600
 
 export const MESSAGE_COLUMNS =
-  'id, conversation_id, wamid, direction, type, content, media_url, payload, status, error_code, error_message, context_wamid, template_id, campaign_id, automation_routine_id, appointment_id, dedupe_key, from_business_app, edited_at, deleted_at, message_at, created_at'
+  'id, conversation_id, wamid, direction, type, content, media_url, payload, status, error_code, error_message, context_wamid, template_id, campaign_id, automation_routine_id, appointment_id, dedupe_key, from_business_app, edited_at, deleted_at, assistant_turn_id, message_at, created_at'
 
-async function attachAssignees(client: Client, rows: Omit<InboxConversation, 'assigned_to'>[]): Promise<InboxConversation[]> {
+type ListedConversation = Omit<InboxConversation, 'assigned_to' | 'assistant_handover_at' | 'assistant_paused_until'>
+
+/** What the list function does not return: who it is assigned to, and the assistant's state in it. */
+async function attachAssignees(client: Client, rows: ListedConversation[]): Promise<InboxConversation[]> {
   if (!rows.length) return []
   const { data } = await client
     .from('conversations')
-    .select('id, assigned_to')
+    .select('id, assigned_to, assistant_handover_at, assistant_paused_until')
     .in(
       'id',
       rows.map((r) => r.id),
     )
-  const map = new Map((data ?? []).map((r) => [r.id, r.assigned_to]))
-  return rows.map((row) => ({ ...row, assigned_to: map.get(row.id) ?? null }))
+  const map = new Map((data ?? []).map((r) => [r.id, r]))
+  return rows.map((row) => {
+    const extra = map.get(row.id)
+    return {
+      ...row,
+      assigned_to: extra?.assigned_to ?? null,
+      assistant_handover_at: extra?.assistant_handover_at ?? null,
+      assistant_paused_until: extra?.assistant_paused_until ?? null,
+    }
+  })
 }
 
 export async function fetchConversations(
@@ -54,13 +65,13 @@ export async function fetchConversations(
     p_limit: options.limit ?? CONVERSATIONS_PAGE_SIZE,
   })
   if (error) throw new Error(`Could not load conversations: ${error.message}`)
-  return attachAssignees(client, (data ?? []) as Omit<InboxConversation, 'assigned_to'>[])
+  return attachAssignees(client, (data ?? []) as ListedConversation[])
 }
 
 export async function fetchConversation(client: Client, id: string): Promise<InboxConversation | null> {
   const { data, error } = await client.rpc('inbox_conversations', { p_conversation_id: id })
   if (error) throw new Error(`Could not load the conversation: ${error.message}`)
-  const row = (data ?? [])[0] as Omit<InboxConversation, 'assigned_to'> | undefined
+  const row = (data ?? [])[0] as ListedConversation | undefined
   if (!row) return null
   const enriched = await attachAssignees(client, [row])
   return enriched[0] ?? null
@@ -110,7 +121,7 @@ export async function fetchContactContext(
       .maybeSingle(),
     client
       .from('winback_offers')
-      .select('id, code, discount_percent, service_or_category, valid_until')
+      .select('id, kind, code, discount_percent, service_or_category, valid_until')
       .eq('contact_id', contactId)
       .eq('status', 'issued')
       .gte('valid_until', todayIso)

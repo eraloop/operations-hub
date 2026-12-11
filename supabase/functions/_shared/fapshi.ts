@@ -56,6 +56,8 @@ export interface FapshiClient {
   paymentStatus(transId: string): Promise<FapshiPayment>
   /** Closes a payment page nobody should pay on any more. */
   expirePay(transId: string): Promise<void>
+  /** The service's name and balance: a cheap way to check that the keys work. */
+  balance(): Promise<{ service: string | null; balance: number | null; currency: string | null }>
 }
 
 export interface FapshiClientOptions {
@@ -127,7 +129,19 @@ export function createFapshiClient(credentials: FapshiCredentials, options: Faps
     },
 
     async expirePay(transId) {
-      await call('POST', '/expire-pay', { transId })
+      try {
+        await call('POST', '/expire-pay', { transId })
+      } catch (error) {
+        // Fapshi said yes without a JSON body: closed all the same.
+        if (error instanceof FapshiError && error.status >= 200 && error.status < 300) return
+        throw error
+      }
+    },
+
+    async balance() {
+      const payload = await call('GET', '/balance')
+      const amount = typeof payload.balance === 'number' ? payload.balance : Number.parseInt(textOf(payload.balance) ?? '', 10)
+      return { service: textOf(payload.service), balance: Number.isFinite(amount) ? amount : null, currency: textOf(payload.currency) }
     },
   }
 }

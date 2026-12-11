@@ -2,12 +2,15 @@
 
 import { z } from 'zod'
 
+import { deadlineText } from '@/lib/appointments/deposits'
 import type { PriceDisplay } from '@/lib/catalog/format'
 import { EMAIL_PATTERN } from '@/lib/contacts/csv'
 import { customerLanguage, type CustomerLanguage } from '@/lib/customer-language.mjs'
 import { fail, invalid, ok, type ActionResult } from '@/lib/forms'
 import { normalizePhone } from '@/lib/phone'
 import { notifyAppointment } from '@/lib/server/appointment-notify'
+import { requestDeposit, siteOrigin } from '@/lib/server/deposits'
+import { requestOrigin } from '@/lib/server/origin'
 import { supabaseAdmin } from '@/lib/server/supabase-admin'
 
 const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]{1,62}[a-z0-9])?$/
@@ -127,6 +130,15 @@ export interface PublicBookingResult {
   quotedPrice: number | null
   depositAmount: number | null
   depositInstructions: string | null
+  /** A payment page of the business's own Fapshi account, and by when to pay (online deposits on). */
+  depositLink: string | null
+  depositDueAt: string | null
+  /** The deadline in words, in the business's language and time zone. */
+  depositPayBy: string | null
+  /** Unpaid by then, the booking is released. */
+  depositReleases: boolean
+  /** This app's own page for the deposit (pay later from it; it shows whether it arrived). */
+  depositPage: string | null
 }
 
 export async function submitPublicBookingAction(input: PublicBookingInput): Promise<ActionResult<PublicBookingResult>> {
@@ -184,6 +196,18 @@ export async function submitPublicBookingAction(input: PublicBookingInput): Prom
   if (appointmentId && status === 'confirmed') {
     await notifyAppointment(catalog.businessId, appointmentId, 'booked')
   }
+  // The deposit, paid now on Fapshi's page (the business's own account), when the owner turned online deposits on.
+  const depositAmount = typeof out.deposit_amount === 'number' ? out.deposit_amount : null
+  const deposit =
+    appointmentId && depositAmount
+      ? await requestDeposit(catalog.businessId, appointmentId, { customerBooking: true }).catch((problem: unknown) => {
+          console.error('[book] no deposit link', { appointmentId, error: problem instanceof Error ? problem.message : problem })
+          return null
+        })
+      : null
+  const releases = deposit?.ok
+    ? ((await supabaseAdmin().from('business_settings').select('deposit_release').eq('business_id', catalog.businessId).maybeSingle()).data?.deposit_release ?? true)
+    : true
 
   return ok(undefined, {
     appointmentId,
@@ -192,8 +216,13 @@ export async function submitPublicBookingAction(input: PublicBookingInput): Prom
     endTime: String(out.end_time ?? parsed.data.slotStart),
     serviceName: typeof out.service_name === 'string' ? out.service_name : null,
     quotedPrice: typeof out.quoted_price === 'number' ? out.quoted_price : null,
-    depositAmount: typeof out.deposit_amount === 'number' ? out.deposit_amount : null,
+    depositAmount,
     depositInstructions: typeof out.deposit_instructions === 'string' ? out.deposit_instructions : null,
+    depositLink: deposit?.ok ? deposit.link : null,
+    depositDueAt: deposit?.ok ? deposit.deposit.due_at : null,
+    depositPayBy: deposit?.ok ? deadlineText(deposit.deposit.due_at, catalog.timeZone, fr) : null,
+    depositReleases: releases,
+    depositPage: deposit?.ok ? `${(await siteOrigin().catch(() => null)) ?? (await requestOrigin())}/deposit/${deposit.deposit.id}` : null,
   })
 }
 

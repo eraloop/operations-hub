@@ -55,6 +55,7 @@ export function AppointmentsCalendar({
   teamMembers,
   showCancelled,
   initialContact,
+  depositsConnected,
 }: {
   view: CalendarView
   anchor: string
@@ -73,6 +74,8 @@ export function AppointmentsCalendar({
   showCancelled: boolean
   /** From /appointments?new=<contact id>: open the booking dialog for this contact. */
   initialContact: PickedContact | null
+  /** A Fapshi account takes deposits online: appointments can send a payment link. */
+  depositsConnected: boolean
 }) {
   const slotLength = (date: string, minutes: number) =>
     rules.find((r) => r.is_active && r.day_of_week === weekday(date) && minutesOf(r.start_time) <= minutes && minutesOf(r.end_time) > minutes)
@@ -203,6 +206,7 @@ export function AppointmentsCalendar({
         catalogServices={catalogServices}
         teamMembers={teamMembers}
         timeZone={timeZone}
+        depositsConnected={depositsConnected}
       />
     </div>
   )

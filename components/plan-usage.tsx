@@ -1,6 +1,6 @@
 import { formatCount, type PlanOverview } from '@/lib/plans'
 
-/** What the plan allows and what is used: customers, campaign messages and posts this month, the team. */
+/** What the plan allows and what is used: customers, campaign messages, posts and assistant answers this month, the team. */
 export function PlanUsage({ overview }: { overview: PlanOverview }) {
   const { plan, usage, extraMessages } = overview
   return (
@@ -14,6 +14,8 @@ export function PlanUsage({ overview }: { overview: PlanOverview }) {
       />
       <Meter label="People on the team" used={usage.teamMembers} limit={plan.team_members} />
       <Meter label="Posts this month" used={usage.posts} limit={plan.posts} />
+      <Meter label="Assistant answers this month" used={usage.aiReplies} limit={plan.ai_replies} />
+      <Meter label="Posts written with AI this month" used={usage.aiWrites} limit={plan.ai_writes} />
     </dl>
   )
 }

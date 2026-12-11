@@ -1,10 +1,12 @@
-import { ArrowLeftIcon, CalendarPlusIcon, TicketPercentIcon } from 'lucide-react'
+import { ArrowLeftIcon, CalendarPlusIcon, SparklesIcon, TicketPercentIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { ReviewCard } from '@/app/(app)/reviews/_components/review-card'
+import { CustomerBadges } from '@/components/customer-badges'
+import { RealtimeRefresh } from '@/components/realtime-refresh'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,19 +14,40 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/componen
 import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
 import { countryOptions } from '@/lib/countries'
+import { GAP_BASIS_LABELS, RISK_LABELS, rhythmText, VALUE_LABELS } from '@/lib/customers/insights'
+import { localTime } from '@/lib/appointments/calendar'
+import { formatCatalogPrice } from '@/lib/catalog/format'
+import { contactReservations } from '@/lib/data/aftercare'
+import { contactUnits } from '@/lib/data/units'
+import { contactWanted } from '@/lib/data/wanted'
+import { contactCommunity } from '@/lib/data/community'
+import { underWarranty, unitSummary } from '@/lib/units/format'
 import { getBusinessTimeZone } from '@/lib/data/campaigns'
+import { listCatalog } from '@/lib/data/catalog'
 import { contactDisplayName, getContact, getDefaultRegion, getTagCounts } from '@/lib/data/contacts'
+import { getContactIntelligence } from '@/lib/data/insights'
+import { contactPackages, listPackageOffers } from '@/lib/data/packages'
+import { getTeam } from '@/lib/data/platform'
 import { recentReviews, reviewableVisits } from '@/lib/data/reviews'
 import { listContactVisitHistory } from '@/lib/data/visits'
 import { formatDate, isServiceWindowOpen, relativeTime } from '@/lib/format'
 import { formatPhone } from '@/lib/phone'
+import { formatXaf } from '@/lib/plans'
+import { renderTime } from '@/lib/server/clock'
 import { reviewRequestPlan } from '@/lib/server/review-request'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { formatDateTime } from '@/lib/time'
+import { formatDateTime, utcToZonedLocal } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { VISIT_SOURCE_LABELS, VISIT_STATUS_LABELS, VISIT_STATUS_STYLES } from '@/lib/visits/format'
+import { loyaltyLine, VISIT_SOURCE_LABELS, VISIT_STATUS_LABELS, VISIT_STATUS_STYLES } from '@/lib/visits/format'
+
+import { VisitPhotos } from '@/app/(app)/visits/_components/visit-photos'
 
 import { DeleteContactButton, EditContactDialog } from '../_components/contact-dialogs'
+import { ContactCommunity } from '../_components/contact-community'
+import { ContactWanted } from '../_components/contact-wanted'
+import { ContactPackages } from '../_components/contact-packages'
+import { ContactReservations } from '../_components/contact-reservations'
+import { PassportForm } from '../_components/passport-form'
 import { MessageContactButton } from '../_components/message-contact-button'
 import { RedeemOfferButton } from '../_components/redeem-offer-button'
 import { RequestReviewDialog } from '../_components/request-review-dialog'
@@ -177,7 +200,35 @@ async function ContactDetail({ params }: { params: PageProps<'/contacts/[id]'>['
         ) : null}
 
         <Suspense fallback={<Skeleton className="h-40 md:col-span-2" />}>
+          <ContactPassport contactId={contact.id} careNotes={contact.care_notes} preferredMemberId={contact.preferred_member_id} />
+        </Suspense>
+
+        <Suspense fallback={<Skeleton className="h-40 md:col-span-2" />}>
+          <ContactInsight contactId={contact.id} />
+        </Suspense>
+
+        <Suspense fallback={<Skeleton className="h-40 md:col-span-2" />}>
           <ContactVisitsAndOffers contactId={contact.id} />
+        </Suspense>
+
+        <Suspense fallback={<Skeleton className="h-32 md:col-span-2" />}>
+          <ContactPackagesCard contactId={contact.id} canMessage={Boolean(contact.phone_e164 || contact.whatsapp_user_id)} />
+        </Suspense>
+
+        <Suspense fallback={<Skeleton className="h-32 md:col-span-2" />}>
+          <ContactReservationsCard contactId={contact.id} />
+        </Suspense>
+
+        <Suspense fallback={<Skeleton className="h-32 md:col-span-2" />}>
+          <ContactUnitsCard contactId={contact.id} />
+        </Suspense>
+
+        <Suspense fallback={<Skeleton className="h-32 md:col-span-2" />}>
+          <ContactWantedCard contactId={contact.id} name={name} />
+        </Suspense>
+
+        <Suspense fallback={<Skeleton className="h-24 md:col-span-2" />}>
+          <ContactCommunityCard contactId={contact.id} consent={contact.marketing_opt_in} />
         </Suspense>
 
         <Suspense fallback={<Skeleton className="h-40 md:col-span-2" />}>
@@ -188,17 +239,246 @@ async function ContactDetail({ params }: { params: PageProps<'/contacts/[id]'>['
   )
 }
 
-async function ContactVisitsAndOffers({ contactId }: { contactId: string }) {
-  await requireStaff()
+/** What the team should know before serving the customer. */
+async function ContactPassport({ contactId, careNotes, preferredMemberId }: { contactId: string; careNotes: string | null; preferredMemberId: string | null }) {
+  const user = await requireStaff()
   const supabase = await createSupabaseServerClient()
-  const timeZone = await getBusinessTimeZone(supabase)
-  const { visits, offers } = await listContactVisitHistory(supabase, contactId, timeZone)
-  const activeOffers = offers.filter((o) => o.effectiveStatus === 'issued')
+  const team = await getTeam(supabase, user.business.id)
+  return (
+    <Card className="md:col-span-2">
+      <CardHeader>
+        <CardTitle>Client passport</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <PassportForm
+          // A fresh form whenever the saved passport changes (a page kept in the background keeps its state).
+          key={`${careNotes ?? ''}\u0000${preferredMemberId ?? ''}`}
+          contactId={contactId}
+          careNotes={careNotes}
+          preferredMemberId={preferredMemberId}
+          team={team.map((m) => ({ id: m.user_id, name: m.email.split('@')[0] || m.email }))}
+        />
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Value, rhythm and risk of leaving, worked out from the visits and bookings; and the smart groups the customer is in. */
+async function ContactInsight({ contactId }: { contactId: string }) {
+  const user = await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [{ insight, groups }, timeZone] = await Promise.all([getContactIntelligence(supabase, contactId), getBusinessTimeZone(supabase)])
+  const day = (instant: string) => formatDate(utcToZonedLocal(instant, timeZone).slice(0, 10))
+  const owner = user.role === 'owner'
+  const now = renderTime()
+  const hereNow = insight?.next_booking_at ? Date.parse(insight.next_booking_at) <= now : false
+  const overdue = insight ? !insight.next_booking_at && Date.parse(insight.expected_back_at) < now : false
 
   return (
     <Card className="md:col-span-2">
       <CardHeader>
-        <CardTitle>Visits & win-back offers</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <SparklesIcon className="size-4" aria-hidden />
+          Customer insight
+        </CardTitle>
+        <CardAction>
+          <CustomerBadges insight={insight} />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4 text-sm">
+        {insight ? (
+          <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-[10rem_1fr]">
+            <dt className="text-muted-foreground">Value</dt>
+            <dd>
+              {insight.value_tier ? (
+                <>
+                  {VALUE_LABELS[insight.value_tier]}
+                  {/* How they rank by spending is the owner's to see. */}
+                  {owner && insight.value_score !== null ? (
+                    <span className="ml-1.5 text-muted-foreground">
+                      · spent as much as or more than {insight.value_score}% of your customers of the last 12 months
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                <span className="text-muted-foreground">
+                  {insight.visits_12m > 0 ? 'No spending recorded in the last 12 months' : 'Nothing bought in the last 12 months'}
+                </span>
+              )}
+            </dd>
+            <dt className="text-muted-foreground">Last 12 months</dt>
+            <dd>
+              {insight.visits_12m} visit{insight.visits_12m === 1 ? '' : 's'}
+              {user.role === 'owner' ? ` · ${formatXaf(insight.spend_12m)}` : ''}
+            </dd>
+            <dt className="text-muted-foreground">Usual rhythm</dt>
+            <dd>
+              Comes back {rhythmText(insight.usual_gap_days)}
+              <span className="block text-xs text-muted-foreground">{GAP_BASIS_LABELS[insight.gap_basis]}</span>
+            </dd>
+            <dt className="text-muted-foreground">{hereNow ? 'Now' : insight.next_booking_at ? 'Next visit' : 'Expected back'}</dt>
+            <dd>
+              {hereNow
+                ? `Here now (checked in at ${formatDateTime(insight.next_booking_at!, timeZone)})`
+                : insight.next_booking_at
+                  ? formatDateTime(insight.next_booking_at, timeZone)
+                  : overdue
+                    ? `Was expected back around ${day(insight.expected_back_at)}`
+                    : `Around ${day(insight.expected_back_at)}`}
+              <span className="block text-xs text-muted-foreground">
+                {RISK_LABELS[insight.risk_level].label}: {RISK_LABELS[insight.risk_level].meaning}
+              </span>
+            </dd>
+          </dl>
+        ) : (
+          <p className="text-muted-foreground">No honored visit yet: value and rhythm appear after the first one.</p>
+        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-muted-foreground">Smart groups:</span>
+          {groups.length === 0 ? <span className="text-muted-foreground">none</span> : null}
+          {groups.map((group) => (
+            <Badge key={group.value} variant="secondary" render={<Link href={`/contacts?group=${group.value}`} />}>
+              {group.name}
+            </Badge>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Worked out from visits and bookings, after each change and every night. No AI is used for this.</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Prepaid packages: what is left of each; sold here, used at checkout. */
+async function ContactPackagesCard({ contactId, canMessage }: { contactId: string; canMessage: boolean }) {
+  const user = await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [packages, offers, timeZone] = await Promise.all([contactPackages(supabase, contactId), listPackageOffers(supabase), getBusinessTimeZone(supabase)])
+  if (packages.length === 0 && offers.length === 0) return null
+  return (
+    <ContactPackages
+      contactId={contactId}
+      // The sale's day as the business sees it.
+      packages={packages.map((p) => ({ ...p, soldOn: utcToZonedLocal(p.soldAt, timeZone).slice(0, 10) }))}
+      offers={offers.filter((o) => o.isActive)}
+      canChange={user.role === 'owner'}
+      canMessage={canMessage}
+    />
+  )
+}
+
+/** What they bought by unit (laptops…): serial numbers and warranties, for support. */
+async function ContactUnitsCard({ contactId }: { contactId: string }) {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [units, timeZone] = await Promise.all([contactUnits(supabase, contactId), getBusinessTimeZone(supabase)])
+  // Refreshed when a sale of theirs is completed or undone (also the first one).
+  if (units.length === 0) return <RealtimeRefresh table="product_units" delayMs={2000} />
+  const today = localTime(renderTime(), timeZone).date
+  return (
+    <Card className="md:col-span-2">
+      <RealtimeRefresh table="product_units" delayMs={2000} />
+      <CardHeader>
+        <CardTitle>Bought</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="flex flex-col divide-y text-sm">
+          {units.map((u) => (
+            <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{u.productName}</p>
+                <p className="text-xs text-muted-foreground">{unitSummary(u)}</p>
+              </div>
+              <div className="text-right text-xs text-muted-foreground">
+                <p>
+                  {u.soldAt ? formatDate(utcToZonedLocal(u.soldAt, timeZone).slice(0, 10)) : ''}
+                  {u.soldPrice !== null ? ` · ${formatXaf(u.soldPrice)}` : ''}
+                </p>
+                {u.warrantyUntil ? (
+                  underWarranty(u.warrantyUntil, today) ? (
+                    <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-400">
+                      Warranty until {formatDate(u.warrantyUntil)}
+                    </Badge>
+                  ) : (
+                    <span>Warranty ended {formatDate(u.warrantyUntil)}</span>
+                  )
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Their WhatsApp community membership; shown where the business keeps a community or they were ever a member. */
+async function ContactCommunityCard({ contactId, consent }: { contactId: string; consent: boolean }) {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [{ enabled, member }, timeZone] = await Promise.all([contactCommunity(supabase, contactId), getBusinessTimeZone(supabase)])
+  if (!enabled && !member) return null
+  return <ContactCommunity contactId={contactId} member={member} enabled={enabled} consent={consent} timeZone={timeZone} />
+}
+
+/** What they are looking for (the wanted list); shown where the business sells by unit or has the list on. */
+async function ContactWantedCard({ contactId, name }: { contactId: string; name: string }) {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [searches, catalog, timeZone, settings] = await Promise.all([
+    contactWanted(supabase, contactId),
+    listCatalog(supabase),
+    getBusinessTimeZone(supabase),
+    supabase.from('business_settings').select('wanted_enabled').maybeSingle(),
+  ])
+  // Not known (an error): shown as off (no adding), what they already look for still listed.
+  if (settings.error) console.error('[contacts] the wanted list setting could not be loaded', settings.error.message)
+  const enabled = settings.data?.wanted_enabled ?? false
+  const products = catalog.items.filter((i) => i.item_type === 'product' && i.tracked_by_unit && i.is_active && !i.archived_at)
+  if (searches.length === 0 && !enabled) return null
+  return (
+    <ContactWanted
+      contact={{ id: contactId, name }}
+      searches={searches}
+      products={products.map((p) => ({ id: p.id, name: p.name }))}
+      enabled={enabled}
+      timeZone={timeZone}
+    />
+  )
+}
+
+/** Products set aside for them; shown where the business sells products. */
+async function ContactReservationsCard({ contactId }: { contactId: string }) {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [reservations, catalog, timeZone] = await Promise.all([contactReservations(supabase, contactId), listCatalog(supabase), getBusinessTimeZone(supabase)])
+  const products = catalog.items.filter((i) => i.item_type === 'product' && i.is_active && i.in_stock && i.stock_quantity !== 0)
+  if (reservations.length === 0 && products.length === 0) return null
+  return (
+    <ContactReservations
+      contactId={contactId}
+      reservations={reservations}
+      products={products.map((p) => ({ id: p.id, name: p.name, price: formatCatalogPrice(p.price_display, p.price_amount), stock: p.stock_quantity }))}
+      today={localTime(renderTime(), timeZone).date}
+    />
+  )
+}
+
+async function ContactVisitsAndOffers({ contactId }: { contactId: string }) {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [timeZone, loyalty] = await Promise.all([
+    getBusinessTimeZone(supabase),
+    supabase.rpc('contact_loyalty', { p_contact_id: contactId }).maybeSingle(),
+  ])
+  const { visits, offers } = await listContactVisitHistory(supabase, contactId, timeZone)
+  const activeOffers = offers.filter((o) => o.effectiveStatus === 'issued')
+  // The card's progress (a waiting reward shows below as an offer).
+  const card = loyalty.data && !loyalty.data.reward_code ? loyaltyLine(loyalty.data, false) : null
+
+  return (
+    <Card className="md:col-span-2">
+      <CardHeader>
+        <CardTitle>Visits & offers</CardTitle>
         <CardAction>
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/visits" />}>
             Floor queue
@@ -206,6 +486,7 @@ async function ContactVisitsAndOffers({ contactId }: { contactId: string }) {
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {card ? <p className="text-sm text-muted-foreground">{card}</p> : null}
         {activeOffers.map((offer) => (
           <div
             key={offer.id}
@@ -214,13 +495,20 @@ async function ContactVisitsAndOffers({ contactId }: { contactId: string }) {
             <div>
               <p className="flex items-center gap-1.5 font-semibold text-emerald-900 dark:text-emerald-200">
                 <TicketPercentIcon className="size-4" />
-                Active win-back discount: {offer.discount_percent}% off {offer.service_or_category}
+                {offer.kind === 'loyalty'
+                  ? `Loyalty reward: ${offer.discount_percent}% off their next visit`
+                  : `Active win-back discount: ${offer.discount_percent}% off ${offer.service_or_category}`}
               </p>
               <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
                 Code {offer.code} · Valid {offer.valid_from} to {offer.valid_until}
               </p>
             </div>
-            <RedeemOfferButton offerId={offer.id} />
+            {offer.kind === 'loyalty' ? (
+              // Used at checkout, on the visit it discounts: that is where the card starts again.
+              <span className="text-xs text-emerald-800/80 dark:text-emerald-300/80">Used at checkout</span>
+            ) : (
+              <RedeemOfferButton offerId={offer.id} />
+            )}
           </div>
         ))}
 
@@ -245,10 +533,27 @@ async function ContactVisitsAndOffers({ contactId }: { contactId: string }) {
                   </div>
                   <p className="mt-1">
                     {visit.items.length > 0
-                      ? visit.items.map((i) => `${i.item_name}${i.quantity > 1 ? ` ×${i.quantity}` : ''}`).join(', ')
+                      ? visit.items
+                          .map(
+                            (i) =>
+                              `${i.item_name}${i.quantity > 1 ? ` ×${i.quantity}` : ''}${i.product_unit_id && visit.unitLabels[i.product_unit_id] ? ` (${visit.unitLabels[i.product_unit_id]})` : ''}`,
+                          )
+                          .join(', ')
                       : 'Visit'}
                   </p>
                   {visit.requestNotes ? <p className="text-xs text-muted-foreground">{visit.requestNotes}</p> : null}
+                  {visit.status !== 'cancelled' || visit.photos.length > 0 ? (
+                    <div className="mt-2">
+                      <VisitPhotos
+                        visitId={visit.id}
+                        contactId={contactId}
+                        photos={visit.photos}
+                        shareable={visit.photosShareable}
+                        shareableAt={visit.photosShareableAt}
+                        timeZone={timeZone}
+                      />
+                    </div>
+                  ) : null}
                 </div>
                 <span className="text-xs text-muted-foreground">
                   {formatDateTime(visit.completedAt ?? visit.checkedInAt, timeZone)}

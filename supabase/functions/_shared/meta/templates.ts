@@ -349,15 +349,30 @@ export interface VariableMapping {
   button?: Record<string, VariableSource>
 }
 
+/**
+ * The fields a template value may come from: the customer's name and contact
+ * details, the business, the appointment, the visit and the offer (the lists
+ * in lib/campaigns/mapping.ts). Anything else in the record, such as internal
+ * or care notes, never goes into a message, whatever a stored mapping says.
+ */
+export const TEMPLATE_VALUE_FIELDS: ReadonlySet<string> = new Set([
+  'first_name', 'full_name', 'whatsapp_profile_name', 'email', 'phone_e164', 'birth_date', 'special_date', 'special_date_label',
+  'last_service_name', 'last_service_category_name', 'business_name',
+  'service_name', 'appointment_date', 'appointment_time',
+  'last_visit_date', 'weeks_since_last_visit', 'visit_services', 'visit_date', 'aftercare_notes', 'aftercare_products',
+  'winback_item', 'discount_label', 'offer_period', 'offer_code',
+])
+
 /** Resolves a mapping against a record such as a contacts row. Empty values fall back to `fallback`. */
 export function resolveTemplateValues(mapping: VariableMapping, record: Record<string, unknown>): TemplateValues {
   const text = (value: unknown) => (value === null || value === undefined ? '' : String(value).trim())
+  const field = (name: unknown) => (typeof name === 'string' && TEMPLATE_VALUE_FIELDS.has(name) ? record[name] : undefined)
   const resolve = (sources: Record<string, VariableSource | null> | undefined) => {
     if (!isRecord(sources)) return undefined
     const resolved: Record<string, string> = {}
     for (const [key, source] of Object.entries(sources as Record<string, VariableSource | null>)) {
       if (!isRecord(source)) continue // stored by hand: a missing value is reported, not a crash
-      resolved[key] = source.source === 'static' ? text(source.value) : text(record[source.field]) || text(source.fallback)
+      resolved[key] = source.source === 'static' ? text(source.value) : text(field(source.field)) || text(source.fallback)
     }
     return resolved
   }

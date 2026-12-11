@@ -89,7 +89,7 @@ function parseContactForm(formData: FormData, phoneOptional: boolean): ActionRes
 
 function databaseError(error: { code?: string; message: string }): ActionResult<never> {
   if (error.code === '23505') return fail('Another contact already uses this phone number.', { phone: 'Already in your contacts' })
-  if (error.code === '23514') return fail('A contact needs a phone number.', { phone: 'Enter a phone number' })
+  if (error.code === '23514' && error.message.includes('contacts_has_whatsapp_identity')) return fail('A contact needs a phone number.', { phone: 'Enter a phone number' })
   if (error.code === '42501') return fail('Your account is not allowed to change contacts.')
   return fail(error.message)
 }
@@ -153,6 +153,52 @@ export async function deleteContact(contactId: string): Promise<ActionResult> {
     conversations.map((conversation) => conversation.id),
   )
   redirect('/contacts')
+}
+
+// ---------------------------------------------------------------------------
+// The client passport
+// ---------------------------------------------------------------------------
+
+const passportSchema = z.object({
+  contactId: z.uuid(),
+  careNotes: z.string().trim().max(1000, 'At most 1,000 characters'),
+  preferredMemberId: z.uuid().nullable(),
+  /** The values the form started from. */
+  was: z.object({ careNotes: z.string().max(1000), preferredMemberId: z.uuid().nullable() }),
+})
+
+/** Allergies and sensitivities (for the team only), and who usually serves the customer. */
+export async function saveClientPassport(input: z.input<typeof passportSchema>): Promise<ActionResult> {
+  const user = await authorize()
+  if (isActionResult(user)) return user
+  const parsed = passportSchema.safeParse(input)
+  if (!parsed.success) return fail('Please correct the highlighted fields.', fieldErrors(parsed.error))
+  const { careNotes, preferredMemberId, was } = parsed.data
+  const supabase = await createSupabaseServerClient(user.business.id)
+
+  // Only what changed, and only if it is still what the form started from.
+  const patch: { care_notes?: string | null; preferred_member_id?: string | null } = {}
+  if (careNotes !== was.careNotes.trim()) patch.care_notes = careNotes || null
+  if (preferredMemberId !== was.preferredMemberId) patch.preferred_member_id = preferredMemberId
+  if (Object.keys(patch).length === 0) return ok('Nothing changed.')
+  let query = supabase.from('contacts').update(patch).eq('id', parsed.data.contactId)
+  if ('care_notes' in patch) query = was.careNotes ? query.eq('care_notes', was.careNotes) : query.is('care_notes', null)
+  if ('preferred_member_id' in patch) {
+    query = was.preferredMemberId ? query.eq('preferred_member_id', was.preferredMemberId) : query.is('preferred_member_id', null)
+  }
+  const { data, error } = await query.select('id')
+  if (error) {
+    if (error.code === '23503') return fail('Choose someone from your team.', { preferredMemberId: 'Not on the team' })
+    return databaseError(error)
+  }
+  if (!data?.length) {
+    const { data: still } = await supabase.from('contacts').select('id').eq('id', parsed.data.contactId).maybeSingle()
+    if (!still) return fail('Contact not found.')
+    refresh()
+    return fail('Someone else changed this passport meanwhile. Here it is as it is now: make your change again.')
+  }
+  refresh()
+  return ok('Client passport saved.')
 }
 
 // ---------------------------------------------------------------------------

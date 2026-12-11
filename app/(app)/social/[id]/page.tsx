@@ -18,6 +18,7 @@ import { renderTime } from '@/lib/server/clock'
 import { getBusinessCredentials, graphClientFor } from '@/lib/server/meta'
 import { commentRepliesFrom } from '@/lib/social/comment-replies'
 import { captionExcerpt, facebookPostUrl, linkedinPostUrl, platformErrors, platformState, tiktokPostUrl } from '@/lib/social/format'
+import { captionFor } from '@/lib/social/rules'
 import { mediaFactsOf, PLATFORM_LABELS, PLATFORMS, type Platform } from '@/lib/social/rules'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { formatDateTime } from '@/lib/time'
@@ -72,6 +73,7 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
   const chosen = PLATFORMS.filter((platform) => post.platforms.includes(platform))
   const hasMeta = chosen.some((platform) => platform === 'facebook' || platform === 'instagram')
   const caption = post.caption ?? ''
+  const textOf = (platform: 'facebook' | 'instagram' | 'tiktok' | 'linkedin') => captionFor(post, platform)
   const when = post.published_at ? formatDateTime(post.published_at, timeZone) : post.scheduled_for ? formatDateTime(post.scheduled_for, timeZone) : 'Not scheduled'
 
   return (
@@ -97,23 +99,38 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
       <PageBody className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <RealtimeRefresh table="social_posts" filter={`id=eq.${post.id}`} />
         <section aria-label="Previews" className="grid items-start gap-6 md:grid-cols-2">
+          {post.photos_withdrawn_at ? (
+            <Alert variant="destructive" className="md:col-span-2">
+              <AlertTitle>The customer withdrew their agreement to these photos</AlertTitle>
+              <AlertDescription>
+                Noted {formatDateTime(post.photos_withdrawn_at, timeZone)}. Delete this post on the platforms it went to, then here. It cannot be
+                scheduled again.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {post.team_note ? (
+            <Alert className="md:col-span-2">
+              <AlertTitle>Note for the team</AlertTitle>
+              <AlertDescription>{post.team_note}</AlertDescription>
+            </Alert>
+          ) : null}
           {chosen.length === 0 ? <p className="text-sm text-muted-foreground">No platform chosen yet: edit the post to pick social channels or your website.</p> : null}
           {chosen.includes('facebook') ? (
             <FacebookPreview
               name={settings.accounts.facebook.name ?? settings.businessName ?? 'Your Page'}
-              caption={caption}
+              caption={textOf('facebook')}
               media={media}
               when={when}
             />
           ) : null}
           {chosen.includes('instagram') ? (
-            <InstagramPreview name={settings.accounts.instagram.name ?? settings.businessName ?? 'yourbusiness'} caption={caption} media={media} />
+            <InstagramPreview name={settings.accounts.instagram.name ?? settings.businessName ?? 'yourbusiness'} caption={textOf('instagram')} media={media} />
           ) : null}
           {chosen.includes('tiktok') ? (
-            <TikTokPreview name={settings.accounts.tiktok.name ?? settings.businessName ?? 'youraccount'} caption={caption} media={media} />
+            <TikTokPreview name={settings.accounts.tiktok.name ?? settings.businessName ?? 'youraccount'} caption={textOf('tiktok')} media={media} />
           ) : null}
           {chosen.includes('linkedin') ? (
-            <LinkedInPreview name={settings.accounts.linkedin.name ?? settings.businessName ?? 'Your Company'} caption={caption} media={media} when={when} />
+            <LinkedInPreview name={settings.accounts.linkedin.name ?? settings.businessName ?? 'Your Company'} caption={textOf('linkedin')} media={media} when={when} />
           ) : null}
           {chosen.includes('website') ? (
             <div className="md:col-span-2">

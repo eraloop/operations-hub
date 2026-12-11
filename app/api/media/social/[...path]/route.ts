@@ -3,7 +3,9 @@ import { NextResponse } from 'next/server'
 import { supabaseUrl } from '@/lib/server/env'
 import { SOCIAL_BUCKET } from '@/lib/social/format'
 
-const OBJECT_PATH = /^[0-9a-f-]{36}\/social\/[0-9a-f-]{36}\.(jpg|mp4|mov)$/i
+const OBJECT_PATH = /^[0-9a-f-]{36}\/social\/(?:visits\/[0-9a-f-]{36}\/)?[0-9a-f-]{36}\.(jpg|mp4|mov)$/i
+/** A customer's photos (copied with their agreement) are not kept in caches: they go when the customer withdraws. */
+const VISIT_COPY = /^[0-9a-f-]{36}\/social\/visits\//i
 
 /**
  * Serves public social-media files from this app's own domain so platforms that
@@ -34,7 +36,7 @@ export async function GET(
     status: 200,
     headers: {
       'Content-Type': contentType,
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cache-Control': VISIT_COPY.test(joined) ? 'no-store' : 'public, max-age=31536000, immutable',
     },
   })
 }

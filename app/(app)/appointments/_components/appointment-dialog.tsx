@@ -21,6 +21,7 @@ import { formatXaf } from '@/lib/plans'
 import { utcToZonedLocal } from '@/lib/time'
 
 import { saveAppointment, setAppointmentStatus } from '../actions'
+import { DepositLine } from './deposit-line'
 import { isActiveAppointmentStatus, STATUS_LABELS, type CalendarItem } from './status'
 
 export interface CatalogServiceOption {
@@ -49,6 +50,7 @@ export function AppointmentDialog({
   catalogServices,
   teamMembers,
   timeZone,
+  depositsConnected,
 }: {
   state: DialogState | null
   onClose: () => void
@@ -56,6 +58,7 @@ export function AppointmentDialog({
   catalogServices: CatalogServiceOption[]
   teamMembers: TeamMemberOption[]
   timeZone: string
+  depositsConnected: boolean
 }) {
   return (
     <Dialog open={state !== null} onOpenChange={(open) => !open && onClose()}>
@@ -77,6 +80,7 @@ export function AppointmentDialog({
             catalogServices={catalogServices}
             teamMembers={teamMembers}
             timeZone={timeZone}
+            depositsConnected={depositsConnected}
             onDone={onClose}
           />
         ) : null}
@@ -172,6 +176,8 @@ function AppointmentForm({
         quotedPrice: Number.isFinite(parsedPrice) ? parsedPrice : null,
         depositAmount: Number.isFinite(parsedDeposit) ? parsedDeposit : null,
         depositPaid,
+        // What the form started from: what nobody changed here is not written back (a payment may have come meanwhile).
+        depositWas: { amount: initial.depositAmount ?? null, paid: initial.depositPaid ?? false },
         startLocal,
         durationMins: duration,
         status: existing ? undefined : status,
@@ -321,6 +327,7 @@ function AppointmentDetails({
   catalogServices,
   teamMembers,
   timeZone,
+  depositsConnected,
   onDone,
 }: {
   appointment: CalendarItem
@@ -328,6 +335,7 @@ function AppointmentDetails({
   catalogServices: CatalogServiceOption[]
   teamMembers: TeamMemberOption[]
   timeZone: string
+  depositsConnected: boolean
   onDone: () => void
 }) {
   const [editing, setEditing] = useState(false)
@@ -400,14 +408,28 @@ function AppointmentDetails({
             <dd>{formatXaf(appointment.quoted_price)}</dd>
           </>
         ) : null}
-        {appointment.deposit_amount != null && appointment.deposit_amount > 0 ? (
+        {(appointment.deposit_amount != null && appointment.deposit_amount > 0) || appointment.deposit ? (
           <>
             <dt className="text-muted-foreground">Deposit</dt>
-            <dd className="flex items-center gap-2">
-              <span>{formatXaf(appointment.deposit_amount)}</span>
-              <Badge variant={appointment.deposit_paid ? 'default' : 'outline'} className="text-[11px]">
-                {appointment.deposit_paid ? 'Received' : 'Pending'}
-              </Badge>
+            <dd className="flex flex-col gap-1.5">
+              {appointment.deposit_amount != null && appointment.deposit_amount > 0 ? (
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>{formatXaf(appointment.deposit_amount)}</span>
+                  <Badge variant={appointment.deposit_paid ? 'default' : 'outline'} className="text-[11px]">
+                    {appointment.deposit_paid ? 'Received' : 'Pending'}
+                  </Badge>
+                </span>
+              ) : null}
+              <DepositLine
+                appointment={appointment}
+                timeZone={timeZone}
+                canSend={
+                  depositsConnected &&
+                  (appointment.status === 'pending' || appointment.status === 'confirmed') &&
+                  !appointment.deposit_paid &&
+                  (appointment.deposit_amount ?? 0) >= 100
+                }
+              />
             </dd>
           </>
         ) : null}

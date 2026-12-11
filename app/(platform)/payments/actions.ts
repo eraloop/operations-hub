@@ -26,6 +26,8 @@ const planSchema = z.object({
   campaign_messages: LIMIT,
   team_members: z.union([z.literal(''), z.coerce.number().int('Whole numbers').min(1, 'At least 1').max(1000, 'At most 1,000')]),
   posts: LIMIT,
+  ai_replies: LIMIT,
+  ai_writes: LIMIT,
   for_sale: z.boolean(),
 })
 
@@ -41,6 +43,8 @@ export async function savePlan(_previous: ActionResult | null, formData: FormDat
     campaign_messages: text(formData, 'campaign_messages'),
     team_members: text(formData, 'team_members'),
     posts: text(formData, 'posts'),
+    ai_replies: text(formData, 'ai_replies'),
+    ai_writes: text(formData, 'ai_writes'),
     for_sale: formData.get('for_sale') === 'on',
   })
   if (!parsed.success) return invalid(parsed.error)
@@ -57,6 +61,8 @@ export async function savePlan(_previous: ActionResult | null, formData: FormDat
       campaign_messages: limitOf(plan.campaign_messages),
       team_members: limitOf(plan.team_members),
       posts: limitOf(plan.posts),
+      ai_replies: limitOf(plan.ai_replies),
+      ai_writes: limitOf(plan.ai_writes),
     })
     .eq('code', plan.code)
     .select('code')

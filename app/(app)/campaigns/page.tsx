@@ -11,7 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireStaff } from '@/lib/auth'
 import { audienceLabel, percent } from '@/lib/campaigns/format'
+import { targetGroupName } from '@/lib/customers/insights'
 import { getBusinessTimeZone, listCampaigns, type Campaign } from '@/lib/data/campaigns'
+import { smartGroupNames } from '@/lib/data/insights'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { formatDateTime } from '@/lib/time'
 
@@ -62,6 +64,10 @@ async function CampaignTable() {
   await requireStaff()
   const supabase = await createSupabaseServerClient()
   const [campaigns, timeZone] = await Promise.all([listCampaigns(supabase), getBusinessTimeZone(supabase)])
+  const groupNames = await smartGroupNames(
+    supabase,
+    campaigns.map((c) => c.target_group_id).filter((id): id is string => Boolean(id)),
+  )
 
   if (campaigns.length === 0) {
     return (
@@ -72,8 +78,8 @@ async function CampaignTable() {
           </EmptyMedia>
           <EmptyTitle>No campaigns yet</EmptyTitle>
           <EmptyDescription>
-            Send an approved template to everyone with marketing consent, or only to contacts with certain tags, now or at a set
-            time.
+            Send an approved template to everyone with marketing consent, or only to a smart group or contacts with certain tags, now
+            or at a set time.
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
@@ -115,7 +121,7 @@ async function CampaignTable() {
                 <CampaignStatusBadge status={campaign.status} />
               </TableCell>
               <TableCell className="hidden text-sm text-muted-foreground md:table-cell">{when(campaign, timeZone)}</TableCell>
-              <TableCell className="hidden max-w-48 truncate text-sm lg:table-cell">{audienceLabel(campaign.target_tags)}</TableCell>
+              <TableCell className="hidden max-w-48 truncate text-sm lg:table-cell">{audienceLabel(campaign.target_tags, targetGroupName(campaign, groupNames))}</TableCell>
               <TableCell className="text-right tabular-nums">
                 {campaign.sent_count}
                 {campaign.recipients_total ? <span className="text-muted-foreground"> / {campaign.recipients_total}</span> : null}

@@ -9,57 +9,19 @@ import { getBusinessTimeZone } from '@/lib/data/campaigns'
 import { fail, invalid, ok, type ActionResult } from '@/lib/forms'
 import { supabaseUrl } from '@/lib/server/env'
 import { commentRepliesProblems, toCommentReplyRule, type CommentRepliesValue } from '@/lib/social/comment-replies'
-import { EDITABLE_STATUSES, SOCIAL_BUCKET, socialObjectFromUrl } from '@/lib/social/format'
-import { blocking, CAPTION_LIMIT, captionLength, MEDIA_LIMIT, mediaFactsOf, PLATFORMS, postProblems, type MediaFacts, type Platform } from '@/lib/social/rules'
+import { EDITABLE_STATUSES, SOCIAL_BUCKET, socialObjectFromUrl, visitOfCopy } from '@/lib/social/format'
+import { CAPTION_LIMIT, CAPTION_PLATFORMS, captionLength, MEDIA_LIMIT, PLATFORMS, type Platform, type PostCaptions } from '@/lib/social/rules'
+import { connectionProblem, publishProblem } from '@/lib/server/social-checks'
+import type { Json } from '@/lib/supabase/database.types'
 import { staffClient, type BusinessClient, type ServerClient } from '@/lib/supabase/server'
 import { zonedLocalToUtc } from '@/lib/time'
 
 const uuid = z.uuid()
 const BUSY = 'This post is being published right now. Wait until it has finished.'
 const FINAL = 'This post is published and can no longer change. Duplicate it to post it again.'
-
-/** Why publishing to these platforms cannot start (they are not connected), or null. */
-async function connectionProblem(supabase: ServerClient, platforms: string[]): Promise<string | null> {
-  const { data } = await supabase
-    .from('business_settings')
-    .select(
-      'facebook_page_id, instagram_business_account_id, tiktok_token_vault_id, linkedin_token_vault_id, linkedin_author_urn, website_provider, website_url, website_secret_vault_id',
-    )
-    .maybeSingle()
-  const missing = [
-    platforms.includes('facebook') && !data?.facebook_page_id ? 'Facebook Page' : null,
-    platforms.includes('instagram') && !data?.instagram_business_account_id ? 'Instagram account' : null,
-    platforms.includes('tiktok') && !data?.tiktok_token_vault_id ? 'TikTok account' : null,
-    platforms.includes('linkedin') && !(data?.linkedin_token_vault_id && data?.linkedin_author_urn) ? 'LinkedIn account' : null,
-    platforms.includes('website') && !(data?.website_provider && data?.website_url && data?.website_secret_vault_id)
-      ? 'Website / Blog connection'
-      : null,
-  ].filter(Boolean)
-  return missing.length ? `Connect your ${missing.join(', ')} in Settings first.` : null
-}
-
-/** The first thing that would stop the post from being accepted, or null. */
-function publishProblem(post: {
-  platforms: string[]
-  caption: string | null
-  media_urls: string[]
-  blog_title?: string | null
-  blog_body?: string | null
-}): string | null {
-  const media = post.media_urls.map(mediaFactsOf).filter((facts): facts is MediaFacts => facts !== null)
-  const platforms = PLATFORMS.filter((p) => post.platforms.includes(p))
-  return (
-    blocking(
-      postProblems({
-        platforms,
-        caption: post.caption ?? '',
-        media,
-        blogTitle: post.blog_title,
-        blogBody: post.blog_body,
-      }),
-    )[0]?.message ?? null
-  )
-}
+const UNIT_SOLD = 'The unit this post offers was sold: it is not published. Keep it as a draft, or delete it.'
+/** A write refused by the database, in words (a post of a unit sold is never scheduled). */
+const refused = (error: { message: string; hint?: string | null }) => (error.hint === 'unit_sold' ? UNIT_SOLD : error.message)
 
 /** Deletes uploaded files that no post uses any more (best effort). */
 async function removeUnusedFiles(supabase: BusinessClient, urls: string[]) {
@@ -81,6 +43,10 @@ async function removeUnusedFiles(supabase: BusinessClient, urls: string[]) {
 const postSchema = z.object({
   id: z.uuid().optional(),
   caption: z.string().max(CAPTION_LIMIT * 4, 'The caption is too long'),
+  /** Text of the platforms whose text differs from the caption. */
+  captions: z.partialRecord(z.enum(CAPTION_PLATFORMS), z.string().max(CAPTION_LIMIT * 4, 'A caption is too long')).optional(),
+  /** For the team only (never published). */
+  teamNote: z.string().max(1000, 'The note is at most 1,000 characters').optional(),
   platforms: z.array(z.enum(['facebook', 'instagram', 'tiktok', 'linkedin', 'website'])).max(5),
   mediaUrls: z.array(z.string().max(2048)).max(MEDIA_LIMIT, `At most ${MEDIA_LIMIT} photos and videos`),
   blogTitle: z.string().max(240, 'Blog title is at most 240 characters').optional(),
@@ -147,18 +113,30 @@ export async function savePost(input: PostInput): Promise<ActionResult<{ id: str
   const replyProblems = commentReplies ? commentRepliesProblems(commentReplies) : {}
   if (Object.keys(replyProblems).length) return fail('Check the replies to comments.', repliesErrors(replyProblems))
   const platforms: Platform[] = PLATFORMS.filter((p) => parsed.data.platforms.includes(p))
+  // Kept for the chosen platforms only, and where it differs from the caption.
+  const captions: PostCaptions = {}
+  for (const platform of CAPTION_PLATFORMS) {
+    const text = parsed.data.captions?.[platform]?.trim()
+    if (text && platforms.includes(platform) && text !== caption) captions[platform] = text
+  }
+  const teamNote = parsed.data.teamNote?.trim() || null
 
   if (captionLength(caption) > CAPTION_LIMIT) return fail(`Shorten the caption to ${CAPTION_LIMIT.toLocaleString('en-GB')} characters.`, { caption: 'Too long' })
+  const tooLong = CAPTION_PLATFORMS.find((p) => captionLength(captions[p] ?? '') > CAPTION_LIMIT)
+  if (tooLong) return fail(`Shorten the ${tooLong} text to ${CAPTION_LIMIT.toLocaleString('en-GB')} characters.`, { [`captions.${tooLong}`]: 'Too long' })
   if (new Set(mediaUrls).size !== mediaUrls.length) return fail('A file was added twice.', { media: 'Remove the duplicate' })
   const base = supabaseUrl()
   if (mediaUrls.some((url) => !socialObjectFromUrl(url, base, supabase.businessId))) return fail('Add photos and videos by uploading them here.', { media: 'Unknown file' })
+  // A customer's visit photos (copied with their agreement) only in the posts made from that visit: they go if the customer withdraws.
+  const copiedFrom = new Set(mediaUrls.map((url) => visitOfCopy(socialObjectFromUrl(url, base, supabase.businessId)!)).filter(Boolean))
+  const VISIT_PHOTOS_ELSEWHERE = 'A customer’s visit photos can only be in the post made from that visit.'
 
   const timeZone = await getBusinessTimeZone(supabase)
   const planned = scheduledLocal ? zonedLocalToUtc(scheduledLocal, timeZone) : null
   let scheduledFor = planned?.toISOString() ?? null
 
   if (mode !== 'draft') {
-    const problem = publishProblem({ platforms, caption, media_urls: mediaUrls, blog_title: blogTitle, blog_body: blogBody })
+    const problem = publishProblem({ platforms, caption, captions, media_urls: mediaUrls, blog_title: blogTitle, blog_body: blogBody })
     if (problem) return fail(problem)
     const connection = await connectionProblem(supabase, platforms)
     if (connection) return fail(connection, { platforms: 'Not connected yet' })
@@ -173,6 +151,8 @@ export async function savePost(input: PostInput): Promise<ActionResult<{ id: str
 
   const row = {
     caption: caption || null,
+    captions: captions as Json,
+    team_note: teamNote,
     platforms,
     media_urls: mediaUrls,
     blog_title: blogTitle,
@@ -185,10 +165,11 @@ export async function savePost(input: PostInput): Promise<ActionResult<{ id: str
 
   let postId = id
   if (id) {
-    const { data: before, error: loadError } = await supabase.from('social_posts').select('status, media_urls').eq('id', id).maybeSingle()
+    const { data: before, error: loadError } = await supabase.from('social_posts').select('status, media_urls, source_visit_id').eq('id', id).maybeSingle()
     if (loadError) return fail(loadError.message)
     if (!before) return fail('Post not found.')
     if (!EDITABLE_STATUSES.includes(before.status)) return fail(before.status === 'publishing' ? BUSY : FINAL)
+    if ([...copiedFrom].some((visit) => visit !== before.source_visit_id)) return fail(VISIT_PHOTOS_ELSEWHERE, { media: 'Not from this visit' })
     const { data, error } = await supabase
       .from('social_posts')
       .update({
@@ -203,12 +184,13 @@ export async function savePost(input: PostInput): Promise<ActionResult<{ id: str
       .eq('id', id)
       .in('status', EDITABLE_STATUSES)
       .select('id')
-    if (error) return fail(error.message)
+    if (error) return fail(refused(error))
     if (!data?.length) return fail(BUSY)
     await removeUnusedFiles(supabase, before.media_urls.filter((url) => !mediaUrls.includes(url)))
   } else {
+    if (copiedFrom.size > 0) return fail(VISIT_PHOTOS_ELSEWHERE, { media: 'Not from this visit' })
     const { data, error } = await supabase.from('social_posts').insert(row).select('id').single()
-    if (error) return fail(error.message)
+    if (error) return fail(refused(error))
     postId = data.id
   }
   const ruleError = commentReplies && postId ? await saveCommentReplyRule(supabase, postId, commentReplies) : null
@@ -265,7 +247,7 @@ export async function publishPostNow(postId: string): Promise<ActionResult> {
     .eq('id', id.data)
     .in('status', EDITABLE_STATUSES)
     .select('id')
-  if (updateError) return fail(updateError.message)
+  if (updateError) return fail(refused(updateError))
   if (!data?.length) return fail(BUSY)
   refresh()
   if (post.status !== 'failed') return ok('Publishing within a minute.')
@@ -298,13 +280,16 @@ export async function duplicatePost(postId: string): Promise<ActionResult> {
   if ('ok' in supabase) return supabase
   const id = uuid.safeParse(postId)
   if (!id.success) return fail('Post not found.')
-  const { data: source, error } = await supabase
+  const { data: found, error } = await supabase
     .from('social_posts')
-    .select('caption, platforms, media_urls, blog_title, blog_slug, blog_excerpt, blog_body')
+    .select('caption, captions, team_note, platforms, media_urls, blog_title, blog_slug, blog_excerpt, blog_body, source_visit_id, source_unit_id, photos_withdrawn_at')
     .eq('id', id.data)
     .maybeSingle()
   if (error) return fail(error.message)
-  if (!source) return fail('Post not found.')
+  if (!found) return fail('Post not found.')
+  // A copy of a post made from a customer's visit photos stays tied to that visit (and to their agreement).
+  const { photos_withdrawn_at: withdrawn, ...source } = found
+  if (withdrawn) return fail('The customer withdrew their agreement to these photos: this post cannot be copied.')
   const { data: copy, error: insertError } = await supabase.from('social_posts').insert({ ...source, status: 'draft', scheduled_for: null }).select('id').single()
   if (insertError) return fail(insertError.message)
   const { data: rule } = await supabase

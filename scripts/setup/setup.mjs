@@ -167,6 +167,7 @@ export async function runSetup({ cwd, env, fetch, exec, prompt, log, sleep = (ms
     await configureWorker(sb)
     await storeAppSettings(sb, meta)
     await storePayments(sb)
+    await storeAi(sb)
     await deployApp(site, sb)
     await rememberSiteUrl(sb, site.siteUrl)
     await configureAuth(sb, site.siteUrl)
@@ -274,6 +275,7 @@ export async function runSetup({ cwd, env, fetch, exec, prompt, log, sleep = (ms
     }
     if (get('GMAIL_APP_PASSWORD')) secretValues.add(get('GMAIL_APP_PASSWORD'))
     await askForPayments()
+    await askForAi()
     // Generated once, then reused on every run.
     const generated = {}
     if (!get('SUPABASE_DB_PASSWORD')) generated.SUPABASE_DB_PASSWORD = randomSecret(24)
@@ -283,6 +285,7 @@ export async function runSetup({ cwd, env, fetch, exec, prompt, log, sleep = (ms
     if (!get('FAPSHI_WEBHOOK_SECRET')) generated.FAPSHI_WEBHOOK_SECRET = randomSecret(24)
     if (Object.keys(generated).length) save(generated)
     for (const key of ['SUPABASE_DB_PASSWORD', 'WORKER_SECRET', 'META_WEBHOOK_VERIFY_TOKEN', 'FAPSHI_WEBHOOK_SECRET']) secretValues.add(get(key))
+    if (get('ANTHROPIC_API_KEY')) secretValues.add(get('ANTHROPIC_API_KEY'))
   }
 
   /** Fapshi's keys, so clients can pay for their plan: now, or later (in .env.setup or the app's Plans and payments). */
@@ -302,6 +305,26 @@ export async function runSetup({ cwd, env, fetch, exec, prompt, log, sleep = (ms
       save({ FAPSHI_MODE: mode.toLowerCase() })
     } else if (!['sandbox', 'live'].includes(get('FAPSHI_MODE').toLowerCase())) {
       throw new SetupError('FAPSHI_MODE in .env.setup must be sandbox (test payments) or live (real money).')
+    }
+  }
+
+  /** An Anthropic API key for the WhatsApp assistant: now, or later (in .env.setup or the app's Meta app page). */
+  async function askForAi() {
+    if (!get('ANTHROPIC_API_KEY') && !get('AI')) {
+      const now = await prompt.confirm(
+        'AI',
+        'Set up the WhatsApp assistant (AI) now? (You need an Anthropic API key from console.anthropic.com; you can also do it later in the app.)',
+        false,
+      )
+      save({ AI: now ? 'anthropic' : 'later' })
+    }
+    if (get('AI') !== 'anthropic' && !get('ANTHROPIC_API_KEY')) return
+    await need('ANTHROPIC_API_KEY', 'Anthropic API key (console.anthropic.com, API keys; starts with sk-ant-):', {
+      secret: true,
+      validate: (v) => (/^[A-Za-z0-9_-]{20,300}$/.test(v) ? null : 'Paste the whole key: letters, digits, - and _ only.'),
+    })
+    if (get('AI_MODEL') && !['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].includes(get('AI_MODEL'))) {
+      throw new SetupError('AI_MODEL in .env.setup must be claude-opus-5-5, claude-sonnet-5-5 or claude-haiku-5-5 (or left out).')
     }
   }
 
@@ -1085,14 +1108,24 @@ on conflict (business_id, meta_template_id) do update
        variables = excluded.variables, last_synced_at = now()
 returning id`)
       // Where the app uses it: in place of the same template of an account the business had before, and, the
-      // first time, where it uses none yet.
+      // first time, where it uses none yet. Offers to the waitlist have their own switch (the waitlist): switched on.
+      const waitlist = template.use.appointmentEvent === 'waitlist_offer'
       const replaces = `(template_id in (select t.id from public.whatsapp_templates t
         where t.business_id = ${business} and t.name = ${sqlText(template.name)} and t.language = ${sqlText(template.language)} and t.status = 'deleted')${first && !used.has(template.name) ? ' or template_id is null' : ''})`
-      const wire = `set is_active = case when template_id is null then ${automationsOn} else is_active end,
+      const wire = `set is_active = case when template_id is null then ${waitlist || automationsOn} else is_active end,
        template_id = ${sqlText(id)}::uuid,
        variable_mapping = ${sqlJson(template.mapping)}
  where business_id = ${business} and ${replaces}`
-      for (const type of template.use.routines ?? []) await sb.execute(`update public.automation_routines ${wire} and type = ${sqlText(type)};`)
+      for (const type of template.use.routines ?? []) {
+        if (template.use.withProducts) {
+          // The aftercare template: only the automation about products, which stays off until the owner turns it on.
+          await sb.execute(`update public.automation_routines
+   set template_id = ${sqlText(id)}::uuid, variable_mapping = ${sqlJson(template.mapping)}
+ where business_id = ${business} and ${replaces} and type = ${sqlText(type)} and followup_config ->> 'with_products' = 'true';`)
+          continue
+        }
+        await sb.execute(`update public.automation_routines ${wire} and type = ${sqlText(type)} and coalesce(followup_config ->> 'with_products', 'false') <> 'true';`)
+      }
       if (template.use.appointmentEvent) await sb.execute(`update public.appointment_messages ${wire} and event = ${sqlText(template.use.appointmentEvent)};`)
       used.add(template.name)
     }
@@ -1163,6 +1196,7 @@ update public.business_settings -- the platform's own terms, accepted by the one
     await configureWorker(sb)
     await storeBusiness(sb)
     await storePayments(sb)
+    await storeAi(sb)
     // Once the app is online (a full run saved SITE_URL), sign-in links keep going there.
     const siteUrl = get('SITE_URL') ?? 'http://localhost:3000'
     await configureAuth(sb, siteUrl)
@@ -1203,6 +1237,29 @@ select public.set_payment_secret('fapshi_webhook_secret', ${sqlText(get('FAPSHI_
     } else {
       say.info('Payments: not yet. Add your Fapshi service\'s keys later under Plans and payments (README, step 3, Payments).')
     }
+  }
+
+  /**
+   * The Anthropic API key (Vault) and, when .env.setup names one, the model. Like
+   * Fapshi's keys: stored when .env.setup says something new since the last run,
+   * or when the database has none, so a key replaced in the app stays.
+   */
+  async function storeAi(sb) {
+    const key = get('ANTHROPIC_API_KEY')
+    if (!key) {
+      say.info('WhatsApp assistant: not yet. Add an Anthropic API key later on the Meta app page, AI assistant (README, step 3).')
+      return
+    }
+    const model = get('AI_MODEL') ?? null
+    const fingerprint = createHash('sha256').update(`${key}\n${model ?? ''}`).digest('hex').slice(0, 16)
+    const changed = fingerprint !== get('AI_STORED')
+    const unless = changed ? '' : ' and not exists (select 1 from public.platform_settings p where p.id = 1 and p.anthropic_api_key_vault_id is not null)'
+    // The model first: once the key is stored, the "no key yet" condition is false for the model too.
+    await sb.execute(`select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+${model ? `update public.platform_settings set ai_model = ${sqlText(model)} where id = 1${unless};` : ''}
+select public.set_ai_secret(${sqlText(key)}) where true${unless};`)
+    if (changed) save({ AI_STORED: fingerprint })
+    say.ok(`WhatsApp assistant: Anthropic key stored encrypted in Supabase Vault${model ? `, model ${model}` : ''}; owners turn it on under Assistant`)
   }
 
   /** pg_cron calls the app for what it sends by email (plan reminders): its address, in Vault. */

@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 export function ShellSkeleton() {
   return (
     <div className="flex min-h-svh w-full" aria-busy>
-      <div className="hidden w-64 flex-col gap-3 border-r p-4 md:flex">
+      <div className="hidden w-64 flex-col gap-3 border-r bg-sidebar p-4 md:flex">
         <Skeleton className="h-10 w-full" />
         {Array.from({ length: 8 }, (_, i) => (
           <Skeleton key={i} className="h-8 w-full" />

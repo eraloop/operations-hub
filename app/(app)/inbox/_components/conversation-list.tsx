@@ -280,13 +280,18 @@ function ConversationRow({
         </div>
         <div className="mt-0.5 flex items-center gap-2">
           <span className={cn('truncate text-sm', unread ? 'text-foreground' : 'text-muted-foreground')}>{preview}</span>
+          {conversation.assistant_handover_at ? (
+            <Badge variant="outline" className={cn('h-4 shrink-0 border-amber-500/50 px-1.5 text-[10px] text-amber-700 dark:text-amber-400', 'ml-auto')} title="The assistant is stopped in this chat: it handed it over, or someone stopped it">
+              Needs you
+            </Badge>
+          ) : null}
           {assigneeLabel ? (
-            <Badge variant="outline" className="ml-auto h-4 shrink-0 px-1.5 text-[10px] text-muted-foreground">
+            <Badge variant="outline" className={cn('h-4 shrink-0 px-1.5 text-[10px] text-muted-foreground', !conversation.assistant_handover_at && 'ml-auto')}>
               {assigneeLabel}
             </Badge>
           ) : null}
           {unread ? (
-            <Badge className={cn('h-5 min-w-5 shrink-0 justify-center rounded-full px-1.5 tabular-nums', !assigneeLabel && 'ml-auto')}>
+            <Badge className={cn('h-5 min-w-5 shrink-0 justify-center rounded-full px-1.5 tabular-nums', !assigneeLabel && !conversation.assistant_handover_at && 'ml-auto')}>
               {conversation.unread_count > 99 ? '99+' : conversation.unread_count}
             </Badge>
           ) : null}

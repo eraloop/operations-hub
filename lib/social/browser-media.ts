@@ -9,7 +9,7 @@
 import { browserBusinessId } from '@/lib/browser-business'
 import { supabaseBrowser } from '@/lib/supabase/client'
 
-import { SOCIAL_BUCKET, socialObjectPath } from './format'
+import { SOCIAL_BUCKET, socialObjectPath, visitCopyFolder } from './format'
 import { IMAGE_INPUT_MAX_BYTES, IMAGE_MAX_BYTES, instagramCrop, VIDEO_MAX_BYTES, type MediaFacts } from './rules'
 
 const LONG_SIDE = 2048
@@ -39,8 +39,13 @@ async function decode(blob: Blob): Promise<ImageBitmap> {
   }
 }
 
-async function encode(bitmap: ImageBitmap, area: Area = { x: 0, y: 0, width: bitmap.width, height: bitmap.height }) {
-  const scale = Math.min(1, LONG_SIDE / Math.max(area.width, area.height))
+async function encode(
+  bitmap: ImageBitmap,
+  area: Area = { x: 0, y: 0, width: bitmap.width, height: bitmap.height },
+  longSide = LONG_SIDE,
+  quality = JPEG_QUALITY,
+) {
+  const scale = Math.min(1, longSide / Math.max(area.width, area.height))
   const width = Math.max(1, Math.round(area.width * scale))
   const height = Math.max(1, Math.round(area.height * scale))
   const canvas = document.createElement('canvas')
@@ -52,7 +57,7 @@ async function encode(bitmap: ImageBitmap, area: Area = { x: 0, y: 0, width: bit
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, width, height)
   context.drawImage(bitmap, area.x, area.y, area.width, area.height, 0, 0, width, height)
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY))
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
   if (!blob) throw new MediaError('This photo could not be converted.')
   if (blob.size > IMAGE_MAX_BYTES) throw new MediaError('This photo is too large, even compressed.')
   return { blob, width, height }
@@ -63,6 +68,19 @@ export async function preparePhoto(file: Blob): Promise<PreparedMedia> {
   const bitmap = await decode(file)
   try {
     return { kind: 'image', extension: 'jpg', ...(await encode(bitmap)) }
+  } finally {
+    bitmap.close()
+  }
+}
+
+/** A photo and its small version for lists (long side 320 px, a few kilobytes). */
+export async function preparePhotoAndThumbnail(file: Blob): Promise<{ photo: PreparedMedia; thumbnail: Blob }> {
+  if (file.size > IMAGE_INPUT_MAX_BYTES) throw new MediaError('Photos can be up to 25 MB.')
+  const bitmap = await decode(file)
+  try {
+    const photo: PreparedMedia = { kind: 'image', extension: 'jpg', ...(await encode(bitmap)) }
+    const { blob: thumbnail } = await encode(bitmap, undefined, 320, 0.75)
+    return { photo, thumbnail }
   } finally {
     bitmap.close()
   }
@@ -134,17 +152,23 @@ export function photoFacts(src: string): Promise<Pick<MediaFacts, 'width' | 'hei
   })
 }
 
-/** Stores the file as <business id>/social/<uuid>.<ext> and returns the public URL Meta will fetch. */
-export async function uploadSocialFile(media: PreparedMedia): Promise<string> {
+/**
+ * Stores the file as <business id>/social/<uuid>.<ext> and returns the public URL Meta will fetch.
+ * For a post made from a customer's visit photos, in that visit's folder: it goes with them if the
+ * customer withdraws (a crop of their photo too).
+ */
+export async function uploadSocialFile(media: PreparedMedia, visitId: string | null = null): Promise<string> {
   const storage = supabaseBrowser().storage.from(SOCIAL_BUCKET)
   const extension = media.kind === 'image' ? 'jpg' : media.extension === 'mov' ? 'mov' : 'mp4'
-  const path = socialObjectPath(browserBusinessId(), extension)
+  const path = visitId
+    ? `${visitCopyFolder(browserBusinessId(), visitId)}/${crypto.randomUUID()}.${extension}`
+    : socialObjectPath(browserBusinessId(), extension)
   const contentType = extension === 'jpg' ? 'image/jpeg' : extension === 'mov' ? 'video/quicktime' : 'video/mp4'
   // The client uploads a Blob as multipart form data, where the Blob's own type becomes the stored type
   // (some browsers give .mov files none, which the bucket would refuse). Names are never reused, so the
   // files can be cached for good.
   const file = media.blob.type === contentType ? media.blob : new Blob([media.blob], { type: contentType })
-  const { error } = await storage.upload(path, file, { contentType, upsert: false, cacheControl: '31536000' })
+  const { error } = await storage.upload(path, file, { contentType, upsert: false, cacheControl: visitId ? '3600' : '31536000' })
   if (error) throw new MediaError(`The upload failed: ${error.message}`)
   return storage.getPublicUrl(path).data.publicUrl
 }

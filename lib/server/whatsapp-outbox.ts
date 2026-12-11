@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { MetaApiError } from '@/lib/meta/graph'
 import type { OutboundMessage, WhatsAppRecipient } from '@/lib/meta/whatsapp'
 import type { Database, Json, Tables } from '@/lib/supabase/database.types'
 import { classifySendError } from '@/supabase/functions/_shared/jobs/send'
@@ -25,11 +26,25 @@ export interface OutboxMessage {
   template?: Pick<Tables<'whatsapp_templates'>, 'id' | 'category'> | null
   /** The appointment the message is about (confirmations, notices). */
   appointmentId?: string | null
+  /** Written by the WhatsApp assistant: the turn that wrote it (the inbox marks it). */
+  assistantTurnId?: string | null
+  /** Sent by this team member from the inbox: a person answered (the assistant counts on it). */
+  sentBy?: string | null
 }
 
 export type OutboxResult =
   | { ok: true; messageId: string; wamid: string }
-  | { ok: false; messageId: string | null; error: string; duplicate?: boolean }
+  | {
+      ok: false
+      messageId: string | null
+      error: string
+      duplicate?: boolean
+      /** Whether a later try may succeed (a rate limit, Meta's trouble, a template being prepared); Meta's code. */
+      retry?: boolean
+      code?: number | null
+      /** Meta did not answer in time: it may have gone out all the same. */
+      maybeSent?: boolean
+    }
 
 /**
  * Records the message (pending) before sending it, so delivery webhooks always
@@ -51,6 +66,8 @@ export async function sendAndRecord(input: OutboxMessage): Promise<OutboxResult>
       media_url: input.mediaUrl ?? null,
       template_id: input.template?.id ?? null,
       appointment_id: input.appointmentId ?? null,
+      assistant_turn_id: input.assistantTurnId ?? null,
+      sent_by: input.sentBy ?? null,
     })
     .select('id')
     .single()
@@ -72,6 +89,13 @@ export async function sendAndRecord(input: OutboxMessage): Promise<OutboxResult>
       .from('messages')
       .update({ status: 'failed', error_code: failure.code, error_message: failure.message })
       .eq('id', row.id)
-    return { ok: false, messageId: row.id, error: failure.message }
+    return {
+      ok: false,
+      messageId: row.id,
+      error: failure.message,
+      retry: failure.retry,
+      code: failure.code,
+      maybeSent: sendError instanceof MetaApiError && sendError.isUnanswered,
+    }
   }
 }

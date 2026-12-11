@@ -33,12 +33,12 @@ export function BusinessSwitcher({ choices }: { choices: Choice[] }) {
 
   const label = (
     <>
-      <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+      <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
         <MessagesSquareIcon className="size-4" />
       </div>
       <div className="grid flex-1 text-left leading-tight">
         <span className="truncate font-semibold">{business.name}</span>
-        <span className="truncate text-xs text-muted-foreground">Operations Hub</span>
+        <span className="truncate text-xs opacity-70">Operations Hub</span>
       </div>
     </>
   )

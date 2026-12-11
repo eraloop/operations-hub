@@ -117,6 +117,22 @@ export function PlanForm({ plan }: { plan: Plan }) {
             <NumberField form={`plan-${plan.code}`} name="campaign_messages" label="Campaign messages a month" initial={plan.campaign_messages} errors={errors} />
             <NumberField form={`plan-${plan.code}`} name="team_members" label="People on the team" initial={plan.team_members} errors={errors} />
             <NumberField form={`plan-${plan.code}`} name="posts" label="Posts a month" initial={plan.posts} errors={errors} />
+            <NumberField
+              form={`plan-${plan.code}`}
+              name="ai_replies"
+              label="Assistant answers a month"
+              hint="Each answer costs the platform money at Anthropic (see Platform, AI assistant)."
+              initial={plan.ai_replies}
+              errors={errors}
+            />
+            <NumberField
+              form={`plan-${plan.code}`}
+              name="ai_writes"
+              label="Posts written with AI a month"
+              hint="Write with AI uses one; a weekly plan one per post."
+              initial={plan.ai_writes}
+              errors={errors}
+            />
             {free ? null : (
               <Field orientation="horizontal">
                 <Checkbox id={`plan-sale-${plan.code}`} name="for_sale" defaultChecked={plan.for_sale} />

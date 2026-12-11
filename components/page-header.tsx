@@ -15,7 +15,7 @@ export function PageHeader({
   actions?: React.ReactNode
 }) {
   return (
-    <header className="flex flex-wrap items-start gap-x-4 gap-y-3 border-b px-4 py-4 md:px-6">
+    <header className="flex flex-wrap items-start gap-x-4 gap-y-3 border-b bg-card px-4 py-4 md:px-6">
       <div className="flex min-w-0 flex-1 items-start gap-2">
         <SidebarTrigger className="-ml-1 mt-0.5 md:hidden" />
         <Separator orientation="vertical" className="mr-1 h-6 md:hidden" />

@@ -28,6 +28,16 @@ export async function signOut(): Promise<void> {
   redirect('/login')
 }
 
+/**
+ * Ends the session without moving: the app then loads the sign-in page in
+ * full (window.location), so that nothing the pages kept in the background
+ * (customers' notes, photos) stays in the browser for the next person.
+ */
+export async function endSession(): Promise<void> {
+  const supabase = await createSessionClient()
+  await supabase.auth.signOut()
+}
+
 const LINK_TYPES: readonly EmailOtpType[] = ['invite', 'recovery', 'signup', 'magiclink', 'email', 'email_change']
 
 /** Uses up the link of an email (both the PKCE `code` and the `token_hash` kind) and continues with a session. */

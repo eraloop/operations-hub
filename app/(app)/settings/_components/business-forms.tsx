@@ -14,7 +14,7 @@ import { useActionToast } from '@/components/use-action-toast'
 import { useKeepTyped } from '@/components/use-keep-typed'
 import { CUSTOMER_LANGUAGES, LANGUAGE_NAMES, type CustomerLanguage } from '@/lib/customer-language.mjs'
 
-import { saveBusinessHours, saveBusinessProfile, saveGrowthSettings, saveWelcomeFlow } from '../actions'
+import { saveBusinessHours, saveBusinessProfile, saveGrowthSettings, saveLoyaltySettings, saveWelcomeFlow } from '../actions'
 import { DAY_LABELS, DAYS, type BusinessHours, type Day } from '../hours'
 
 function useErrors(state: Awaited<ReturnType<typeof saveBusinessProfile>> | null) {
@@ -128,7 +128,8 @@ export function BusinessProfileForm({
                 <FieldLabel htmlFor="opt_out_keywords">Opt-out keywords</FieldLabel>
                 <Textarea id="opt_out_keywords" name="opt_out_keywords" rows={3} defaultValue={initial.opt_out_keywords.join('\n')} />
                 <FieldDescription>
-                  One per line. A customer who sends exactly one of these stops receiving marketing messages.
+                  One per line. A customer who sends exactly one of these stops receiving marketing messages. STOP always works, even if
+                  you remove it here (your community’s messages tell members to reply STOP).
                 </FieldDescription>
                 {errors.opt_out_keywords ? <FieldError>{errors.opt_out_keywords}</FieldError> : null}
               </Field>
@@ -347,6 +348,74 @@ export function GrowthSettingsForm({
         <CardFooter className="justify-end">
           <SubmitButton disabled={disabled} pendingLabel="Saving…">
             Save conversion settings
+          </SubmitButton>
+        </CardFooter>
+      </form>
+    </Card>
+  )
+}
+
+/** The loyalty card: every Nth visit with a service gets a discount, given at checkout. */
+export function LoyaltySettingsForm({
+  initial,
+  disabled,
+}: {
+  initial: { enabled: boolean; every: number; discountPercent: number; validDays: number; startedAt: string | null }
+  disabled: boolean
+}) {
+  const [state, action] = useActionState(saveLoyaltySettings, null)
+  useActionToast(state)
+  const keepTyped = useKeepTyped()
+  const errors = state && !state.ok ? (state.fieldErrors ?? {}) : {}
+
+  return (
+    <Card>
+      <form ref={keepTyped} action={action} className="flex flex-col gap-(--card-spacing)">
+        <CardHeader>
+          <CardTitle>Loyalty card</CardTitle>
+          <CardDescription>
+            Reward regulars: every Nth visit with a service gets a discount. After the visits before it, the reward waits on the customer&rsquo;s
+            card, shows at checkout and on their receipt. One reward at a time; the count starts again once it is used or expires.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <fieldset disabled={disabled}>
+            <FieldGroup>
+              <Field orientation="horizontal">
+                <Switch id="loyalty_enabled" name="loyalty_enabled" value="on" uncheckedValue="off" defaultChecked={initial.enabled} disabled={disabled} />
+                <div>
+                  <FieldLabel htmlFor="loyalty_enabled">Loyalty card on</FieldLabel>
+                  <FieldDescription>
+                    {initial.startedAt
+                      ? 'Visits count from the day it was first switched on; switching it off pauses new rewards and keeps everyone’s count.'
+                      : 'Visits count from the day you switch it on.'}
+                  </FieldDescription>
+                </div>
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field data-invalid={Boolean(errors.loyalty_every)}>
+                  <FieldLabel htmlFor="loyalty_every">Rewarded visit</FieldLabel>
+                  <Input id="loyalty_every" name="loyalty_every" type="number" inputMode="numeric" min={2} max={50} defaultValue={initial.every} />
+                  <FieldDescription>For example 6: every 6th visit.</FieldDescription>
+                  {errors.loyalty_every ? <FieldError>{errors.loyalty_every}</FieldError> : null}
+                </Field>
+                <Field data-invalid={Boolean(errors.loyalty_discount_percent)}>
+                  <FieldLabel htmlFor="loyalty_discount_percent">Discount (%)</FieldLabel>
+                  <Input id="loyalty_discount_percent" name="loyalty_discount_percent" type="number" inputMode="numeric" min={1} max={90} defaultValue={initial.discountPercent} />
+                  {errors.loyalty_discount_percent ? <FieldError>{errors.loyalty_discount_percent}</FieldError> : null}
+                </Field>
+                <Field data-invalid={Boolean(errors.loyalty_valid_days)}>
+                  <FieldLabel htmlFor="loyalty_valid_days">Reward valid for (days)</FieldLabel>
+                  <Input id="loyalty_valid_days" name="loyalty_valid_days" type="number" inputMode="numeric" min={14} max={365} defaultValue={initial.validDays} />
+                  {errors.loyalty_valid_days ? <FieldError>{errors.loyalty_valid_days}</FieldError> : null}
+                </Field>
+              </div>
+            </FieldGroup>
+          </fieldset>
+        </CardContent>
+        <CardFooter className="justify-end">
+          <SubmitButton disabled={disabled} pendingLabel="Saving…">
+            Save loyalty card
           </SubmitButton>
         </CardFooter>
       </form>

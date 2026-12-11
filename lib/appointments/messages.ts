@@ -12,10 +12,15 @@ import { clock, localTime, longDay } from './calendar'
 export type AppointmentEvent = 'booked' | 'rescheduled' | 'cancelled'
 export const APPOINTMENT_EVENTS: AppointmentEvent[] = ['booked', 'rescheduled', 'cancelled']
 
-export const EVENT_LABELS: Record<AppointmentEvent, { title: string; when: string }> = {
+/** The messages set up under Campaigns, Automations: the appointment events, and offers to the waitlist. */
+export type AppointmentMessageEvent = AppointmentEvent | 'waitlist_offer'
+export const MESSAGE_EVENTS: AppointmentMessageEvent[] = [...APPOINTMENT_EVENTS, 'waitlist_offer']
+
+export const EVENT_LABELS: Record<AppointmentMessageEvent, { title: string; when: string }> = {
   booked: { title: 'Booking confirmation', when: 'When an appointment is booked as confirmed, or a request is confirmed' },
   rescheduled: { title: 'Reschedule notice', when: 'When the time of a pending or confirmed appointment changes' },
   cancelled: { title: 'Cancellation notice', when: 'When an appointment is cancelled' },
+  waitlist_offer: { title: 'Waitlist offer', when: 'When a time opens up for a customer on the waitlist (Appointments → Availability → Waitlist)' },
 }
 
 export interface AppointmentFields extends Record<string, string> {

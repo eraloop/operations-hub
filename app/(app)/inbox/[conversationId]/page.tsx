@@ -4,6 +4,7 @@ import { Suspense } from 'react'
 
 import { RealtimeRefresh } from '@/components/realtime-refresh'
 import { requireStaff } from '@/lib/auth'
+import { loadPlanOverview } from '@/lib/data/billing'
 import { listCatalog } from '@/lib/data/catalog'
 import { getTeam } from '@/lib/data/platform'
 import {
@@ -16,6 +17,7 @@ import {
   signMediaPaths,
 } from '@/lib/inbox/queries'
 import { formatPhone } from '@/lib/phone'
+import { aiRepliesLeft } from '@/lib/plans'
 import { renderTime } from '@/lib/server/clock'
 import { requestOrigin } from '@/lib/server/origin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -39,15 +41,16 @@ async function Thread({ params }: { params: PageProps<'/inbox/[conversationId]'>
   const { conversationId } = await params
   if (!/^[0-9a-f-]{36}$/i.test(conversationId)) notFound()
   const supabase = await createSupabaseServerClient()
-  const [conversation, messages, settings, team, quickReplies, notes, catalog, origin] = await Promise.all([
+  const [conversation, messages, settings, team, quickReplies, notes, catalog, origin, plan] = await Promise.all([
     fetchConversation(supabase, conversationId),
     fetchLatestMessages(supabase, conversationId),
-    supabase.from('business_settings').select('timezone, checkin_slug, checkin_enabled, web_booking_enabled').maybeSingle(),
+    supabase.from('business_settings').select('timezone, checkin_slug, checkin_enabled, web_booking_enabled, assistant_enabled').maybeSingle(),
     getTeam(supabase, user.business.id),
     fetchQuickReplies(supabase),
     fetchConversationNotes(supabase, conversationId),
     listCatalog(supabase, { includeArchived: false }),
     requestOrigin(),
+    loadPlanOverview(supabase, user.business.id).catch(() => null),
   ])
   if (!conversation) notFound()
   const timeZone = settings.data?.timezone ?? 'UTC'
@@ -89,6 +92,10 @@ async function Thread({ params }: { params: PageProps<'/inbox/[conversationId]'>
         }))}
       bookingUrl={bookingUrl}
       checkinUrl={checkinUrl}
+      assistantEnabled={settings.data?.assistant_enabled ?? false}
+      assistantIdle={
+        !plan ? null : !plan.aiReady ? 'Assistant not set up yet' : aiRepliesLeft(plan) === 0 ? 'Assistant: no answers left this month' : null
+      }
       banner={
         <>
           <RealtimeRefresh table="reviews" filter={`contact_id=eq.${conversation.contact_id}`} />

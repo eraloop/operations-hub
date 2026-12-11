@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { requireStaff } from '@/lib/auth'
 import { getCommentReplyRule, getPost, getSocialSettings } from '@/lib/data/social'
+import { loadStudioSetup } from '@/lib/data/studio'
 import { renderTime } from '@/lib/server/clock'
 import { commentRepliesFrom } from '@/lib/social/comment-replies'
 import { EDITABLE_STATUSES } from '@/lib/social/format'
@@ -16,6 +17,9 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { ComposerSkeleton } from '../../_components/composer-skeleton'
 import { PostComposer } from '../../_components/post-composer'
+
+/** "Write with AI" runs here (Claude takes up to a minute or two with photos). */
+export const maxDuration = 150
 
 export const metadata: Metadata = { title: 'Edit post' }
 
@@ -34,10 +38,15 @@ export default function EditPostPage({ params }: PageProps<'/social/[id]/edit'>)
 }
 
 async function EditPost({ params }: { params: PageProps<'/social/[id]/edit'>['params'] }) {
-  await requireStaff()
+  const user = await requireStaff()
   const { id } = await params
   const supabase = await createSupabaseServerClient()
-  const [post, settings, rule] = await Promise.all([getPost(supabase, id), getSocialSettings(supabase), getCommentReplyRule(supabase, id)])
+  const [post, settings, rule, studio] = await Promise.all([
+    getPost(supabase, id),
+    getSocialSettings(supabase),
+    getCommentReplyRule(supabase, id),
+    loadStudioSetup(supabase, user.business.id),
+  ])
   if (!post) notFound()
   const back = (
     <Button variant="ghost" nativeButton={false} render={<Link href={`/social/${post.id}`} />}>
@@ -86,6 +95,7 @@ async function EditPost({ params }: { params: PageProps<'/social/[id]/edit'>['pa
             value: commentRepliesFrom(rule, settings.commentReplies.language),
             context: { whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed },
           }}
+          studio={studio}
         />
       </PageBody>
     </>

@@ -90,6 +90,16 @@ async function Terms({ searchParams }: Pick<PageProps<'/terms'>, 'searchParams'>
             you respect every request to stop or opt out.
           </li>
           <li>You only send messages people expect, following WhatsApp’s rules.</li>
+          <li>
+            If you turn on the WhatsApp assistant, it answers your customers automatically, on your behalf, from your catalog, your opening
+            hours and the notes you write. Its answers can contain mistakes: you keep that information correct, look at its answers in the
+            inbox, and take over when needed. It tells customers it is automatic and hands chats to your team when they ask for a person. It
+            answers only about your business: you do not use it for anything else.
+          </li>
+          <li>
+            Posts the AI writes for you (Write with AI, Plan my week) are suggestions: you check them before they are published, and you are
+            responsible for what you publish, as for any other post.
+          </li>
         </ul>
       </Section>
 

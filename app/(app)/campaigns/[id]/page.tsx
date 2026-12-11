@@ -14,7 +14,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { requireStaff } from '@/lib/auth'
 import { audienceLabel, percent, RECIPIENT_STATUS, type RecipientStatus } from '@/lib/campaigns/format'
 import { CONTACT_FIELDS, describeSource, mappableVariables } from '@/lib/campaigns/mapping'
+import { targetGroupName } from '@/lib/customers/insights'
 import { getBusinessTimeZone, getCampaign, listRecipients, RECIPIENTS_PAGE_SIZE } from '@/lib/data/campaigns'
+import { smartGroupNames } from '@/lib/data/insights'
 import type { MetaTemplateComponent, TemplateVariable, VariableMapping } from '@/lib/meta/templates'
 import { formatPhone } from '@/lib/phone'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -52,10 +54,16 @@ async function Report({
   if (!campaign) notFound()
 
   const started = campaign.status === 'sending' || campaign.status === 'completed' || campaign.recipients_total > 0
-  const [recipients, audience] = await Promise.all([
+  const [recipients, audience, groupNames] = await Promise.all([
     started ? listRecipients(supabase, id, status, page) : Promise.resolve(null),
-    started ? Promise.resolve(null) : supabase.rpc('campaign_audience', { p_target_tags: campaign.target_tags }).single(),
+    started
+      ? Promise.resolve(null)
+      : supabase
+          .rpc('campaign_audience', { p_target_tags: campaign.target_tags, p_group: campaign.target_group, p_group_id: campaign.target_group_id })
+          .single(),
+    smartGroupNames(supabase, campaign.target_group_id ? [campaign.target_group_id] : []),
   ])
+  const group = targetGroupName(campaign, groupNames)
   const variables = (campaign.template?.variables ?? []) as unknown as TemplateVariable[]
   const mapping = campaign.variable_mapping as unknown as VariableMapping
   const body = ((campaign.template?.components_json ?? []) as unknown as MetaTemplateComponent[]).find((c) => c.type.toUpperCase() === 'BODY')?.text
@@ -70,7 +78,7 @@ async function Report({
           <span className="inline-flex flex-wrap items-center gap-2">
             <CampaignStatusBadge status={campaign.status} />
             {campaign.template ? <span>{campaign.template.name.replaceAll('_', ' ')}</span> : null}
-            <span>· {audienceLabel(campaign.target_tags)}</span>
+            <span>· {audienceLabel(campaign.target_tags, group)}</span>
           </span>
         }
         actions={
@@ -90,7 +98,7 @@ async function Report({
           <Alert>
             <AlertTitle>Scheduled for {at(campaign.scheduled_for)}</AlertTitle>
             <AlertDescription>
-              The audience is fixed when sending starts: contacts tagged or opted in until then are included.
+              The audience is fixed when sending starts: contacts in the group, tagged or opted in until then are included.
             </AlertDescription>
           </Alert>
         ) : campaign.status === 'draft' ? (

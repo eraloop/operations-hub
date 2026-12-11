@@ -16,9 +16,11 @@ export interface FileRemovalSummary {
 }
 
 /**
- * Empties the folders of deleted conversations in the private bucket: what
- * customers sent and what was sent to them. The app removes them at once when
- * it deletes a customer; this catches what it could not, attempt after attempt.
+ * Empties folders the database queued: in the private bucket, those of deleted
+ * conversations (what customers sent and what was sent to them) and of deleted
+ * customers (their visit photos); in the public bucket, the copies of a visit's
+ * photos made for posts, once the customer withdrew or went. The app removes
+ * them at once where it can; this catches the rest, attempt after attempt.
  */
 export async function runFileRemovals(ctx: JobContext): Promise<FileRemovalSummary> {
   const summary: FileRemovalSummary = { claimed: 0, done: 0, files: 0, failed: 0, left: 0 }

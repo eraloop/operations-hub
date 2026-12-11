@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { calendarRange, clock, dayHeading, isDate, localTime, longDay, rangeTitle, shiftAnchor } from '@/lib/appointments/calendar'
 import { requireStaff } from '@/lib/auth'
 import { getSocialSettings, postsInRange, postsNeedingAttention, undatedDrafts, type SocialPost } from '@/lib/data/social'
+import { loadStudioSetup } from '@/lib/data/studio'
 import { renderTime } from '@/lib/server/clock'
 import { captionExcerpt, POST_STATUS, postTime } from '@/lib/social/format'
 import { PLATFORM_LABELS, PLATFORMS } from '@/lib/social/rules'
@@ -21,8 +22,12 @@ import { formatDateTime, zonedLocalToUtc } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 import { PlatformMarks, PostThumb, StatusBadge } from './_components/post-bits'
+import { WeekPlanner } from './_components/week-planner'
 
 export const metadata: Metadata = { title: 'Social media' }
+
+/** "Plan my week" runs here (Claude writes several posts in one go). */
+export const maxDuration = 180
 
 export default function SocialPage({ searchParams }: PageProps<'/social'>) {
   return (
@@ -53,10 +58,10 @@ const describe = (post: SocialPost) =>
   post.blog_title?.trim() || captionExcerpt(post.caption, 60) || (post.media_urls.length ? 'Photo or video post' : 'Empty draft')
 
 async function ContentCalendar({ searchParams }: { searchParams: PageProps<'/social'>['searchParams'] }) {
-  await requireStaff()
+  const user = await requireStaff()
   const params = await searchParams
   const supabase = await createSupabaseServerClient()
-  const settings = await getSocialSettings(supabase)
+  const [settings, studio] = await Promise.all([getSocialSettings(supabase), loadStudioSetup(supabase, user.business.id)])
   const timeZone = settings.timeZone
   const today = localTime(renderTime(), timeZone).date
   const anchor = isDate(params.date) ? params.date : today
@@ -78,6 +83,7 @@ async function ContentCalendar({ searchParams }: { searchParams: PageProps<'/soc
       <section aria-label="Content calendar" className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="mr-auto text-lg font-semibold">{rangeTitle('month', anchor)}</h2>
+          <WeekPlanner setup={studio} platforms={connected} />
           <Button variant="outline" size="icon-sm" nativeButton={false} render={<Link href={`/social?date=${shiftAnchor('month', anchor, -1)}`} aria-label="Previous month" />}>
             <ChevronLeftIcon />
           </Button>
@@ -220,6 +226,7 @@ function SideList({ posts, timeZone }: { posts: SocialPost[]; timeZone: string }
                 <span className="block truncate text-sm">{describe(post)}</span>
                 <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <StatusBadge status={post.status} className="h-4 px-1 text-[10px]" />
+                  {post.photos_withdrawn_at ? <span className="font-medium text-destructive">Take down</span> : null}
                   {at ? formatDateTime(at, timeZone) : `Edited ${formatDateTime(post.updated_at, timeZone)}`}
                 </span>
               </span>

@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 /** Tabs between the parts of a section; links, so each part has its own URL. */
 export function SectionTabs({ label, tabs, active }: { label: string; tabs: { href: string; label: string }[]; active: string }) {
   return (
-    <nav aria-label={label} className="flex gap-1 border-b px-4 md:px-6">
+    <nav aria-label={label} className="flex gap-1 border-b bg-card px-4 md:px-6">
       {tabs.map((tab) => (
         <Link
           key={tab.href}
@@ -13,7 +13,7 @@ export function SectionTabs({ label, tabs, active }: { label: string; tabs: { hr
           aria-current={tab.href === active ? 'page' : undefined}
           className={cn(
             '-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors',
-            tab.href === active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+            tab.href === active ? 'border-highlight text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
           )}
         >
           {tab.label}

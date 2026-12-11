@@ -14,7 +14,9 @@ const withBusiness = (values: unknown, businessId: string): unknown =>
  * sending) reaches tables through this: every query is limited to one
  * business's rows, every new row belongs to it. For tables with a business_id.
  */
-export function businessDb(businessId: string): Pick<AdminClient, 'from' | 'rpc' | 'storage'> {
+export type BusinessDb = Pick<AdminClient, 'from' | 'rpc' | 'storage'>
+
+export function businessDb(businessId: string): BusinessDb {
   const db = supabaseAdmin()
   const from = (table: string) =>
     new Proxy(db.from(table as 'contacts') as unknown as Builder, {

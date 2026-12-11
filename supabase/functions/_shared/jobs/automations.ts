@@ -1,3 +1,4 @@
+import { aftercareButtonPayloads } from '../aftercare-payloads.ts'
 import { reviewButtonPayloads } from '../review-payloads.ts'
 import type { MetaTemplateComponent } from '../meta/templates.ts'
 import type { WhatsAppApi } from '../meta/whatsapp.ts'
@@ -115,7 +116,10 @@ async function sendBatch(
           ? { button: reviewButtonPayloads(template.components, target.appointmentId) }
           : routine.type === 'inactivity_winback'
             ? { button: winbackButtonPayloads(template.components) }
-            : undefined,
+            : // An automation about products: "Reserve it" / "No thanks" for this visit.
+              routine.type === 'visit_followup' && target.context.aftercare_reserve === true && typeof target.context.visit_id === 'string'
+              ? { button: aftercareButtonPayloads(template.components, target.context.visit_id) }
+              : undefined,
       queue: {
         contactId: target.contactId,
         dedupeKey: target.dedupeKey,

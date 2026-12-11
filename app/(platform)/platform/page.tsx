@@ -8,14 +8,19 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { AI_MODELS, DEFAULT_AI_MODEL, isAiModel } from '@/lib/assistant/models'
 import { requirePlatformAdmin } from '@/lib/auth'
 import { getPlatformSettings } from '@/lib/data/platform'
+import { formatCount } from '@/lib/plans'
 import { requestOrigin } from '@/lib/server/origin'
 import { createSessionClient } from '@/lib/supabase/session'
 import { formatDateTime } from '@/lib/time'
 
 import { DATA_DELETION_CALLBACK_PATH, LEGAL_PATHS } from '@/lib/legal/version'
 
+import { SecretForm } from '../_components/forms'
+import { saveAiKey } from './actions'
+import { AiModelForm } from './_components/ai-model-form'
 import { ChannelOAuthCard, LegalDetailsForm, PlatformAppForm, PlatformSecretsCard } from './_components/app-forms'
 import { SiteUrlCard } from './_components/site-url-card'
 
@@ -66,11 +71,12 @@ interface SchedulerStatus {
 async function PlatformContent() {
   await requirePlatformAdmin()
   const supabase = await createSessionClient()
-  const [platform, origin, scheduler, siteUrlResult] = await Promise.all([
+  const [platform, origin, scheduler, siteUrlResult, aiUsage] = await Promise.all([
     getPlatformSettings(supabase),
     requestOrigin(),
     supabase.rpc('scheduler_status'),
     supabase.rpc('get_platform_site_url'),
+    supabase.rpc('ai_usage_by_client', { p_month: new Date().toISOString().slice(0, 10) }),
   ])
   const webhookUrl = `${origin}/api/webhooks/meta`
   return (
@@ -130,8 +136,102 @@ async function PlatformContent() {
           </div>
         </CardContent>
       </Card>
+      <AiCard
+        configured={Boolean(platform?.anthropic_api_key_vault_id)}
+        model={isAiModel(platform?.ai_model) ? platform.ai_model : DEFAULT_AI_MODEL}
+        usage={aiUsage.data ?? []}
+        usageError={aiUsage.error?.message}
+      />
       <SchedulerCard status={scheduler.error ? null : (scheduler.data as unknown as SchedulerStatus)} error={scheduler.error?.message} />
     </>
+  )
+}
+
+const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** The WhatsApp assistant: Anthropic's API key, the model, and what each client's assistant cost this month. */
+function AiCard({
+  configured,
+  model,
+  usage,
+  usageError,
+}: {
+  configured: boolean
+  model: keyof typeof AI_MODELS
+  usage: {
+    business_id: string
+    business_name: string
+    plan_name: string
+    ai_replies: number
+    ai_replies_limit: number | null
+    ai_writes: number
+    ai_writes_limit: number | null
+    ai_cost_usd: number
+  }[]
+  usageError?: string
+}) {
+  const total = usage.reduce((sum, row) => sum + Number(row.ai_cost_usd), 0)
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex flex-wrap items-center gap-2">
+          AI assistant
+          {configured ? <Badge variant="secondary">{AI_MODELS[model].label}</Badge> : <Badge variant="destructive">Not set up</Badge>}
+        </CardTitle>
+        <CardDescription>
+          Owners can let an assistant answer their customers on WhatsApp, and have posts written for them (Claude, by Anthropic). Create an API key in the Anthropic Console
+          (console.anthropic.com, API keys) and set a monthly spending limit there; every client&rsquo;s answers are paid from this key. Each
+          plan sets how many answers and AI-written posts a month its clients get (Plans and payments). Anthropic does not train its models on this data.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-6">
+        <SecretForm kind="anthropic_api_key" label="Anthropic API key" hint="Starts with sk-ant-. Kept encrypted; never shown again." configured={configured} action={saveAiKey} />
+        <AiModelForm model={model} />
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium">This month (UTC; each client&rsquo;s month follows its own time zone)</p>
+          {usageError ? (
+            <p className="text-sm text-destructive">Could not load what the assistant cost: {usageError}</p>
+          ) : usage.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No answers yet this month.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Client</TableHead>
+                  <TableHead>Plan</TableHead>
+                  <TableHead className="text-right">Answers</TableHead>
+                  <TableHead className="text-right">Posts written</TableHead>
+                  <TableHead className="text-right">Cost at Anthropic</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {usage.map((row) => (
+                  <TableRow key={row.business_id}>
+                    <TableCell>{row.business_name}</TableCell>
+                    <TableCell>{row.plan_name}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCount(row.ai_replies)}
+                      {row.ai_replies_limit === null ? '' : ` of ${formatCount(row.ai_replies_limit)}`}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCount(row.ai_writes)}
+                      {row.ai_writes_limit === null ? '' : ` of ${formatCount(row.ai_writes_limit)}`}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{USD.format(Number(row.ai_cost_usd))}</TableCell>
+                  </TableRow>
+                ))}
+                <TableRow>
+                  <TableCell colSpan={4} className="font-medium">
+                    Total (the list prices; Anthropic&rsquo;s invoice is what counts)
+                  </TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">{USD.format(total)}</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 

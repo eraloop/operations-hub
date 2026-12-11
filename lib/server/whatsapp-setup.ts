@@ -37,7 +37,7 @@ class SupersededError extends Error {
  */
 export async function setUpWhatsApp(
   businessId: string,
-  { pin, anew = [], only }: { pin?: string; anew?: SetupStep[]; only?: SetupStep[] } = {},
+  { pin, anew = [], only, names }: { pin?: string; anew?: SetupStep[]; only?: SetupStep[]; names?: string[] } = {},
 ): Promise<WhatsAppSetup> {
   const credentials = requireMeta(
     await getBusinessCredentials(businessId, { maxAgeMs: 0 }),
@@ -61,8 +61,8 @@ export async function setUpWhatsApp(
   const setup = readSetup(settings.whatsapp_setup)
   for (const step of anew) delete setup[step]
 
-  const run = async (step: SetupStep, action: () => Promise<StepState>) => {
-    if (setup[step] === 'done' || (only && !only.includes(step))) return
+  const run = async (step: SetupStep, action: () => Promise<StepState>, always = false) => {
+    if ((setup[step] === 'done' && !always) || (only && !only.includes(step))) return
     try {
       setup[step] = await action()
     } catch (error) {
@@ -96,15 +96,23 @@ export async function setUpWhatsApp(
       return 'done'
     })
   }
-  await run('templates', async () =>
-    submitStandardTemplates(graph, businessId, accountId, {
-      businessName: await nameForCustomers(businessId, settings.business_name),
-      language: customerLanguage(settings.customer_language),
-      first:
-        setup.automations === undefined || !settings.whatsapp_connected_at
-          ? null
-          : { activate: setup.automations, used: (setup.used ??= []), connectedAt: settings.whatsapp_connected_at },
-    }),
+  const templatesBefore = setup.templates
+  await run(
+    'templates',
+    async () => {
+      const state = await submitStandardTemplates(graph, businessId, accountId, {
+        businessName: await nameForCustomers(businessId, settings.business_name),
+        language: customerLanguage(settings.customer_language),
+        first:
+          setup.automations === undefined || !settings.whatsapp_connected_at
+            ? null
+            : { activate: setup.automations, used: (setup.used ??= []), connectedAt: settings.whatsapp_connected_at },
+        names,
+      })
+      // Some templates only (one added since): the step's earlier outcome stands unless these failed.
+      return names && state === 'done' && templatesBefore !== undefined ? templatesBefore : state
+    },
+    Boolean(names),
   )
   await runConnectionHealthCheck(businessId).catch((error: unknown) => console.warn('[whatsapp] connection check after set-up failed', { businessId, error }))
   return setup
@@ -122,6 +130,53 @@ export async function submitLanguageTemplates(businessId: string): Promise<void>
   } catch (error) {
     if (error instanceof MetaNotConfiguredError || error instanceof SupersededError) return
     console.error('[whatsapp] could not submit the templates in the new language', { businessId, error })
+  }
+}
+
+/**
+ * The waitlist offer template alone, for a business connected before the
+ * waitlist existed: it goes to Meta and, once, into use for offers. Never
+ * throws (runs after the response).
+ */
+export async function submitWaitlistTemplate(businessId: string): Promise<void> {
+  await submitOneTemplate(businessId, 'hub_waitlist_offer')
+}
+
+/**
+ * The aftercare template alone ("Reserve it" / "No thanks"), for a business
+ * connected before it existed: it goes to Meta and, once, into the "after a
+ * visit" automation about products that has no template (which stays off).
+ * Never throws (runs after the response).
+ */
+export async function submitAftercareTemplate(businessId: string): Promise<void> {
+  await submitOneTemplate(businessId, 'hub_aftercare')
+}
+
+/**
+ * The wanted list's template alone ("Hold it" / "Not this one" / "Stop
+ * looking"), for a business connected before it existed: it goes to Meta (the
+ * app sends it by name to customers who asked to be told). Never throws (runs
+ * after the response).
+ */
+export async function submitWantedTemplate(businessId: string): Promise<void> {
+  await submitOneTemplate(businessId, 'hub_wanted_found')
+}
+
+/**
+ * The community's update template alone, for a business connected before it
+ * existed: it goes to Meta (community updates are campaigns that use it).
+ * Never throws (runs after the response).
+ */
+export async function submitCommunityTemplate(businessId: string): Promise<void> {
+  await submitOneTemplate(businessId, 'hub_community_update')
+}
+
+async function submitOneTemplate(businessId: string, name: string): Promise<void> {
+  try {
+    await setUpWhatsApp(businessId, { only: ['templates'], names: [name] })
+  } catch (error) {
+    if (error instanceof MetaNotConfiguredError || error instanceof SupersededError) return
+    console.error('[whatsapp] could not submit a standard template', { businessId, name, error })
   }
 }
 
@@ -206,8 +261,10 @@ async function submitStandardTemplates(
   graph: GraphClient,
   businessId: string,
   accountId: string,
-  { businessName, language, first }: { businessName: string; language: CustomerLanguage; first: FirstTime | null },
+  { businessName, language, first, names }: { businessName: string; language: CustomerLanguage; first: FirstTime | null; names?: string[] },
 ): Promise<StepState> {
+  // Asked for by name (the owner turned on what needs it): put to use where none is, also after a reconnection.
+  const asked = Boolean(names)
   const db = businessDb(businessId)
   /** Templates of one account must not be used with another. */
   const stillConnected = async () => {
@@ -262,9 +319,9 @@ async function submitStandardTemplates(
       }
     }
     await stillConnected()
-    await putToUse(businessId, id, template, first)
+    await putToUse(businessId, id, template, first, asked)
   }
-  const templates = hubTemplates(businessName, language)
+  const templates = hubTemplates(businessName, language).filter((template) => !names || names.includes(template.name))
   for (let i = 0; i < templates.length; i += TEMPLATES_AT_ONCE) await Promise.all(templates.slice(i, i + TEMPLATES_AT_ONCE).map(submit))
   await stillConnected()
   await adoptStandardTemplates(businessId) // those Meta approved at once
@@ -301,13 +358,16 @@ async function storeTemplate(businessId: string, template: MetaTemplate): Promis
 /**
  * Where the app uses it: in place of the same template of an account the
  * business had before. And where it uses none yet, once, when it connects for
- * the first time; later, "none" is its choice.
+ * the first time; later, "none" is its choice. A template asked for by name
+ * (the waitlist's offer, the aftercare message: the owner just turned on what
+ * needs it) also goes where none is, whenever it is asked for.
  */
 async function putToUse(
   businessId: string,
   templateId: string,
   { name, language, mapping, use }: ReturnType<typeof hubTemplates>[number],
   first: FirstTime | null,
+  asked = false,
 ): Promise<void> {
   const db = businessDb(businessId)
   const { data: gone, error } = await db.from('whatsapp_templates').select('id').eq('status', 'deleted').eq('name', name).eq('language', language)
@@ -321,6 +381,14 @@ async function putToUse(
   for (const type of use.routines ?? []) {
     const routines = () => db.from('automation_routines')
     if (goneIds.length > 0) check(await routines().update(patch).eq('type', type as 'birthday').in('template_id', goneIds))
+    // The aftercare template: for the "after a visit" automation about products (each business has one, made
+    // after it connected), once; it stays off until the owner turns it on.
+    if ('withProducts' in use && use.withProducts) {
+      if ((first && !first.used.includes(name)) || asked) {
+        check(await routines().update(patch).eq('type', type as 'birthday').eq('followup_config->>with_products', 'true').is('template_id', null))
+      }
+      continue
+    }
     if (first && !first.used.includes(name)) {
       check(
         await routines()
@@ -335,7 +403,12 @@ async function putToUse(
     const messages = () => db.from('appointment_messages')
     const event = use.appointmentEvent as 'booked'
     if (goneIds.length > 0) check(await messages().update(patch).eq('event', event).in('template_id', goneIds))
-    if (first && !first.used.includes(name)) check(await messages().update({ ...patch, is_active: first.activate }).eq('event', event).is('template_id', null))
+    // Once, where none is yet. Offers to the waitlist have their own switch (the waitlist, off until the business
+    // turns it on): their template is switched on with it.
+    if ((first && !first.used.includes(name)) || asked) {
+      const waitlist = event === ('waitlist_offer' as 'booked')
+      check(await messages().update({ ...patch, is_active: (first?.activate ?? false) || waitlist }).eq('event', event).is('template_id', null))
+    }
   }
   if (first && !first.used.includes(name)) first.used.push(name)
 }

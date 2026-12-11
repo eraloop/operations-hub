@@ -146,6 +146,9 @@ export type SocialPost = Tables<'social_posts'>
 export type FileRemoval = Pick<Tables<'file_removals'>, 'id' | 'business_id' | 'prefix' | 'attempts'>
 
 const MEDIA_BUCKET = 'whatsapp-media'
+/** Copies of a visit's photos made for posts (<business>/social/visits/<visit>) are in the public bucket. */
+const SOCIAL_BUCKET = 'social-media'
+const bucketOf = (prefix: string) => (/^[0-9a-f-]{36}\/social\//.test(prefix) ? SOCIAL_BUCKET : MEDIA_BUCKET)
 const FILES_PER_LIST = 100
 /** A Fapshi payment to ask about. */
 export interface PaymentToCheck {
@@ -556,7 +559,7 @@ export function createSupabaseJobStore(db: SupabaseClient<Database>): JobStore {
     },
 
     async removeFolder(prefix) {
-      const storage = db.storage.from(MEDIA_BUCKET)
+      const storage = db.storage.from(bucketOf(prefix))
       let removed = 0
       // What is removed is gone from the next list: start over until nothing is left.
       for (let round = 0; round < 100; round++) {

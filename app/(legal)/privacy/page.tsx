@@ -82,7 +82,11 @@ async function PrivacyPolicy({ searchParams }: Pick<PageProps<'/privacy'>, 'sear
             <strong>Customers of businesses</strong> (on the business’s behalf): name, phone number, WhatsApp ID, WhatsApp profile name or
             username, email address, birthday or other dates the business adds, tags and notes, and whether they agreed to marketing messages;
             their WhatsApp conversations with the business (messages, photos, documents and other files, and whether messages were delivered and
-            read); their appointments; the ratings and comments they give; and which campaigns were sent to them.
+            read); their appointments and visits, with what they bought and paid; the ratings and comments they give; and which campaigns were
+            sent to them. From the visits and bookings the app works out, for the business, how much each customer spent in the last 12 months,
+            their usual time between visits, when they may be leaving, and the smart groups they are in. When the business uses them: photos
+            its team takes before and after a customer&rsquo;s visit, notes about the customer&rsquo;s allergies or sensitivities (written with
+            their agreement), who usually serves them, and their loyalty card.
           </li>
           <li>
             <strong>Posts:</strong> the texts, photos and videos a business publishes on Facebook and Instagram, and the IDs Meta gives the
@@ -97,6 +101,50 @@ async function PrivacyPolicy({ searchParams }: Pick<PageProps<'/privacy'>, 'sear
             <strong>Payments to us:</strong> what a business paid for (its plan, extra messages or another amount we agreed), the amount, the
             dates, Fapshi’s transaction ID, who in the business started the payment, and the receipt. People pay on Fapshi’s page: their phone
             number and mobile money account go to Fapshi, not to us.
+          </li>
+          <li>
+            <strong>Deposits paid to a business:</strong> when a business asks its customers for a deposit online, the customer pays on Fapshi’s
+            page into the business’s own Fapshi account (the money never comes to us). We keep the amount, the deadline, whether and when it was
+            paid, by MTN Mobile Money or Orange Money, and Fapshi’s transaction ID; not the payer’s number or name. The business’s Fapshi keys
+            are kept encrypted on our servers.
+          </li>
+          <li>
+            <strong>Prepaid packages:</strong> when a customer buys a package of visits from a business (paid at the counter), we keep what it
+            covers, the price paid and how (cash, mobile money…), the payment reference the team enters, the visits it paid for and its last day,
+            so that the team can use it at checkout and the customer is told what is left.
+          </li>
+          <li>
+            <strong>Products set aside:</strong> when a customer asks a business to keep a product for them, or one particular item such as a
+            laptop (with a button in a message after their visit, with the assistant, or through the team), we keep the product or item, how
+            many, until when, who set it aside and whether it was picked up, so that the team has it ready; it is paid when picked up.
+          </li>
+          <li>
+            <strong>Items bought one by one:</strong> when a customer buys an item a business tracks individually (a laptop, a phone), we
+            keep which one it was (its serial number, condition and the price paid) and until when its warranty runs, with the purchase, so
+            that the business can honour the warranty.
+          </li>
+          <li>
+            <strong>Wanted lists:</strong> when a customer asks a business to tell them when something they want arrives (with the assistant,
+            or through the team), we keep what they look for (a model, a few words, a top price, a condition, and any note the team adds), until when, and the messages
+            sent to them about matching items with their answers, so that a matching item can be announced to them on WhatsApp; asking is
+            their agreement to these messages. A search ends after 60 days, when they say so, when they hold or buy an item they were told
+            about, when they stop marketing messages, or after three messages in a row without an answer (unless they wrote to the business
+            since). When a customer opts out of marketing messages, we note when, even if they had never agreed to them, so that no search
+            is added for them unless they ask again.
+          </li>
+          <li>
+            <strong>WhatsApp communities:</strong> when a customer joins a business’s community (by sending the join word to its WhatsApp
+            number and confirming with “Yes, join”, or added by the team when they had agreed to marketing messages), we keep that they are a
+            member, since when, how they joined (their confirmation, when and in what words, as their agreement) and when and how they left, so
+            that the business’s updates can be
+            sent to them one by one on WhatsApp. Joining turns their agreement to marketing messages on; replying STOP, or stopping marketing
+            messages in WhatsApp, ends their membership. Members never see each other’s numbers. The updates a business writes for its
+            community (their words and photo) are kept with the campaign and post that carried them.
+          </li>
+          <li>
+            <strong>Waitlists:</strong> when a customer asks to wait for a time on a full day (on WhatsApp, with the assistant, or through the
+            business’s team), we keep the day, the service, the part of the day that suits them, the times offered to them and their answers, so
+            that a time that opens up can be offered to them on WhatsApp. The wait ends with its day.
           </li>
           <li>
             <strong>Technical data:</strong> our hosting provider records requests to the app (such as IP address, time and page) to run and
@@ -116,16 +164,29 @@ async function PrivacyPolicy({ searchParams }: Pick<PageProps<'/privacy'>, 'sear
           We use this data only to provide the app to the business it belongs to: to show and send its messages, run the automations and
           campaigns it sets up, publish its posts and answer the comments it asks the app to answer. We keep each business’s data separate
           from every other business’s. We do not sell this
-          data, use it for advertising, build profiles of people with it, combine it across businesses, or use it to train artificial
-          intelligence.
+          data, use it for advertising, build profiles of people with it for anyone but the business they deal with, combine it across
+          businesses, or use it to train artificial intelligence.
         </p>
       </Section>
 
       <Section id="purposes" title="5. Why we use data">
         <ul>
           <li>
-            To provide the app: show and send messages, keep customer lists, send the reminders, campaigns and greetings a business sets up,
-            publish its posts, and send its private message to the people who comment its chosen words on a post.
+            To provide the app: show and send messages, keep customer lists, send the reminders, campaigns, greetings and messages after a
+            visit a business sets up, keep its customers&rsquo; loyalty cards (rewards earned and used), publish its posts, and send its
+            private message to the people who comment its chosen words on a post.
+          </li>
+          <li>
+            When a business turns on its WhatsApp assistant: to answer its customers’ messages automatically, on its behalf, and to book,
+            move or cancel their appointments when they ask (see section 6).
+          </li>
+          <li>
+            To show a business simple facts about its own customers, worked out from its own records of their visits and bookings: how much
+            each one spent in the last 12 months, how often they usually come back, and when one may be leaving. The business can group its
+            customers by these facts, and the app uses the groups to choose who gets the campaigns and automatic messages the business sets
+            up (only customers who agreed to marketing messages, and they can stop them at any time). The facts are used for nothing else:
+            no decision with legal or similarly significant effects is made from them, and no artificial intelligence is used to work them
+            out.
           </li>
           <li>To bill businesses for their plan, give receipts and remind owners before a paid plan ends.</li>
           <li>To keep accounts secure and the service running: sign-in, preventing misuse, fixing problems.</li>
@@ -157,12 +218,24 @@ async function PrivacyPolicy({ searchParams }: Pick<PageProps<'/privacy'>, 'sear
             recipient’s email address and the email.
           </li>
           <li>
-            <strong>Fapshi</strong>, which takes payments to us by MTN Mobile Money and Orange Money: it receives the amount, our reference for
-            the payment, and what the person paying gives it on its page, under its own{' '}
+            <strong>Fapshi</strong>, which takes payments to us by MTN Mobile Money and Orange Money, and the deposits of a business that uses
+            its own Fapshi account: it receives the amount, the reference of the payment, and what the person paying gives it on its page, under
+            its own{' '}
             <a href="https://fapshi.com" target="_blank" rel="noreferrer">
               terms and privacy policy
             </a>
             .
+          </li>
+          <li>
+            <strong>Anthropic</strong>, only for a business that turns on its WhatsApp assistant or asks for AI-written posts: to write an
+            answer, the customer’s recent messages in that chat (text and photos), their name, visits, bookings, prepaid packages and products
+            set aside with the business, and the business’s catalog and notes go to Anthropic’s Claude API; to write a post, the post’s photos (the business’s own, or a
+            customer’s visit photos they agreed to share) and the business’s words, catalog and notes. Anthropic handles them for us as a service provider; under its commercial terms it does not use them
+            to train its models, and keeps them only for a limited time (see{' '}
+            <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noreferrer">
+              Anthropic’s privacy policy
+            </a>
+            ). The assistant tells customers it is automatic, and a person from the business can take over at any time.
           </li>
           <li>
             <strong>The business itself</strong> and the people it adds to its team.
@@ -187,6 +260,15 @@ async function PrivacyPolicy({ searchParams }: Pick<PageProps<'/privacy'>, 'sear
           <li>When a business leaves the app, we delete all of its data: customers, conversations, files, posts, settings and the access tokens Meta gave it. The sign-in accounts of its people are deleted too, unless they also work for another business in the app.</li>
           <li>Copies can remain in our providers’ backups for a limited time, until they are overwritten.</li>
           <li>Comments a post answered, and how the answer went, are deleted after 90 days.</li>
+          <li>Records of the assistant’s answers (when, the outcome and the cost, not the messages, which stay in the chat) are deleted after 90 days.</li>
+          <li>The facts worked out about a customer (spending, usual rhythm, risk of leaving) are worked out again every night and are deleted with the customer.</li>
+          <li>
+            Photos of a customer&rsquo;s visits and their care notes are kept privately for the business&rsquo;s team. Care notes are never sent to
+            the AI provider or to Meta. A photo is used in a post only when the customer agreed (the team notes who recorded it and when), and
+            only after someone in the business makes and checks that post; for it, the photo is copied with the post. Photos are deleted when the
+            team removes them or with the customer. When the customer withdraws their agreement, or is deleted, the posts not yet published
+            are deleted with the copies; posts already published are marked for the business to take down on the platforms.
+          </li>
           <li>
             Payment records and receipts are kept as long as accounting law requires, also after a business leaves the app (with its name
             only).

@@ -134,7 +134,7 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
           <Card>
             <CardHeader className="pb-2">
               <CardDescription className="flex items-center gap-1.5">
-                <TrendingUpIcon className="size-4" />
+                <TrendingUpIcon className="size-4 text-tertiary" />
                 Collected revenue
               </CardDescription>
               <CardTitle className="text-2xl tabular-nums">{formatXaf(report.totalRevenue)}</CardTitle>
@@ -144,6 +144,11 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
               <span>
                 Services {formatXaf(report.serviceRevenue)} · Products {formatXaf(report.productRevenue)}
               </span>
+              {report.packagesSold > 0 ? (
+                <span>
+                  Includes {report.packagesSold} prepaid package{report.packagesSold === 1 ? '' : 's'} sold: {formatXaf(report.packageRevenue)}
+                </span>
+              ) : null}
             </CardContent>
           </Card>
         ) : null}
@@ -151,7 +156,7 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
-              <ScissorsIcon className="size-4" />
+              <ScissorsIcon className="size-4 text-tertiary" />
               Honored visits
             </CardDescription>
             <CardTitle className="text-2xl tabular-nums">{report.completedVisits}</CardTitle>
@@ -169,7 +174,7 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
-              <RepeatIcon className="size-4" />
+              <RepeatIcon className="size-4 text-tertiary" />
               Client retention
             </CardDescription>
             <CardTitle className="text-2xl tabular-nums">{repeatPct}%</CardTitle>
@@ -182,7 +187,7 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
-              <ClockIcon className="size-4" />
+              <ClockIcon className="size-4 text-tertiary" />
               Floor speed
             </CardDescription>
             <CardTitle className="text-2xl tabular-nums">
@@ -200,7 +205,7 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
           <Card>
             <CardHeader className="pb-2">
               <CardDescription className="flex items-center gap-1.5">
-                <UsersIcon className="size-4" />
+                <UsersIcon className="size-4 text-tertiary" />
                 Appointments
               </CardDescription>
               <CardTitle className="text-2xl tabular-nums">{report.appointmentsSummary.total}</CardTitle>
@@ -442,7 +447,7 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
                   <span className="text-xs text-muted-foreground">{w.day}</span>
                   <span className="font-semibold tabular-nums">{w.count}</span>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                    <div className="h-full bg-primary" style={{ width: `${Math.round((w.count / maxWeekday) * 100)}%` }} />
+                    <div className="h-full bg-tertiary" style={{ width: `${Math.round((w.count / maxWeekday) * 100)}%` }} />
                   </div>
                 </div>
               ))}
@@ -453,7 +458,7 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
                 <div key={h.label} className="flex items-center gap-3">
                   <span className="w-36 text-xs text-muted-foreground">{h.label}</span>
                   <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full bg-primary" style={{ width: `${Math.round((h.count / maxPeak) * 100)}%` }} />
+                    <div className="h-full bg-tertiary" style={{ width: `${Math.round((h.count / maxPeak) * 100)}%` }} />
                   </div>
                   <span className="w-8 text-right text-xs font-medium tabular-nums">{h.count}</span>
                 </div>

@@ -2,6 +2,7 @@
 
 import {
   BarChart3Icon,
+  BotIcon,
   CalendarDaysIcon,
   ClipboardCheckIcon,
   CreditCardIcon,
@@ -51,6 +52,7 @@ const NAV: NavItem[] = [
   { title: 'Overview', href: '/', icon: LayoutDashboardIcon },
   { title: 'Analytics', href: '/analytics', icon: BarChart3Icon },
   { title: 'Inbox', href: '/inbox', icon: MessagesSquareIcon, badge: 'unread' },
+  { title: 'Assistant', href: '/assistant', icon: BotIcon },
   { title: 'Contacts', href: '/contacts', icon: UsersIcon },
   { title: 'Visits', href: '/visits', icon: ClipboardCheckIcon, badge: 'visits' },
   { title: 'Appointments', href: '/appointments', icon: CalendarDaysIcon },
@@ -62,6 +64,11 @@ const NAV: NavItem[] = [
   { title: 'Plan & billing', href: '/billing', icon: CreditCardIcon },
   { title: 'Settings', href: '/settings', icon: SettingsIcon },
 ]
+
+const NEW_COUNT =
+  'bg-sidebar-primary font-semibold text-sidebar-primary-foreground tabular-nums peer-hover/menu-button:text-sidebar-primary-foreground peer-data-active/menu-button:text-sidebar-primary-foreground'
+const PROBLEM_COUNT =
+  'bg-red-600 font-semibold text-white tabular-nums peer-hover/menu-button:text-white peer-data-active/menu-button:text-white'
 
 const isActive = (pathname: string | null, href: string) =>
   pathname !== null && (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`))
@@ -158,7 +165,7 @@ function UnreadBadge() {
   })
   if (count === 0) return null
   return (
-    <SidebarMenuBadge className="tabular-nums" aria-label={`${count} unread`}>
+    <SidebarMenuBadge className={NEW_COUNT} aria-label={`${count} unread`}>
       {count > 99 ? '99+' : count}
     </SidebarMenuBadge>
   )
@@ -175,7 +182,7 @@ function FloorVisitsBadge() {
   })
   if (count === 0) return null
   return (
-    <SidebarMenuBadge className="tabular-nums" aria-label={`${count} on floor`}>
+    <SidebarMenuBadge className={NEW_COUNT} aria-label={`${count} on floor`}>
       {count > 99 ? '99+' : count}
     </SidebarMenuBadge>
   )
@@ -193,7 +200,7 @@ function AttentionBadge() {
   })
   if (count === 0) return null
   return (
-    <SidebarMenuBadge className="bg-destructive/10 text-destructive tabular-nums" aria-label={`${count} need attention`}>
+    <SidebarMenuBadge className={PROBLEM_COUNT} aria-label={`${count} need attention`}>
       {count > 99 ? '99+' : count}
     </SidebarMenuBadge>
   )
@@ -207,7 +214,7 @@ function FailedPostsBadge() {
   })
   if (count === 0) return null
   return (
-    <SidebarMenuBadge className="bg-destructive/10 text-destructive tabular-nums" aria-label={`${count} failed`}>
+    <SidebarMenuBadge className={PROBLEM_COUNT} aria-label={`${count} failed`}>
       {count > 99 ? '99+' : count}
     </SidebarMenuBadge>
   )

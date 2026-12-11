@@ -11,13 +11,19 @@ import { requireStaff } from '@/lib/auth'
 import { getAppointmentSettings, listAvailability } from '@/lib/data/appointments'
 import { renderTime } from '@/lib/server/clock'
 import { requestOrigin } from '@/lib/server/origin'
+import { supabaseAdmin } from '@/lib/server/supabase-admin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { AvailabilityEditor } from '../_components/availability-editor'
 import { BookingSettingsForm } from '../_components/booking-settings-form'
 import { ClosedDates } from '../_components/closed-dates'
+import { DepositSettings } from '../_components/deposit-settings'
+import { WaitlistSettings, type OfferTemplateState } from '../_components/waitlist-settings'
 
 export const metadata: Metadata = { title: 'Availability' }
+
+/** Turning the waitlist on may send its template to Meta, after the response. */
+export const maxDuration = 60
 
 export default function AvailabilityPage() {
   return (
@@ -36,7 +42,39 @@ export default function AvailabilityPage() {
 async function Availability() {
   const user = await requireStaff()
   const supabase = await createSupabaseServerClient()
-  const [settings, origin] = await Promise.all([getAppointmentSettings(supabase), requestOrigin()])
+  const [settings, origin, depositRes, depositSettingsRes, offerMessageRes] = await Promise.all([
+    getAppointmentSettings(supabase),
+    requestOrigin(),
+    supabase.from('deposit_accounts').select('mode, service_name, connected_at, disconnected_at, keys_problem').maybeSingle(),
+    supabase.from('business_settings').select('deposits_online, deposit_pay_minutes, deposit_release, waitlist_enabled, waitlist_offer_minutes').single(),
+    supabase.from('appointment_messages').select('is_active, template:whatsapp_templates(status)').eq('event', 'waitlist_offer').maybeSingle(),
+  ])
+  const offerMessage = offerMessageRes.data
+  const offerStatus = offerMessage?.template?.status
+  const offerTemplate: OfferTemplateState = !offerMessage?.template
+    ? 'none'
+    : !offerMessage.is_active
+      ? 'off'
+      : offerStatus === 'approved'
+        ? 'ready'
+        : offerStatus === 'pending' || offerStatus === 'in_appeal'
+          ? 'pending'
+          : 'problem'
+  // The webhook address names the business to Fapshi: owners only, read by the server.
+  const webhookToken =
+    depositRes.data && user.role === 'owner'
+      ? ((await supabaseAdmin().from('deposit_accounts').select('webhook_token').eq('business_id', user.business.id).maybeSingle()).data?.webhook_token ?? null)
+      : null
+  const depositAccount = depositRes.data
+    ? {
+        mode: depositRes.data.mode === 'live' ? ('live' as const) : ('sandbox' as const),
+        serviceName: depositRes.data.service_name,
+        webhookUrl: webhookToken ? `${origin}/api/webhooks/fapshi/deposits/${webhookToken}` : null,
+        connectedAt: depositRes.data.connected_at,
+        disconnecting: depositRes.data.disconnected_at !== null,
+        keysProblem: depositRes.data.keys_problem,
+      }
+    : null
   const { rules, closed } = await listAvailability(supabase, settings.timezone)
   const today = localTime(renderTime(), settings.timezone).date
   const bookingUrl = `${origin}/book/${settings.checkin_slug}`
@@ -77,6 +115,37 @@ async function Availability() {
         </CardHeader>
         <CardContent>
           <BookingSettingsForm settings={settings} bookingUrl={bookingUrl} canEdit={user.role === 'owner'} />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Online deposits</CardTitle>
+          <CardDescription>Fewer no-shows: a deposit paid to your own Fapshi account holds the booking.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DepositSettings
+            account={depositAccount}
+            settings={
+              depositSettingsRes.data ?? { deposits_online: false, deposit_pay_minutes: 120, deposit_release: true }
+            }
+            canEdit={user.role === 'owner'}
+          />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Waitlist</CardTitle>
+          <CardDescription>Fill the times that open up: customers wait for a full day and get the first free time offered on WhatsApp.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <WaitlistSettings
+            settings={{
+              waitlist_enabled: depositSettingsRes.data?.waitlist_enabled ?? false,
+              waitlist_offer_minutes: depositSettingsRes.data?.waitlist_offer_minutes ?? 20,
+            }}
+            template={offerTemplate}
+            canEdit={user.role === 'owner'}
+          />
         </CardContent>
       </Card>
     </>

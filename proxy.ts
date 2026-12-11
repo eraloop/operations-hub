@@ -11,6 +11,7 @@ const PUBLIC_PREFIXES = [
   '/contact',
   '/book',
   '/check-in',
+  '/deposit',
   '/api/media',
   '/tiktok-developers-site-verification.txt',
   '/.well-known',

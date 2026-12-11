@@ -3,6 +3,9 @@
 import { refresh } from 'next/cache'
 import { z } from 'zod'
 
+import { PACKAGE_REFUSALS } from '@/lib/packages/format'
+import { UNIT_REFUSALS } from '@/lib/units/format'
+
 import { minutesOf } from '@/lib/appointments/calendar'
 import type { AppointmentEvent } from '@/lib/appointments/messages'
 import { authorize, isActionResult } from '@/lib/auth'
@@ -38,6 +41,8 @@ const appointmentSchema = z.object({
   quotedPrice: z.number().int().min(0).max(100_000_000).nullable().optional(),
   depositAmount: z.number().int().min(0).max(100_000_000).nullable().optional(),
   depositPaid: z.boolean().optional(),
+  /** The deposit as the form started: unchanged fields are not written back. */
+  depositWas: z.object({ amount: z.number().int().nullable(), paid: z.boolean() }).optional(),
   /** Business-local "YYYY-MM-DDTHH:mm". */
   startLocal: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Choose the date and time'),
   durationMins: z.number().int().min(5, 'At least 5 minutes').max(480, 'At most 8 hours'),
@@ -78,12 +83,13 @@ export async function saveAppointment(input: AppointmentInput): Promise<ActionRe
   if (!start) return fail('Choose the date and time.', { startLocal: 'Choose the date and time' })
   const end = new Date(start.getTime() + durationMins * 60_000)
   const times = { start_time: start.toISOString(), end_time: end.toISOString() }
+  const was = parsed.data.depositWas
   const extraFields = {
     catalog_item_id: catalogItemId ?? null,
     assigned_to: assignedTo ?? null,
     quoted_price: quotedPrice ?? null,
-    deposit_amount: depositAmount ?? null,
-    deposit_paid: depositPaid ?? false,
+    ...(!id || !was || (depositAmount ?? null) !== was.amount ? { deposit_amount: depositAmount ?? null } : {}),
+    ...(!id || !was || (depositPaid ?? false) !== was.paid ? { deposit_paid: depositPaid ?? false } : {}),
   }
 
   if (id) {
@@ -94,7 +100,10 @@ export async function saveAppointment(input: AppointmentInput): Promise<ActionRe
       .from('appointments')
       .update({ ...times, service_name: serviceName || null, notes: notes || null, ...extraFields })
       .eq('id', id)
-    if (error) return fail(error.code === '23P01' ? OVERLAP : error.message, error.code === '23P01' ? { startLocal: 'Slot at capacity or staff busy' } : undefined)
+    if (error) {
+      if (error.code === '23P01') return fail(OVERLAP, { startLocal: 'Slot at capacity or staff busy' })
+      return fail(`${error.message}.`)
+    }
     const moved = Date.parse(before.start_time) !== start.getTime()
     const told = moved && parsed.data.notify && (before.status === 'pending' || before.status === 'confirmed') ? ` ${await notify(supabase, id, 'rescheduled')}` : ''
     refresh()
@@ -145,7 +154,13 @@ export async function setAppointmentStatus(appointmentId: string, status: Appoin
   if (before.status === status) return ok()
 
   const { error } = await supabase.from('appointments').update({ status }).eq('id', id.data)
-  if (error) return fail(error.code === '23P01' ? `${OVERLAP} Move it to a free time first.` : error.message)
+  if (error) {
+    if (error.code === '23P01') return fail(`${OVERLAP} Move it to a free time first.`)
+    // Completing it completes its visit: a package or a unit on it may be refused.
+    const refusal = error.hint ? (PACKAGE_REFUSALS[error.hint] ?? UNIT_REFUSALS[error.hint]) : undefined
+    if (refusal) return fail(`${refusal} Open the visit's checkout (Visits) to complete it.`)
+    return fail(error.message)
+  }
 
   let told = ''
   if (tellCustomer && status === 'confirmed' && before.status === 'pending') told = ` ${await notify(supabase, id.data, 'booked')}`

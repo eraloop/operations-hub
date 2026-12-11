@@ -32,12 +32,12 @@ export function PlatformSidebar({ back, user }: { back: string | null; user: Rea
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<Link href="/clients" />}>
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                 <LayersIcon className="size-4" />
               </div>
               <div className="grid flex-1 text-left leading-tight">
                 <span className="truncate font-semibold">Platform</span>
-                <span className="truncate text-xs text-muted-foreground">Operations Hub</span>
+                <span className="truncate text-xs opacity-70">Operations Hub</span>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>

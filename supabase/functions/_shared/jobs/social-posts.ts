@@ -15,6 +15,7 @@ import {
 } from '../channels/tiktok.ts'
 import { buildBlogPostPayload, publishToWebsite } from '../channels/website.ts'
 import { MetaApiError, type GraphClient } from '../meta/graph.ts'
+import { captionFor } from '../social-captions.ts'
 import {
   createInstagramContainer,
   getInstagramContainerStatus,
@@ -256,7 +257,7 @@ async function publishPost(
       const pageId = connection?.credentials.facebookPageId
       if (!pageId) throw new Error('No Facebook Page is connected (Settings)')
       const page = await repeatable(facebook(graph, pageId))
-      patch.fb_post_id = (await publishFacebookPost(page, pageId, { message: post.caption, mediaUrls: post.media_urls })).id
+      patch.fb_post_id = (await publishFacebookPost(page, pageId, { message: captionFor(post, 'facebook') || null, mediaUrls: post.media_urls })).id
       facebookDone = true
     } catch (error) {
       fail('Facebook', error)
@@ -287,7 +288,7 @@ async function publishPost(
 
       let containerId = post.ig_container_id
       if (!containerId) {
-        containerId = await repeatable(createInstagramContainer(graph, igUserId, { caption: post.caption, mediaUrls: post.media_urls }))
+        containerId = await repeatable(createInstagramContainer(graph, igUserId, { caption: captionFor(post, 'instagram') || null, mediaUrls: post.media_urls }))
         patch.ig_container_id = containerId
       }
 
@@ -335,7 +336,7 @@ async function publishPost(
           publishId = await startTikTokVideoUpload(
             token,
             {
-              caption: post.caption ?? '',
+              caption: captionFor(post, 'tiktok'),
               privacyLevel: channels.tiktokPrivacyLevel,
               videoUrl: videos[0],
             },
@@ -345,7 +346,7 @@ async function publishPost(
           publishId = await startTikTokPhotoPost(
             token,
             {
-              caption: post.caption ?? '',
+              caption: captionFor(post, 'tiktok'),
               privacyLevel: channels.tiktokPrivacyLevel,
               photoUrls: post.media_urls.map((u) => proxiedMediaUrl(u, channels.siteUrl)),
             },
@@ -409,9 +410,9 @@ async function publishPost(
             token,
             {
               authorUrn,
-              commentary: (post.caption ?? '').slice(0, 3000),
+              commentary: captionFor(post, 'linkedin').slice(0, 3000),
               videoUrn,
-              videoTitle: post.blog_title || (post.caption ?? '').split('\n')[0] || 'Video',
+              videoTitle: post.blog_title || captionFor(post, 'linkedin').split('\n')[0] || 'Video',
             },
             ctx.fetch,
           )
@@ -434,7 +435,7 @@ async function publishPost(
           token,
           {
             authorUrn,
-            commentary: (post.caption ?? '').slice(0, 3000),
+            commentary: captionFor(post, 'linkedin').slice(0, 3000),
             imageUrns,
           },
           ctx.fetch,
