@@ -6,3 +6,5 @@
 .vercel
 .next
 node_modules
+/tests
+/.github

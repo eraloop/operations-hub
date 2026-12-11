@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 
 import { NavUserMenu } from '@/components/nav-user-menu'
 import { PlatformSidebar } from '@/components/platform-sidebar'
+import { ReleaseNotice } from '@/components/release-notice'
 import { ShellSkeleton } from '@/components/shell-skeleton'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { requirePlatformAdmin } from '@/lib/auth'
@@ -20,7 +21,12 @@ async function Shell({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider>
       <PlatformSidebar back={user.business?.name ?? null} user={<NavUserMenu email={user.email ?? 'Signed in'} role="platform admin" />} />
-      <SidebarInset>{children}</SidebarInset>
+      <SidebarInset>
+        <Suspense fallback={null}>
+          <ReleaseNotice />
+        </Suspense>
+        {children}
+      </SidebarInset>
     </SidebarProvider>
   )
 }

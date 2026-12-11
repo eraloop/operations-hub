@@ -1,4 +1,15 @@
+import { readdirSync } from "node:fs";
+import path from "node:path";
+
 import type { NextConfig } from "next";
+
+/** The latest database migration this build is made with (/api/health compares the database with it). */
+const schemaVersion =
+  readdirSync(path.join(process.cwd(), "supabase", "migrations"))
+    .filter((file) => /^\d+_[\w-]+\.sql$/.test(file))
+    .sort()
+    .at(-1)
+    ?.split("_")[0] ?? "";
 
 /**
  * Sent with every response. No page is meant to be shown inside another
@@ -25,6 +36,8 @@ const nextConfig: NextConfig = {
   // Development only: the deployed app ignores it.
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "172.*.*.*", "*.local"],
   poweredByHeader: false,
+  // The commit is given by the release (--build-env) or by Vercel's own deploys.
+  env: { HUB_SCHEMA_VERSION: schemaVersion, HUB_COMMIT: process.env.HUB_COMMIT ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "" },
   // What actions are called with may be secret (passwords, access tokens, codes).
   logging: { serverFunctions: false },
   headers() {

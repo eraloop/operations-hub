@@ -16,7 +16,7 @@
 // Answers, generated secrets and progress are kept in .env.setup (git-ignored),
 // so running it again skips what is done and picks up where it stopped.
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { isSupportedCountry, parsePhoneNumberFromString } from 'libphonenumber-js'
@@ -24,6 +24,7 @@ import { isSupportedCountry, parsePhoneNumberFromString } from 'libphonenumber-j
 import { graphApi, pickApiKeys, supabaseManagement, vercelApi } from './clients.mjs'
 import { readEnvFile, updateEnvFile } from './env-file.mjs'
 import { createHttp, HttpError } from './http.mjs'
+import { applyMigrations, migrationFiles, vaultSql } from '../db/migrate.mjs'
 import { addLanguageKeywords, customerLanguage, isCustomerLanguage, LANGUAGE_KEYWORDS } from '../../lib/customer-language.mjs'
 import { DATA_DELETION_CALLBACK_PATH, LEGAL_PATHS, TERMS_VERSION } from '../../lib/legal/constants.mjs'
 import { hubTemplates, templateVariables } from '../../lib/whatsapp/standard-templates.mjs'
@@ -681,27 +682,9 @@ export async function runSetup({ cwd, env, fetch, exec, prompt, log, sleep = (ms
 
   async function migrateDatabase(sb) {
     say.step('Supabase: database')
-    // The Supabase CLI's own bookkeeping table, so `supabase db push` agrees later.
-    await sb.execute(
-      'create schema if not exists supabase_migrations;\ncreate table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);',
-    )
-    const applied = new Set((await sb.rows('select version from supabase_migrations.schema_migrations')).map((row) => String(row.version)))
-    const files = readdirSync(join(cwd, 'supabase', 'migrations'))
-      .filter((file) => /^\d+_[\w-]+\.sql$/.test(file))
-      .sort()
-    let count = 0
-    for (const file of files) {
-      const version = file.slice(0, file.indexOf('_'))
-      if (applied.has(version)) continue
-      const sql = readFileSync(join(cwd, 'supabase', 'migrations', file), 'utf8')
-      // Sent as one request: the migration and its bookkeeping row commit together or not at all.
-      await sb.execute(
-        `${sql}\n;\ninsert into supabase_migrations.schema_migrations (version, name, statements) values (${sqlText(version)}, ${sqlText(file.slice(version.length + 1, -4))}, '{}');`,
-      )
-      say.ok(`Applied ${file}`)
-      count++
-    }
-    if (!count) say.ok(`All ${files.length} migrations already applied`)
+    const folder = join(cwd, 'supabase', 'migrations')
+    const done = await applyMigrations({ execute: sb.execute, rows: sb.rows, folder, applied: (file) => say.ok(`Applied ${file}`) })
+    if (!done.length) say.ok(`All ${migrationFiles(folder).length} migrations already applied`)
   }
 
   // -------------------------------------------------------------------------
@@ -750,14 +733,7 @@ export async function runSetup({ cwd, env, fetch, exec, prompt, log, sleep = (ms
   async function configureWorker(sb) {
     say.step('Supabase: background jobs')
     // pg_cron calls the worker with these (see private.invoke_worker in the first migration).
-    const upsert = (name, value) => `
-  select s.id into v_id from vault.secrets s where s.name = ${sqlText(name)};
-  if v_id is null then perform vault.create_secret(${sqlText(value)}, ${sqlText(name)}); else perform vault.update_secret(v_id, ${sqlText(value)}); end if;`
-    await sb.execute(`do $setup$
-declare v_id uuid;
-begin${upsert('project_url', sb.url)}${upsert('worker_secret', get('WORKER_SECRET'))}
-end
-$setup$;`)
+    await sb.execute(vaultSql({ project_url: sb.url, worker_secret: get('WORKER_SECRET') }))
     await sb.api.setSecrets(sb.ref, [{ name: 'WORKER_SECRET', value: get('WORKER_SECRET') }])
     say.info('Deploying the background worker (a minute or two)…')
     const result = await exec(
@@ -885,14 +861,14 @@ ${token('whatsapp_token')}${meta.page || meta.instagram ? `\n${token('social_tok
     await site.vercel.upsertEnv(site.project.id, [
       { key: 'NEXT_PUBLIC_SUPABASE_URL', value: sb.url, type: 'plain', target: targets },
       { key: 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', value: sb.keys.publishable, type: 'plain', target: targets },
-      { key: 'SUPABASE_SERVICE_ROLE_KEY', value: sb.keys.secret, type: 'encrypted', target: targets },
+      { key: 'SUPABASE_SERVICE_ROLE_KEY', value: sb.keys.secret, type: 'encrypted', target: ['production'] },
       { key: 'SITE_URL', value: site.siteUrl, type: 'plain', target: ['production'] },
       // pg_cron calls the app with it (plan reminders); the reminders go out through Gmail.
-      { key: 'WORKER_SECRET', value: get('WORKER_SECRET'), type: 'encrypted', target: targets },
+      { key: 'WORKER_SECRET', value: get('WORKER_SECRET'), type: 'encrypted', target: ['production'] },
       ...(get('GMAIL_USER') && get('GMAIL_APP_PASSWORD')
         ? [
             { key: 'GMAIL_USER', value: get('GMAIL_USER'), type: 'plain', target: targets },
-            { key: 'GMAIL_APP_PASSWORD', value: get('GMAIL_APP_PASSWORD').replace(/\s+/g, ''), type: 'encrypted', target: targets },
+            { key: 'GMAIL_APP_PASSWORD', value: get('GMAIL_APP_PASSWORD').replace(/\s+/g, ''), type: 'encrypted', target: ['production'] },
           ]
         : []),
     ])
@@ -1199,6 +1175,8 @@ update public.business_settings -- the platform's own terms, accepted by the one
     await storeAi(sb)
     // Once the app is online (a full run saved SITE_URL), sign-in links keep going there.
     const siteUrl = get('SITE_URL') ?? 'http://localhost:3000'
+    // Only where none is recorded: an address changed in the app (Meta app page) stays.
+    await rememberSiteUrl(sb, siteUrl, { keep: true })
     await configureAuth(sb, siteUrl)
     await inviteOwner(sb)
     say.step('Supabase is ready')
@@ -1263,15 +1241,9 @@ select public.set_ai_secret(${sqlText(key)}) where true${unless};`)
   }
 
   /** pg_cron calls the app for what it sends by email (plan reminders): its address, in Vault. */
-  async function rememberSiteUrl(sb, siteUrl) {
+  async function rememberSiteUrl(sb, siteUrl, { keep = false } = {}) {
     if (!/^https:\/\//.test(siteUrl)) return
-    await sb.execute(`do $setup$
-declare v_id uuid;
-begin
-  select s.id into v_id from vault.secrets s where s.name = 'site_url';
-  if v_id is null then perform vault.create_secret(${sqlText(siteUrl)}, 'site_url'); else perform vault.update_secret(v_id, ${sqlText(siteUrl)}); end if;
-end
-$setup$;`)
+    await sb.execute(vaultSql({ site_url: siteUrl }, { keep }))
   }
 
   /** Your company on the legal pages, and your business without its WhatsApp number yet. */

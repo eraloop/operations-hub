@@ -7,7 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "setup": "node scripts/setup/index.mjs"
+    "setup": "node scripts/setup/index.mjs",
+    "release:setup": "node scripts/release/setup.mjs",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "npm run test:migrations && npm run test:unit && npm run test:sql",
+    "test:unit": "node tests/run-unit.mjs",
+    "test:sql": "node tests/sql/run.mjs",
+    "test:migrations": "node scripts/db/check-migrations.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

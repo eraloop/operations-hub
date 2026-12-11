@@ -5,6 +5,7 @@ import { BusinessProvider } from '@/components/business-provider'
 import { BusinessSwitcher } from '@/components/business-switcher'
 import { NavUserMenu } from '@/components/nav-user-menu'
 import { PlanNotice } from '@/components/plan-notice'
+import { ReleaseNotice } from '@/components/release-notice'
 import { ShellSkeleton } from '@/components/shell-skeleton'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { isPlatformAdmin, requireStaff, type StaffUser } from '@/lib/auth'
@@ -36,6 +37,11 @@ async function Shell({ children }: { children: React.ReactNode }) {
           admin={admin}
         />
         <SidebarInset>
+          {admin ? (
+            <Suspense fallback={null}>
+              <ReleaseNotice />
+            </Suspense>
+          ) : null}
           {usable ? (
             <Suspense fallback={null}>
               <PlanNotice />

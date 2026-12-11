@@ -5951,6 +5951,12 @@ export type Database = {
         }
         Returns: undefined
       }
+      release_health: {
+        Args: {
+          p_worker_secret_sha256?: string
+        }
+        Returns: Json
+      }
       wanted_alert_ready: {
         Args: {
           p_alert_id: string

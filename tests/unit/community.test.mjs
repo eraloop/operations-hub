@@ -1,0 +1,332 @@
+// The WhatsApp community (step 11a): the join words and texts, a join answered on WhatsApp, the routing around the
+// booking list and the assistant, and the team's actions, with doubles (npm run test:unit).
+import assert from 'node:assert/strict'
+import { before, beforeEach, describe, test } from 'node:test'
+
+import { COMMUNITY_TEXTS, communityName, decodeJoinReply, encodeJoinReply, isJoinWord, joinLink, joinWord, joinWordLanguage, leaveWord } from '@/lib/community/format'
+
+import { reset, state } from '../mocks/state.mjs'
+import { forgetSent } from '../mocks/whatsapp-outbox.mjs'
+
+const BIZ = '0b000000-0000-4000-8000-0000000000b1'
+const CONTACT = 'c7c00000-0000-4000-8000-000000000001'
+const MESSAGE = 'e1000000-0000-4000-8000-000000000001'
+const text = (content) => ({ wamid: 'wamid.in', type: 'text', content, reply: null })
+const tap = (id, title) => ({ wamid: 'wamid.tap', type: 'interactive', content: title, reply: { kind: 'button', id, title, data: null } })
+
+describe('the join words and what members read', () => {
+  test('the whole message, case, accents and punctuation ignored (as the database)', () => {
+    for (const yes of ['JOIN', ' join! ', 'Rejoindre.', 'REJOINDRE', 'réjoindre']) assert.equal(isJoinWord(yes), true, yes)
+    for (const no of ['join us', 'joined', '', null, 'STOP', 'I want to join']) assert.equal(isJoinWord(no), false, String(no))
+  })
+
+  test('the buttons under the question carry the answer and the language of the word sent', () => {
+    assert.equal(encodeJoinReply('yes', 'fr'), 'join:y:fr')
+    assert.deepEqual(decodeJoinReply('join:n:en'), { answer: 'no', language: 'en' })
+    assert.equal(decodeJoinReply('join:y:de'), null)
+    assert.equal(decodeJoinReply('want:h:x'), null)
+    assert.equal(joinWordLanguage('Rejoindre !'), 'fr')
+    assert.equal(joinWordLanguage('join'), 'en')
+    for (const language of ['en', 'fr']) {
+      for (const title of [COMMUNITY_TEXTS[language].yes, COMMUNITY_TEXTS[language].no]) assert.ok(title.length <= 20, title)
+    }
+  })
+
+  test('the question names the business, and the community when it has its own name', () => {
+    assert.equal(
+      COMMUNITY_TEXTS.en.ask('Laptop Club', 'Laptops L', 'STOP'),
+      'Would you like to join Laptop Club (Laptops L) and get its news and offers here on WhatsApp? You can leave at any time by replying STOP.',
+    )
+    assert.match(COMMUNITY_TEXTS.fr.ask('Laptops L', 'Laptops L', 'ARRET'), /^Voulez-vous rejoindre Laptops L et recevoir/)
+    assert.match(COMMUNITY_TEXTS.fr.invite('Ama Beauty', 'l', 'REJOINDRE', 'STOP'), /offres d’Ama Beauty/)
+    assert.match(COMMUNITY_TEXTS.fr.invite('Laptops L', 'l', 'REJOINDRE', 'STOP'), /offres de Laptops L/)
+  })
+
+  test('the link fills in the word in the business’s language; none without a number', () => {
+    assert.equal(joinWord('en'), 'JOIN')
+    assert.equal(joinWord('fr'), 'REJOINDRE')
+    assert.equal(joinLink('+237 6 70 00 01 01', 'en'), 'https://wa.me/237670000101?text=JOIN')
+    assert.equal(joinLink('+237670000101', 'fr'), 'https://wa.me/237670000101?text=REJOINDRE')
+    assert.equal(joinLink(null, 'en'), null)
+    assert.equal(joinLink('12', 'en'), null)
+  })
+
+  test('the name, the leave word, the welcome in both languages', () => {
+    assert.equal(communityName({ community_name: ' Laptop Club ', business_name: 'Laptops L' }, 'en'), 'Laptop Club')
+    assert.equal(communityName({ community_name: null, business_name: 'Laptops L' }, 'en'), 'Laptops L')
+    assert.equal(communityName({ community_name: null, business_name: null }, 'fr'), 'notre communauté')
+    assert.equal(leaveWord(['stop', 'UNSUBSCRIBE']), 'STOP')
+    assert.equal(leaveWord(['arret']), 'ARRET')
+    assert.equal(leaveWord([]), 'STOP')
+    assert.equal(
+      COMMUNITY_TEXTS.en.welcome('Laptop Club', ' New stock every Friday. ', 'STOP'),
+      'Welcome to Laptop Club! You will get our news and offers here on WhatsApp.\n\nNew stock every Friday.\n\nTo leave at any time, reply STOP.',
+    )
+    assert.equal(COMMUNITY_TEXTS.fr.welcome('Club', null, 'STOP'), 'Bienvenue dans Club ! Vous recevrez nos nouvelles et nos offres ici, sur WhatsApp.\n\nPour quitter à tout moment, répondez STOP.')
+    assert.match(COMMUNITY_TEXTS.en.invite('Club', 'https://wa.me/1?text=JOIN', 'JOIN', 'STOP'), /open https:\/\/wa\.me\/1\?text=JOIN, send JOIN and confirm/)
+    // No French booking word ("réserver", "rdv") anywhere.
+    assert.doesNotMatch(JSON.stringify([COMMUNITY_TEXTS.fr.welcome('C', 'x', 'STOP'), COMMUNITY_TEXTS.fr.already('C', 'STOP'), COMMUNITY_TEXTS.fr.invite('C', 'l', 'w', 'STOP')]), /r[ée]serv|rdv/i)
+  })
+})
+
+describe('a join on WhatsApp (doubles)', () => {
+  let community
+  const target = { businessId: BIZ, contactId: CONTACT, conversationId: 'conv-1', recipient: { phone: '+237670000101', userId: null } }
+  let joins
+  before(async () => {
+    community = await import('@/lib/server/community')
+  })
+  beforeEach(() => {
+    reset()
+    forgetSent()
+    joins = []
+    state.tables.business_settings = () => ({
+      data: [{ community_enabled: true, community_name: 'Laptop Club', community_welcome: null, business_name: 'Laptops L', customer_language: 'en', opt_out_keywords: ['STOP'] }],
+      error: null,
+    })
+    state.tables.community_members = () => ({ data: [], error: null })
+    state.tables.contacts = () => ({ data: [{ marketing_stopped_at: null }], error: null })
+    state.rpc.join_community = (args) => (joins.push(args), { data: true, error: null })
+  })
+
+  test('a join word on its own, as text, or a tap on the question', () => {
+    assert.equal(community.mayBeCommunity(text('Join!')), true)
+    assert.equal(community.mayBeCommunity(text('join us')), false)
+    assert.equal(community.mayBeCommunity({ ...text('JOIN'), type: 'button' }), false)
+    assert.equal(community.mayBeCommunity(tap('join:y:en', 'Yes, join')), true)
+    assert.equal(community.mayBeCommunity(tap('want:h:x', 'Hold it')), false)
+    assert.equal(community.mayBeCommunity({ ...tap('join:y:en', 'Yes, join'), type: 'button' }), false, 'a template button is not the question')
+  })
+
+  test('the join word: the question naming the business, in the language of the word; nobody joins yet', async () => {
+    await community.answerCommunity(text('Rejoindre'), target, { messageId: MESSAGE })
+    assert.deepEqual(joins, [])
+    assert.equal(state.sent.length, 1)
+    const asked = state.sent[0]
+    assert.equal(asked.dedupeKey, `community:${MESSAGE}`)
+    assert.equal(asked.type, 'interactive')
+    assert.match(asked.content, /^Voulez-vous rejoindre Laptop Club \(Laptops L\)/)
+    assert.deepEqual(asked.message.interactive.action.buttons.map((b) => [b.reply.id, b.reply.title]), [
+      ['join:y:fr', 'Oui, rejoindre'],
+      ['join:n:fr', 'Non, merci'],
+    ])
+    await community.answerCommunity(text('Rejoindre'), target, { messageId: MESSAGE })
+    assert.equal(state.sent.length, 1, 'one answer per message')
+    // A member already: told so, no question.
+    state.tables.community_members = () => ({ data: [{ status: 'member' }], error: null })
+    await community.answerCommunity(text('JOIN'), target, { messageId: 'e1000000-0000-4000-8000-000000000002' })
+    assert.equal(state.sent.at(-1).content, 'You are already in Laptop Club. To leave, reply STOP.')
+  })
+
+  test('“Yes, join”: they join with that tap and are welcomed; a stop inside WhatsApp is pointed out; “No, thanks” changes nothing', async () => {
+    await community.answerCommunity(tap('join:y:en', 'Yes, join'), target, { messageId: MESSAGE })
+    assert.deepEqual(joins, [{ p_contact_id: CONTACT, p_message_id: MESSAGE }])
+    assert.match(state.sent[0].content, /^Welcome to Laptop Club!/)
+    state.tables.contacts = () => ({ data: [{ marketing_stopped_at: '2026-12-01T00:00:00Z' }], error: null })
+    await community.answerCommunity(tap('join:y:fr', 'Oui, rejoindre'), target, { messageId: 'e1000000-0000-4000-8000-000000000003' })
+    assert.match(state.sent.at(-1).content, /^Bienvenue dans Laptop Club ![\s\S]*réactivez-les là/)
+    await community.answerCommunity(tap('join:n:en', 'No, thanks'), target, { messageId: 'e1000000-0000-4000-8000-000000000004' })
+    assert.equal(joins.length, 2)
+    assert.equal(state.sent.at(-1).content, 'No problem: you will not get our news. Send JOIN whenever you like.')
+  })
+
+  test('a tap after they asked to stop, the community closed meanwhile, a member already: said so', async () => {
+    state.rpc.join_community = () => ({ data: null, error: { code: '23514', hint: 'stopped_since', message: 'x' } })
+    await community.answerCommunity(tap('join:y:en', 'Yes, join'), target, { messageId: MESSAGE })
+    assert.equal(state.sent.at(-1).content, 'You asked us to stop, so you have not joined. To join, send JOIN again.')
+    state.rpc.join_community = () => ({ data: null, error: { code: '23514', hint: 'community_off', message: 'x' } })
+    await community.answerCommunity(tap('join:y:en', 'Yes, join'), target, { messageId: 'e1000000-0000-4000-8000-000000000005' })
+    assert.equal(state.sent.at(-1).content, 'Sorry, joining is closed for now.')
+    state.rpc.join_community = () => ({ data: false, error: null })
+    await community.answerCommunity(tap('join:y:en', 'Yes, join'), target, { messageId: 'e1000000-0000-4000-8000-000000000006' })
+    assert.equal(state.sent.at(-1).content, 'You are already in Laptop Club. To leave, reply STOP.')
+  })
+
+  test('no community: no question, the usual welcome of a new customer instead; trouble never throws', async () => {
+    let welcomed = 0
+    state.tables.business_settings = () => ({ data: [{ community_enabled: false, customer_language: 'en', opt_out_keywords: [] }], error: null })
+    await community.answerCommunity(text('JOIN'), target, { messageId: MESSAGE, whenOff: async () => void welcomed++ })
+    assert.deepEqual([joins.length, welcomed, state.sent.length], [0, 1, 0])
+    state.tables.business_settings = () => ({ data: null, error: { message: 'connection reset' } })
+    await community.answerCommunity(text('JOIN'), target, { messageId: MESSAGE })
+    assert.equal(state.sent.length, 0)
+  })
+
+  test('the booking list, the assistant and its history leave join words and taps alone', async () => {
+    const { mayBeBooking } = await import('@/lib/server/whatsapp-booking')
+    const { mayAssistantAnswer } = await import('@/lib/server/assistant/pause')
+    const { answeredByTheApp } = await import('@/lib/assistant/history')
+    assert.equal(mayBeBooking(text('JOIN')), false)
+    assert.equal(mayBeBooking(tap('join:y:en', 'Yes, join')), false)
+    assert.equal(mayAssistantAnswer(text('Rejoindre')), false)
+    assert.equal(mayAssistantAnswer(tap('join:n:fr', 'Non, merci')), false)
+    assert.equal(answeredByTheApp({ direction: 'inbound', payload: { interactive: { type: 'button_reply', button_reply: { id: 'join:y:en', title: 'Yes, join' } } } }), true)
+    assert.equal(mayBeBooking(text('book')), true)
+    assert.equal(mayAssistantAnswer(text('I want to join')), true)
+  })
+})
+
+describe('the team (doubles)', () => {
+  let actions
+  let authState
+  before(async () => {
+    actions = await import('@/app/(app)/campaigns/community-actions')
+    ;({ authState } = await import('./review-mocks/review-auth.mjs'))
+  })
+  beforeEach(() => {
+    reset()
+    authState.role = 'staff'
+  })
+
+  test('only the owner changes the settings; name and welcome checked', async () => {
+    let result = await actions.saveCommunitySettings({ enabled: true, name: '', welcome: '' })
+    assert.equal(result.ok, false)
+    authState.role = 'owner'
+    let saved = null
+    state.tables.business_settings = (op) => ((saved = op.values), { data: [{ business_id: BIZ }], error: null })
+    result = await actions.saveCommunitySettings({ enabled: true, name: ' Laptop Club ', welcome: '  ' })
+    assert.equal(result.ok, true, result.message)
+    assert.deepEqual(saved, { community_enabled: true, community_name: 'Laptop Club', community_welcome: null })
+    result = await actions.saveCommunitySettings({ enabled: true, name: 'x'.repeat(61), welcome: '' })
+    assert.deepEqual([result.ok, result.fieldErrors], [false, { name: 'At most 60 characters' }])
+  })
+
+  test('add a customer who agreed; refusals in words; remove', async () => {
+    let asked = null
+    state.rpc.join_community = (args) => ((asked = args), { data: true, error: null })
+    let result = await actions.addCommunityMember(CONTACT)
+    assert.deepEqual([result.ok, asked], [true, { p_contact_id: CONTACT }])
+    state.rpc.join_community = () => ({ data: null, error: { code: '23514', hint: 'no_consent', message: 'x' } })
+    result = await actions.addCommunityMember(CONTACT)
+    assert.match(result.message, /Send them the join link/)
+    state.rpc.join_community = () => ({ data: null, error: { code: '23514', hint: 'community_off', message: 'x' } })
+    result = await actions.addCommunityMember(CONTACT)
+    assert.match(result.message, /owner turns it on/)
+    assert.equal((await actions.addCommunityMember('nope')).ok, false)
+    state.rpc.leave_community = () => ({ data: true, error: null })
+    result = await actions.removeCommunityMember(CONTACT)
+    assert.deepEqual([result.ok, result.message], [true, 'Removed from the community.'])
+  })
+})
+
+describe('community updates', () => {
+  let format
+  let actions
+  let authState
+  const BASE = 'https://proj.supabase.co'
+  const photo = `${BASE}/storage/v1/object/public/social-media/${BIZ}/social/0e000000-0000-4000-8000-000000000001.jpg`
+  const settings = (patch = {}) => ({
+    community_name: 'Laptop Club',
+    business_name: 'Laptops L',
+    customer_language: 'en',
+    timezone: 'Africa/Douala',
+    facebook_page_id: 'page-1',
+    instagram_business_account_id: null,
+    tiktok_token_vault_id: null,
+    linkedin_token_vault_id: null,
+    linkedin_author_urn: null,
+    ...patch,
+  })
+  const approved = (patch = {}) => ({
+    id: 'tpl-c',
+    status: 'approved',
+    language: 'en',
+    variables: [
+      { component: 'body', key: '1', kind: 'text', required: true },
+      { component: 'body', key: '2', kind: 'text', required: true },
+    ],
+    ...patch,
+  })
+  let inserted
+  before(async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = BASE
+    format = await import('@/lib/community/format')
+    actions = await import('@/app/(app)/campaigns/community-actions')
+    ;({ authState } = await import('./review-mocks/review-auth.mjs'))
+  })
+  beforeEach(() => {
+    reset()
+    authState.role = 'staff'
+    inserted = []
+    state.tables.business_settings = () => ({ data: [settings()], error: null })
+    state.tables.whatsapp_templates = () => ({ data: [approved()], error: null })
+    state.rpc.campaign_audience = () => ({ data: [{ recipients: 12, excluded: 0 }], error: null })
+    for (const table of ['campaigns', 'social_posts', 'community_updates']) {
+      state.tables[table] = (op) => (op.action === 'insert' && inserted.push([table, op.values]), { data: [{ id: `${table}-1` }], error: null })
+    }
+  })
+
+  test('members read the update as one paragraph, inside the template’s own words (the same as the template at Meta)', async () => {
+    assert.equal(format.memberText('  New stock!\n\nThinkPads   from\t150,000.\nCome early.  '), 'New stock! · ThinkPads from 150,000. Come early.')
+    const { hubTemplates } = await import('@/lib/whatsapp/standard-templates.mjs')
+    for (const language of ['en', 'fr']) {
+      const template = hubTemplates('Laptops L', language).find((t) => t.name === format.COMMUNITY_TEMPLATE)
+      assert.equal(template.category, 'MARKETING')
+      const body = template.components.find((c) => c.type === 'BODY').text
+      // Meta refuses a template that starts or ends with a value.
+      assert.doesNotMatch(body, /^\s*\{\{|\}\}\s*$/)
+      const filled = body.replace('{{1}}', 'Laptop Club').replace('{{2}}', format.memberText('Line one\n\nLine two'))
+      assert.equal(format.memberPreview('Laptop Club', 'Line one\n\nLine two', language), filled)
+      // The longest update and name still fit Meta's 1,024 characters.
+      assert.ok(body.replace('{{1}}', 'x'.repeat(60)).replace('{{2}}', 'y'.repeat(format.UPDATE_LIMIT)).length <= 1024)
+    }
+  })
+
+  test('to the members and Facebook, now: one campaign to the community group with the template, one post, the update listed', async () => {
+    const result = await actions.sendCommunityUpdate({ body: ' New stock!\n\nCome early. ', photoUrl: photo, toMembers: true, platforms: ['facebook'], mode: 'now' })
+    assert.equal(result.ok, true, result.message)
+    assert.equal(result.message, 'On its way to 12 members and Facebook (within a minute).')
+    const [post, campaign, update] = inserted
+    assert.equal(post[0], 'social_posts')
+    // A draft until the campaign is made, then scheduled.
+    assert.deepEqual([post[1].caption, post[1].platforms, post[1].media_urls, post[1].status], ['New stock!\n\nCome early.', ['facebook'], [photo], 'draft'])
+    assert.ok(state.calls.some((op) => op.table === 'social_posts' && op.action === 'update' && op.values.status === 'scheduled'))
+    assert.equal(campaign[0], 'campaigns')
+    assert.equal(campaign[1].template_id, 'tpl-c')
+    assert.equal(campaign[1].target_group, 'community')
+    assert.equal(campaign[1].status, 'scheduled')
+    assert.deepEqual(campaign[1].variable_mapping.body, {
+      1: { source: 'static', value: 'Laptop Club' },
+      2: { source: 'static', value: 'New stock! · Come early.' },
+    })
+    assert.match(campaign[1].name, /^Community update: New stock!/)
+    assert.deepEqual(update, ['community_updates', { body: 'New stock!\n\nCome early.', photo_url: photo, campaign_id: 'campaigns-1', social_post_id: 'social_posts-1' }])
+  })
+
+  test('refusals in words: nowhere to go, a photo from elsewhere, the template not approved yet, no member, a page not connected', async () => {
+    let result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, platforms: [], mode: 'now' })
+    assert.match(result.message, /Choose where it goes/)
+    result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: 'https://elsewhere.example/a.jpg', toMembers: true, platforms: [], mode: 'now' })
+    assert.deepEqual([result.ok, result.fieldErrors], [false, { photo: 'Unknown file' }])
+    // A customer's visit photo copy: only in the post made from that visit.
+    const visitCopy = `${BASE}/storage/v1/object/public/social-media/${BIZ}/social/visits/0f000000-0000-4000-8000-000000000001/0e000000-0000-4000-8000-000000000002.jpg`
+    result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: visitCopy, toMembers: false, platforms: ['facebook'], mode: 'now' })
+    assert.deepEqual([result.ok, result.fieldErrors], [false, { photo: 'Not here' }])
+    // Many short paragraphs grow when joined: the limit is on what members read.
+    result = await actions.sendCommunityUpdate({ body: Array(200).fill('a').join('\n\n'), photoUrl: null, toMembers: false, platforms: ['facebook'], mode: 'now' })
+    assert.deepEqual([result.ok, result.fieldErrors], [false, { body: 'Too long' }])
+    state.tables.whatsapp_templates = () => ({ data: [approved({ status: 'pending' })], error: null })
+    result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: true, platforms: [], mode: 'now' })
+    assert.match(result.message, /waiting for Meta’s approval/)
+    state.tables.whatsapp_templates = () => ({ data: [approved()], error: null })
+    state.rpc.campaign_audience = () => ({ data: [{ recipients: 0, excluded: 0 }], error: null })
+    result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: true, platforms: [], mode: 'now' })
+    assert.match(result.message, /No member can get it yet/)
+    result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, platforms: ['linkedin'], mode: 'now' })
+    assert.match(result.message, /Connect your LinkedIn account/)
+    result = await actions.sendCommunityUpdate({ body: 'x'.repeat(701), photoUrl: null, toMembers: false, platforms: ['facebook'], mode: 'now' })
+    assert.equal(result.ok, false)
+    result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, platforms: ['facebook'], mode: 'schedule', scheduledLocal: '2020-01-01T10:00' })
+    assert.match(result.message, /already passed/)
+    assert.deepEqual(inserted, [], 'nothing made')
+  })
+
+  test('only the pages, at a time: no campaign', async () => {
+    const inThreeDays = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 16)
+    const result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, platforms: ['facebook'], mode: 'schedule', scheduledLocal: inThreeDays })
+    assert.equal(result.ok, true, result.message)
+    assert.equal(result.message, 'Scheduled for Facebook.')
+    assert.deepEqual(inserted.map(([table]) => table), ['social_posts', 'community_updates'])
+    assert.equal(inserted[0][1].status, 'draft', 'then scheduled')
+  })
+})

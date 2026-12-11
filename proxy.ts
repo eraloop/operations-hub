@@ -86,7 +86,8 @@ function redirectTo(request: NextRequest, response: NextResponse, pathname: stri
 }
 
 export const config = {
-  // Everything except static assets, the webhooks (Meta's signature, Fapshi's secret) and the
-  // jobs pg_cron calls (the worker secret): they check who calls themselves.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|api/webhooks|api/jobs|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'],
+  // Everything except static assets, the webhooks (Meta's signature, Fapshi's secret), the
+  // jobs pg_cron calls (the worker secret): they check who calls themselves; and the health
+  // check the release asks, which tells nothing private.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|api/webhooks|api/jobs|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'],
 }

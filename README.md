@@ -62,7 +62,7 @@ The setup asks for:
 
 It then takes about ten minutes.
 
-**Supabase first.** To start before Meta and Vercel are ready, run `npm run setup -- --supabase-only`. It needs only the Supabase access token: it creates the project, applies the migrations, deploys the background worker, adds your business and invites you. Then `npm run dev`, open the invitation on the same computer, choose a password, and use the app at http://localhost:3000. Later, `npm run setup` (without the option) does the rest and keeps all of that. Run it again with the option whenever new migrations come.
+**Supabase first.** To start before Meta and Vercel are ready, run `npm run setup -- --supabase-only`. It needs only the Supabase access token: it creates the project, applies the migrations, deploys the background worker, adds your business and invites you. Then `npm run dev`, open the invitation on the same computer, choose a password, and use the app at http://localhost:3000. Later, `npm run setup` (without the option) does the rest and keeps all of that. Run it again with the option whenever new migrations come (not needed once GitHub releases them: see Releasing changes).
 
 To run it without questions, put the answers in `.env.setup` first:
 
@@ -238,6 +238,16 @@ If Meta asks for `pages_read_user_content` with `instagram_basic` (its permissio
 - Meta answers in a day to a few weeks, by email. A rejection says why: fix the recording or the instructions and send it again.
 - Once approved: clients can connect. Meta raises the limit of 10 new WhatsApp accounts a week to 200 after verification and review.
 - Changing the app's settings during a review can start it again.
+
+### Releasing changes
+
+A push to `master` is checked on GitHub (`.github/workflows/check.yml`: lint, types, app and database tests, build). Once the one-time setup below has been run, a push that passes is then released in this order: the database migrations, the background worker, the app, and a check of the live app (`/api/health`). It stops at the first failure, and until the app step succeeds the live site stays as it was. GitHub emails you when a run fails.
+
+**One-time setup:** `npm run release:setup` (after `npm run setup` has run at least with `--supabase-only`). It asks for a [Vercel token](https://vercel.com/account/tokens), checks that the live site uses the same Supabase project, tells the scheduled jobs the site's address, has you add two secrets in GitHub (`SUPABASE_ACCESS_TOKEN`, `VERCEL_TOKEN`), and writes `vercel.json` (Vercel no longer deploys `master` on its own) and `scripts/release/target.json`. Commit both. Until then, Vercel deploys pushes by itself and the database is updated by hand (`npm run setup -- --supabase-only`).
+
+Run it again when a token expires (add the new one in GitHub too). Then, on GitHub under Actions, re-run the latest run. Only the latest version of `master` is ever released; to go back to an earlier one, use Vercel's rollback or push a change that undoes it.
+
+**Writing migrations:** each one must also work with the version of the app that is live when it runs (the app is replaced after it): add columns and functions first, remove old ones in a later release. A failed migration stops the release; those before it in the same push stay applied.
 
 ### Where your secrets are
 

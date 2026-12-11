@@ -84,5 +84,9 @@ export function vercelApi({ request, token, teamId = null, base = 'https://api.v
     productionDomains: (idOrName) => call('GET', `/v9/projects/${encodeURIComponent(idOrName)}/domains`, { query: { production: 'true' } }),
     upsertEnv: (idOrName, variables) => call('POST', `/v10/projects/${encodeURIComponent(idOrName)}/env`, { query: { upsert: 'true' }, json: variables }),
     deployment: (idOrUrl) => call('GET', `/v13/deployments/${encodeURIComponent(idOrUrl)}`),
+    projects: (from) => call('GET', '/v10/projects', { query: { limit: 100, ...(from ? { from } : {}) } }),
+    /** The project's variables; values Vercel keeps secret come back unreadable. */
+    env: (idOrName) => call('GET', `/v10/projects/${encodeURIComponent(idOrName)}/env`, { query: { decrypt: 'true' } }),
+    editEnv: (idOrName, envId, change) => call('PATCH', `/v9/projects/${encodeURIComponent(idOrName)}/env/${encodeURIComponent(envId)}`, { json: change }),
   }
 }
