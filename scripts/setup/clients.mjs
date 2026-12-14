@@ -23,6 +23,8 @@ export function supabaseManagement({ request, token, base = 'https://api.supabas
           region_selection: /^[a-z]{2}-[a-z]+-\d$/.test(region) ? { type: 'specific', code: region } : { type: 'smartGroup', code: region },
         },
       }),
+    /** The connection poolers: one entry per database (PRIMARY, READ_REPLICA). */
+    pooler: (ref) => call('GET', `/v1/projects/${ref}/config/database/pooler`),
     apiKeys: (ref) => call('GET', `/v1/projects/${ref}/api-keys`, { query: { reveal: 'true' } }),
     /** Runs SQL as the database owner. Several statements run as one transaction. */
     query: (ref, sql) => call('POST', `/v1/projects/${ref}/database/query`, { json: { query: sql } }),

@@ -2,9 +2,11 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
+import { BrandLogo, BrandScope } from '@/components/brand-scope'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatXaf } from '@/lib/plans'
+import { loadBranding } from '@/lib/server/branding'
 
 import { DepositStatus } from './_components/deposit-status'
 import { loadPublicDeposit } from './load'
@@ -34,6 +36,9 @@ async function DepositContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const deposit = await loadPublicDeposit(id, { check: true })
   if (!deposit) notFound()
+  // The business's id is only for its look: the browser gets the rest.
+  const { businessId, ...shown } = deposit
+  const branding = await loadBranding(businessId)
   const fr = deposit.language === 'fr'
   const when = deposit.startTime
     ? new Date(deposit.startTime).toLocaleString(fr ? 'fr-FR' : 'en-GB', {
@@ -46,18 +51,21 @@ async function DepositContent({ params }: { params: Promise<{ id: string }> }) {
       })
     : null
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-center">
-          {deposit.businessName ?? (fr ? 'Votre rendez-vous' : 'Your booking')}
-          <span className="block text-sm font-normal text-muted-foreground">
-            {fr ? 'Acompte' : 'Deposit'} · {fr ? `${new Intl.NumberFormat('fr-FR').format(deposit.amount)} FCFA` : formatXaf(deposit.amount)}
-          </span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <DepositStatus depositId={id} initial={deposit} when={when} />
-      </CardContent>
-    </Card>
+    <BrandScope branding={branding}>
+      <BrandLogo branding={branding} />
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-center">
+            {deposit.businessName ?? (fr ? 'Votre rendez-vous' : 'Your booking')}
+            <span className="block text-sm font-normal text-muted-foreground">
+              {fr ? 'Acompte' : 'Deposit'} · {fr ? `${new Intl.NumberFormat('fr-FR').format(deposit.amount)} FCFA` : formatXaf(deposit.amount)}
+            </span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <DepositStatus depositId={id} initial={shown} when={when} />
+        </CardContent>
+      </Card>
+    </BrandScope>
   )
 }

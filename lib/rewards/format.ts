@@ -1,0 +1,80 @@
+/** Reward rules and rewards as the screens use them. Plain code, shared by the server and the browser. */
+import type { RewardKind, RuleTerms } from './sentence'
+
+export interface RewardRule {
+  id: string
+  active: boolean
+  /** The day it began to count (business time); null while it has never been on. */
+  startsOn: string | null
+  validDays: number
+  terms: RuleTerms
+  /** What it counts and gives, by id, for editing. */
+  ids: { categoryId: string | null; itemId: string | null; rewardItemId: string | null }
+}
+
+export interface RewardClose {
+  contactId: string
+  name: string | null
+  ruleId: string
+  counted: number
+  needed: number
+  /** The last day the card counts (business time); null: no time limit. */
+  windowEnd: string | null
+}
+
+export interface EarnedReward {
+  id: string
+  contactId: string
+  name: string | null
+  ruleId: string | null
+  code: string
+  status: 'available' | 'used' | 'withdrawn'
+  /** The day it was earned (business time). */
+  earnedOn: string
+  validUntil: string
+  usedAt: string | null
+  withdrawnReason: string | null
+  reward: { kind: RewardKind; percent: number | null; amount: number | null; item: string | null; text: string | null }
+}
+
+type Json = Record<string, unknown>
+const object = (value: unknown): Json => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : {})
+const array = (value: unknown): Json[] => (Array.isArray(value) ? value.map(object) : [])
+const string = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
+/** A day ("2027-02-11"); anything else ("infinity", a moment, junk) is no day. */
+export const date = (value: unknown): string | null => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null)
+const number = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+
+const kinds: RewardKind[] = ['percent', 'amount', 'free_item', 'other']
+
+/** What reward_board says (the customers on the way, the rewards earned), read defensively. */
+export function parseBoard(data: unknown): { close: RewardClose[]; earned: EarnedReward[] } {
+  const board = object(data)
+  return {
+    close: array(board.close).flatMap((row) =>
+      string(row.contact_id) && string(row.rule_id) && number(row.needed)
+        ? [{ contactId: string(row.contact_id) ?? '', name: string(row.name), ruleId: string(row.rule_id) ?? '', counted: number(row.counted) ?? 0, needed: number(row.needed) ?? 1, windowEnd: date(row.window_end) }]
+        : [],
+    ),
+    earned: array(board.earned).flatMap((row) => {
+      const kind = kinds.find((k) => k === row.reward_kind)
+      const status = row.status === 'available' || row.status === 'used' || row.status === 'withdrawn' ? row.status : null
+      if (!string(row.id) || !string(row.contact_id) || !string(row.code) || !kind || !status) return []
+      return [
+        {
+          id: string(row.id) ?? '',
+          contactId: string(row.contact_id) ?? '',
+          name: string(row.name),
+          ruleId: string(row.rule_id),
+          code: string(row.code) ?? '',
+          status,
+          earnedOn: date(row.earned_on) ?? date(string(row.earned_at)?.slice(0, 10)) ?? '',
+          validUntil: string(row.valid_until) ?? '',
+          usedAt: string(row.used_at),
+          withdrawnReason: string(row.withdrawn_reason),
+          reward: { kind, percent: number(row.reward_percent), amount: number(row.reward_amount), item: string(row.reward_item_name), text: string(row.reward_text) },
+        },
+      ]
+    }),
+  }
+}

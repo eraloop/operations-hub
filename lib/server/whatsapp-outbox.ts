@@ -14,6 +14,8 @@ export interface OutboxMessage {
   conversationId: string
   recipient: WhatsAppRecipient
   message: OutboundMessage
+  /** What is kept in the chat instead of `message`, when the message holds a secret (a sign-in link): the team can read the chat. */
+  storedMessage?: OutboundMessage
   type: Database['public']['Enums']['message_type']
   /** What the inbox shows for this message. */
   content: string | null
@@ -59,7 +61,7 @@ export async function sendAndRecord(input: OutboxMessage): Promise<OutboxResult>
       direction: 'outbound',
       type: input.type,
       content: input.content,
-      payload: input.message as unknown as Json,
+      payload: (input.storedMessage ?? input.message) as unknown as Json,
       status: 'pending',
       context_wamid: input.replyTo ?? null,
       dedupe_key: input.dedupeKey ?? null,

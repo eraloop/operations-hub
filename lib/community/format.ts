@@ -4,7 +4,7 @@ import type { CustomerLanguage } from '@/lib/customer-language.mjs'
 export const JOIN_WORDS = ['JOIN', 'REJOINDRE'] as const
 
 /** As private.fold_keyword: accents and punctuation gone, upper case. */
-const fold = (text: string) =>
+export const fold = (text: string) =>
   text
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
@@ -158,6 +158,8 @@ export type CommunityUpdate = {
   body: string
   photoUrl: string | null
   createdAt: string
+  /** Also sent to the customers' app: when it goes out, and how many customers were told. */
+  app: { sendAt: string; recipients: number } | null
   campaign: {
     id: string
     status: string
@@ -170,4 +172,11 @@ export type CommunityUpdate = {
     error: string | null
   } | null
   post: { id: string; status: string; platforms: string[]; scheduledFor: string | null } | null
+}
+
+/** Why an update cannot go to the app (the database's reasons, in words for the team). */
+export const APP_UPDATE_REFUSALS: Record<string, string> = {
+  app_off: 'Turn on “Let customers sign in to their card” in Settings to send updates to the app.',
+  day_taken: 'An update is already going to the app that day: one a day keeps customers glad to hear from you. Choose another day.',
+  month_full: 'That month already has four updates for the app. Choose another month, or send it to your members and pages only.',
 }

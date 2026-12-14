@@ -1,19 +1,26 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { ConnectionCheckCard } from '@/components/connection-check'
+import { CustomerAppCard } from '@/components/customer-app-card'
+import { BrandingForm } from '@/components/branding-form'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { SocialCard } from '@/components/social-card'
 import { WhatsAppCard } from '@/components/whatsapp-card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { requireStaff } from '@/lib/auth'
 import { countryOptions } from '@/lib/countries'
 import { customerLanguage } from '@/lib/customer-language.mjs'
+import { parseNumbers } from '@/lib/customers/numbers'
 import { acceptedTerms } from '@/lib/legal/version'
 import { getBusinessSettings } from '@/lib/data/settings'
 import type { ConnectionReport } from '@/lib/meta/health'
+import { readBranding } from '@/lib/server/branding'
 import { getChannelOAuthAvailability } from '@/lib/server/channel-credentials'
 import { getLoginConfigs } from '@/lib/server/meta'
 import { requestOrigin } from '@/lib/server/origin'
@@ -21,7 +28,7 @@ import { toSocialConnection, withoutIds } from '@/lib/social/connection'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { toConnection } from '@/lib/whatsapp/connection'
 
-import { BusinessHoursForm, BusinessProfileForm, GrowthSettingsForm, LoyaltySettingsForm, WelcomeFlowForm } from './_components/business-forms'
+import { BusinessHoursForm, BusinessProfileForm, GrowthSettingsForm, WelcomeFlowForm } from './_components/business-forms'
 import { LinkedInConnectionCard, TikTokConnectionCard, WebsiteConnectionCard } from './_components/channel-connections'
 import { ConnectSocialDialog } from './_components/connect-social'
 import { ConnectWhatsAppDialog } from './_components/connect-whatsapp'
@@ -35,6 +42,8 @@ import {
   dismissWhatsAppNotice,
   finishWhatsAppSetup,
   runConnectionCheck,
+  saveBranding,
+  saveCustomerApp,
 } from './actions'
 import { readBusinessHours } from './hours'
 
@@ -62,12 +71,16 @@ export default function SettingsPage({ searchParams }: PageProps<'/settings'>) {
 async function SettingsContent({ searchParams }: { searchParams: PageProps<'/settings'>['searchParams'] }) {
   const user = await requireStaff()
   const isOwner = user.role === 'owner'
-  const [settings, logins, oauthApps, params, origin] = await Promise.all([
-    getBusinessSettings(await createSupabaseServerClient()),
+  const supabase = await createSupabaseServerClient()
+  const [settings, logins, oauthApps, params, origin, branding, numbers] = await Promise.all([
+    getBusinessSettings(supabase),
     isOwner ? getLoginConfigs() : null,
     isOwner ? getChannelOAuthAvailability() : Promise.resolve({ tiktok: false, linkedin: false, instagram: false }),
     searchParams,
     requestOrigin(),
+    readBranding(user.business.id),
+    // How customers take up their app: a failed count shows nothing (it is only a count).
+    supabase.rpc('customer_app_numbers').then(({ data }) => parseNumbers(data), () => null),
   ])
   const whatsapp = toConnection(settings)
   const connected = toSocialConnection(settings)
@@ -128,6 +141,20 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
             customer_language: customerLanguage(settings.customer_language),
           }}
         />
+        {branding.ok ? (
+          <BrandingForm
+            businessId={user.business.id}
+            initial={branding.branding ?? { primary: null, accent: null, logoUrl: null }}
+            canEdit={isOwner}
+            save={saveBranding}
+          />
+        ) : (
+          <Alert variant="destructive">
+            <AlertTitle>Your logo and colours could not be loaded</AlertTitle>
+            <AlertDescription>They are kept, but they cannot be changed from this page right now. Reload the page in a minute.</AlertDescription>
+          </Alert>
+        )}
+        <CustomerAppCard url={`${origin}/c/${settings.app_key}`} enabled={settings.customer_app_enabled} canEdit={isOwner} save={saveCustomerApp} numbers={numbers} />
         <BusinessHoursForm disabled={!isOwner} initial={readBusinessHours(settings.business_hours)} />
         <WelcomeFlowForm
           disabled={!isOwner}
@@ -137,16 +164,21 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
             flowId: settings.welcome_flow_id ?? '',
           }}
         />
-        <LoyaltySettingsForm
-          disabled={!isOwner}
-          initial={{
-            enabled: settings.loyalty_enabled,
-            every: settings.loyalty_every,
-            discountPercent: settings.loyalty_discount_percent,
-            validDays: settings.loyalty_valid_days,
-            startedAt: settings.loyalty_started_at,
-          }}
-        />
+        <Card>
+          <CardHeader>
+            <CardTitle>Loyalty card</CardTitle>
+            <CardDescription>
+              Rewards for regulars now live on the Rewards page: rules written as sentences (3 visits earn a free item, 5 visits earn 10% off), for
+              customers and for resellers. A loyalty card that was on has been moved there, with everyone&rsquo;s count and the reward each had waiting
+              (a reward that ran out unused starts the count again from the day it ran out).
+            </CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button variant="outline" nativeButton={false} render={<Link href="/rewards" />}>
+              Open Rewards
+            </Button>
+          </CardFooter>
+        </Card>
         <GrowthSettingsForm
           disabled={!isOwner}
           initial={{

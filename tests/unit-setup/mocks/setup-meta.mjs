@@ -13,6 +13,6 @@ export function graphClientFor() {
   }
 }
 export function invalidateMetaCredentials() {}
-export async function getWhatsAppApi() { return {} }
+export async function getWhatsAppApi() { return state.whatsappApi ?? {} }
 export async function businessForPhoneNumber() { return null }
 export async function getPlatformCredentials() { return {} }

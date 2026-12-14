@@ -3,7 +3,8 @@ import 'server-only'
 import { decodeBookingStep } from '@/lib/appointments/booking'
 import { decodeWaitlistReply } from '@/lib/appointments/waitlist'
 import { decodeAftercareReply } from '@/supabase/functions/_shared/aftercare-payloads'
-import { decodeJoinReply, isJoinWord } from '@/lib/community/format'
+import { decodeJoinReply } from '@/lib/community/format'
+import { isCommandWord } from '@/lib/customers/words'
 import { decodeWantedReply } from '@/lib/wanted/format'
 import { AUTOMATIC_ECHO_MS } from '@/lib/assistant/history'
 import type { InboundMessageEvent } from '@/lib/meta/webhook'
@@ -57,7 +58,7 @@ export function mayAssistantAnswer(event: InboundMessageEvent): boolean {
   if (decodeWaitlistReply(event.reply?.id) || decodeAftercareReply(event.reply?.id) || decodeWantedReply(event.reply?.id)) return false
   if (ratingOf(event)) return false
   if (event.reply?.kind === 'flow') return false
-  // A join word, or a tap on the question after it: the community answers (answerCommunity).
-  if ((event.type === 'text' && isJoinWord(event.content)) || decodeJoinReply(event.reply?.id)) return false
+  // A join word or the card word, or a tap on the question after a join word: the app answers (answerCommunity, answerCard).
+  if ((event.type === 'text' && isCommandWord(event.content)) || decodeJoinReply(event.reply?.id)) return false
   return true
 }

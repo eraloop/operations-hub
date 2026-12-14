@@ -16,7 +16,8 @@ import { addDays, daysBetween, localTime } from '@/lib/appointments/calendar'
 import { appointmentFields, describeAppointment, eventDedupeKey } from '@/lib/appointments/messages'
 import { decodeWaitlistReply } from '@/lib/appointments/waitlist'
 import { decodeAftercareReply } from '@/supabase/functions/_shared/aftercare-payloads'
-import { decodeJoinReply, isJoinWord } from '@/lib/community/format'
+import { decodeJoinReply } from '@/lib/community/format'
+import { isCommandWord } from '@/lib/customers/words'
 import { decodeWantedReply } from '@/lib/wanted/format'
 import { customerLanguage, type CustomerLanguage } from '@/lib/customer-language.mjs'
 import type { InboundMessageEvent } from '@/lib/meta/webhook'
@@ -39,8 +40,8 @@ export function mayBeBooking(event: InboundMessageEvent): boolean {
   if (decodeBookingStep(event.reply?.id)) return true
   // Waitlist, aftercare and wanted-list buttons ("Réserver" may well be a booking keyword) have their own answers.
   if (decodeWaitlistReply(event.reply?.id) || decodeAftercareReply(event.reply?.id) || decodeWantedReply(event.reply?.id)) return false
-  // A join word, or a tap on the question after it: the community answers (answerCommunity).
-  if ((event.type === 'text' && isJoinWord(event.content)) || decodeJoinReply(event.reply?.id)) return false
+  // A join word or the card word, or a tap on the question after a join word: the app answers (answerCommunity, answerCard).
+  if ((event.type === 'text' && isCommandWord(event.content)) || decodeJoinReply(event.reply?.id)) return false
   return ['text', 'button', 'interactive'].includes(event.type) && Boolean(event.content) && (event.content?.length ?? 0) <= 60
 }
 

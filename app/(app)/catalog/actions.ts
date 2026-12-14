@@ -67,7 +67,7 @@ export async function deleteCatalogCategory(categoryId: string): Promise<ActionR
   if (error) {
     // Still in use: a restrict violation on Postgres 18, a foreign-key violation before.
     if (error.code === '23001' || error.code === '23503') {
-      return fail('This category still has items or packages, or packages were sold for it (those keep it): move or remove its items and packages, or switch it off instead.')
+      return fail('This category still has items, packages or reward rules, or packages were sold for it (those keep it): move or remove its items, packages and rules, or switch it off instead.')
     }
     return fail(error.message)
   }

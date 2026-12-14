@@ -12,6 +12,7 @@ import { fail, invalid, ok, text, type ActionResult } from '@/lib/forms'
 import type { ConnectionReport } from '@/lib/meta/health'
 import { isCountryCode } from '@/lib/phone'
 import { eraseClient } from '@/lib/server/client-deletion'
+import { applyBranding, type BrandingInput } from '@/lib/server/branding'
 import { saveAssets } from '@/lib/server/connection'
 import { checkConnection } from '@/lib/server/connection-health'
 import { setCustomerLanguage } from '@/lib/server/customer-language'
@@ -90,6 +91,15 @@ export async function deleteClient(clientId: string, name: string): Promise<Acti
   if (typeof name !== 'string') return fail('Type the name of the client.')
   const result = await eraseClient(found.supabase, found.client, name)
   if (result.ok) invalidateMetaCredentials()
+  return result
+}
+
+/** A client's logo and colours, for platform admins (the files are uploaded from the browser first). */
+export async function saveClientBranding(clientId: string, input: BrandingInput): Promise<ActionResult> {
+  const found = await adminFor(clientId)
+  if ('ok' in found) return found
+  const result = await applyBranding(found.supabase, found.client.id, input)
+  if (result.ok) refresh()
   return result
 }
 

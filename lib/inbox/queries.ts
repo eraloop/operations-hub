@@ -4,6 +4,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+import type { RewardTerms } from '@/lib/rewards/sentence'
 import type { Database } from '@/lib/supabase/database.types'
 
 import type {
@@ -104,7 +105,7 @@ export async function fetchContactContext(
 ): Promise<InboxContactContext> {
   const nowIso = new Date().toISOString()
   const todayIso = nowIso.slice(0, 10)
-  const [contact, appointment, offer] = await Promise.all([
+  const [contact, appointment, offer, rewards] = await Promise.all([
     client
       .from('contacts')
       .select('total_visits_count, total_spent_amount, last_service_name, last_visit_at, acquisition_source, notes')
@@ -128,6 +129,14 @@ export async function fetchContactContext(
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
+    client
+      .from('reward_grants')
+      .select('id, code, valid_until, reward_kind, reward_percent, reward_amount, reward_item_name, reward_text')
+      .eq('contact_id', contactId)
+      .eq('status', 'available')
+      .gte('valid_until', todayIso)
+      .order('valid_until', { ascending: true })
+      .limit(3),
   ])
   return {
     total_visits_count: contact.data?.total_visits_count ?? 0,
@@ -138,6 +147,18 @@ export async function fetchContactContext(
     notes: contact.data?.notes ?? null,
     upcomingAppointment: appointment.data ?? null,
     activeOffer: offer.data ?? null,
+    rewards: (rewards.data ?? []).map((row) => ({
+      id: row.id,
+      code: row.code,
+      valid_until: row.valid_until,
+      terms: {
+        kind: (['percent', 'amount', 'free_item'] as const).find((k) => k === row.reward_kind) ?? 'other',
+        percent: row.reward_percent,
+        amount: row.reward_amount,
+        item: row.reward_item_name,
+        text: row.reward_text,
+      } satisfies RewardTerms,
+    })),
   }
 }
 

@@ -6,7 +6,7 @@ import { z } from 'zod'
 
 import { authorize, isActionResult } from '@/lib/auth'
 import { CONTACT_FIELDS, normalizeMapping, validateMapping } from '@/lib/campaigns/mapping'
-import { COMMUNITY_TEMPLATE, communityName, memberText, UPDATE_LIMIT } from '@/lib/community/format'
+import { APP_UPDATE_REFUSALS, COMMUNITY_TEMPLATE, communityName, memberText, UPDATE_LIMIT } from '@/lib/community/format'
 import { customerLanguage } from '@/lib/customer-language.mjs'
 import { getBusinessTimeZone } from '@/lib/data/campaigns'
 import { fail, invalid, ok, type ActionResult } from '@/lib/forms'
@@ -17,7 +17,7 @@ import { submitCommunityTemplate } from '@/lib/server/whatsapp-setup'
 import { socialObjectFromUrl, visitOfCopy } from '@/lib/social/format'
 import type { Json } from '@/lib/supabase/database.types'
 import { createSupabaseServerClient, staffClient } from '@/lib/supabase/server'
-import { zonedLocalToUtc } from '@/lib/time'
+import { formatDateTime, zonedLocalToUtc } from '@/lib/time'
 
 const settingsSchema = z.object({
   enabled: z.boolean(),
@@ -90,6 +90,8 @@ const updateSchema = z.object({
   photoUrl: z.string().max(2048).nullable(),
   /** To every member, one by one (a campaign with the community's template). */
   toMembers: z.boolean(),
+  /** Also to the customers' app: a notification for those who switched offers on, a News card for everyone signed in. */
+  toApp: z.boolean().default(false),
   /** Also posted on these pages, with the same words and photo. */
   platforms: z.array(z.enum(['facebook', 'instagram', 'tiktok', 'linkedin'])).max(4),
   mode: z.enum(['now', 'schedule']),
@@ -104,8 +106,10 @@ const PAGE_NAMES = { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikT
 /**
  * An update for the community, written once: to every member who agreed (a
  * campaign to the built-in group "community" with the standard template, counted
- * like any campaign message), and/or as a post on the business's pages, now or
- * at a chosen time. Everything is checked before anything is made.
+ * like any campaign message), and/or as a post on the business's pages, and/or to the
+ * customers' app (a notification for those who switched offers on, between 08:00 and
+ * 20:00, and News in the app), now or at a chosen time. Everything is checked before
+ * anything is made.
  */
 export async function sendCommunityUpdate(input: CommunityUpdateInput): Promise<ActionResult<{ id: string | null }>> {
   const supabase = await staffClient()
@@ -114,7 +118,7 @@ export async function sendCommunityUpdate(input: CommunityUpdateInput): Promise<
   if (!parsed.success) return invalid(parsed.error)
   const v = parsed.data
   const platforms = [...new Set(v.platforms)]
-  if (!v.toMembers && platforms.length === 0) return fail('Choose where it goes: your members, your pages, or both.')
+  if (!v.toMembers && !v.toApp && platforms.length === 0) return fail('Choose where it goes: your members, your pages, the app, or several.')
   const photoObject = v.photoUrl ? socialObjectFromUrl(v.photoUrl, supabaseUrl(), supabase.businessId) : null
   if (v.photoUrl && !photoObject) return fail('Add the photo by uploading it here.', { photo: 'Unknown file' })
   // A customer's visit photos (copied with their agreement) only in the post made from that visit: they go if the customer withdraws.
@@ -131,6 +135,14 @@ export async function sendCommunityUpdate(input: CommunityUpdateInput): Promise<
     if (planned.getTime() < Date.now() - 60_000) return fail('That time has already passed.', { scheduledLocal: 'Choose a time in the future' })
     if (planned.getTime() > Date.now() + 366 * 86_400_000) return fail('Schedule it within the next year.', { scheduledLocal: 'Too far ahead' })
     scheduledFor = planned.toISOString()
+  }
+
+  // To the app: whether the day and the month have room (the database says again when it writes).
+  if (v.toApp) {
+    const { data: plan, error: planError } = await supabase.rpc('app_update_check', { p_send_at: scheduledFor })
+    if (planError) return fail(planError.message)
+    const reason = plan && typeof plan === 'object' && !Array.isArray(plan) ? (plan as { reason?: unknown }).reason : null
+    if (typeof reason === 'string') return fail(APP_UPDATE_REFUSALS[reason] ?? 'The app cannot get this update now.', { toApp: 'Not now' })
   }
 
   // To the members: the approved template (in the business's language when there is one), and someone to send to.
@@ -214,23 +226,55 @@ export async function sendCommunityUpdate(input: CommunityUpdateInput): Promise<
     const { error } = await supabase.from('social_posts').update({ status: 'scheduled' }).eq('id', postId).eq('status', 'draft')
     if (error) postProblem = error.message
   }
-  const { data: update, error: updateError } = await supabase
-    .from('community_updates')
-    .insert({ body: v.body, photo_url: v.photoUrl, campaign_id: campaignId, social_post_id: postId })
-    .select('id')
-    .single()
-  // The messages and the post go anyway; only the list of updates misses it.
-  if (updateError) console.error('[community] the update could not be listed', { campaignId, postId, error: updateError.message })
+  // The update is written once: to the app through its own function (it checks the limits again and queues the
+  // notifications), otherwise as before.
+  let updateId: string | null = null
+  let appPlan: { sendAt: string; recipients: number } | null = null
+  let appProblem: string | null = null
+  if (v.toApp) {
+    const { data, error } = await supabase.rpc('queue_app_update', {
+      p_body: v.body,
+      p_photo_url: v.photoUrl,
+      p_campaign_id: campaignId,
+      p_post_id: postId,
+      p_send_at: scheduledFor,
+    })
+    const made = data && typeof data === 'object' && !Array.isArray(data) ? (data as { id?: unknown; send_at?: unknown; recipients?: unknown }) : null
+    if (error || !made || typeof made.id !== 'string') appProblem = APP_UPDATE_REFUSALS[error?.hint ?? ''] ?? error?.message ?? 'The app could not be sent the update.'
+    else {
+      updateId = made.id
+      appPlan = { sendAt: typeof made.send_at === 'string' ? made.send_at : scheduledFor, recipients: typeof made.recipients === 'number' ? made.recipients : 0 }
+    }
+    // Nothing else carried it: nothing is done.
+    if (appProblem && !campaignId && !postId) return fail(appProblem, { toApp: 'Not now' })
+  }
+  if (!updateId) {
+    const { data: update, error: updateError } = await supabase
+      .from('community_updates')
+      .insert({ body: v.body, photo_url: v.photoUrl, campaign_id: campaignId, social_post_id: postId })
+      .select('id')
+      .single()
+    // The messages and the post go anyway; only the list of updates misses it.
+    if (updateError) console.error('[community] the update could not be listed', { campaignId, postId, error: updateError.message })
+    updateId = update?.id ?? null
+  }
 
   refresh()
   const where = [
     campaign ? `${members === 1 ? '1 member' : `${members.toLocaleString('en-GB')} members`}` : null,
     platforms.length ? platforms.map((p) => PAGE_NAMES[p]).join(', ') : null,
+    appPlan ? `the app (${appPlan.recipients === 1 ? '1 customer' : `${appPlan.recipients.toLocaleString('en-GB')} customers`} notified, News for everyone signed in)` : null,
   ]
     .filter(Boolean)
     .join(' and ')
   const said = v.mode === 'now' ? `On its way to ${where} (within a minute).` : `Scheduled for ${where}.`
-  // The members' messages go; the post stays a draft to publish from Social posts.
-  if (postProblem) return ok(`${said} The post could not be scheduled (${postProblem}): open it in Social posts to publish it.`, { id: update?.id ?? null })
-  return ok(said, { id: update?.id ?? null })
+  // Notifications go out between 08:00 and 20:00: an update written at night waits for the morning.
+  const waits = appPlan && new Date(appPlan.sendAt).getTime() - Date.now() > 5 * 60_000 && v.mode === 'now'
+  const hours = waits && appPlan ? ` The app notification goes out ${formatDateTime(appPlan.sendAt, timeZone)} (notifications are sent between 08:00 and 20:00).` : ''
+  const warnings = [
+    // The members' messages go; the post stays a draft to publish from Social posts.
+    postProblem ? ` The post could not be scheduled (${postProblem}): open it in Social posts to publish it.` : '',
+    appProblem ? ` It did not go to the app: ${appProblem}` : '',
+  ].join('')
+  return ok(`${said}${hours}${warnings}`, { id: updateId })
 }

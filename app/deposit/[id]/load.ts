@@ -28,7 +28,7 @@ export interface PublicDeposit {
 const id = z.uuid()
 
 /** The deposit behind a payment page (its id is in Fapshi's way back), checked with Fapshi while its page may still take a payment. */
-export async function loadPublicDeposit(depositId: string, { check }: { check: boolean }): Promise<PublicDeposit | null> {
+export async function loadPublicDeposit(depositId: string, { check }: { check: boolean }): Promise<(PublicDeposit & { businessId: string }) | null> {
   const parsed = id.safeParse(depositId)
   if (!parsed.success) return null
   const admin = supabaseAdmin()
@@ -60,6 +60,7 @@ export async function loadPublicDeposit(depositId: string, { check }: { check: b
     test: deposit.mode === 'sandbox',
     language: customerLanguage(settings?.customer_language),
     businessName: settings?.business_name ?? null,
+    businessId: deposit.business_id,
     amount: deposit.amount,
     startTime: appointment?.start_time ?? null,
     timeZone: settings?.timezone ?? 'UTC',

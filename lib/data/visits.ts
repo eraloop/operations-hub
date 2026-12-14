@@ -3,9 +3,11 @@ import 'server-only'
 import { localTime } from '@/lib/appointments/calendar'
 import { contactDisplayName } from '@/lib/data/contacts'
 import { packagesForCustomers } from '@/lib/data/packages'
+import { rewardsForFloor } from '@/lib/data/rewards'
 import { unitsById } from '@/lib/data/units'
 import { unitSummary } from '@/lib/units/format'
 import type { CustomerPackage } from '@/lib/packages/format'
+import type { CheckoutReward } from '@/lib/rewards/checkout'
 import type { ServerClient } from '@/lib/supabase/server'
 import type { VisitItemRow, VisitPaymentMethod, VisitSource, VisitStatus, WinbackOfferRow } from '@/lib/visits/format'
 import { CLIENT_PHOTO_BUCKET, PHOTO_LINK_SECONDS, thumbnailPath, type PhotoKind, type VisitPhotoView } from '@/lib/visits/photos'
@@ -39,6 +41,13 @@ export interface FloorVisit {
    */
   activeOffer: WinbackOfferRow | null
   redeemedOffer: WinbackOfferRow | null
+  /**
+   * The rewards the customer has earned and not used: all for an open visit; for a completed one (when editing it),
+   * those earned before it ended.
+   */
+  rewards: CheckoutReward[]
+  /** The reward used on this visit. */
+  usedReward: CheckoutReward | null
   /** Checked in before today in the business's time zone and still left open. */
   isFromEarlierDay: boolean
   photos: VisitPhotoView[]
@@ -163,7 +172,7 @@ export async function listFloorAndRecentVisits(
   const unitLabels = await unitLabelsFor(supabase, allRows.flatMap((r) => r.items ?? []))
   const completedIds = (completedRes.data ?? []).map((r) => r.id)
 
-  const [activeOffersRes, redeemedOffersRes, packagesByContact] = await Promise.all([
+  const [activeOffersRes, redeemedOffersRes, packagesByContact, floorRewards] = await Promise.all([
     contactIds.length > 0
       ? supabase
           .from('winback_offers')
@@ -177,6 +186,7 @@ export async function listFloorAndRecentVisits(
       ? supabase.from('winback_offers').select('*').in('redeemed_visit_id', completedIds)
       : Promise.resolve({ data: [] as WinbackOfferRow[], error: null }),
     packagesForCustomers(supabase, contactIds),
+    rewardsForFloor(supabase, contactIds, completedIds, today),
   ])
 
   // Photos of the visits being served now (the recent ones on this page show none), and each
@@ -263,6 +273,11 @@ export async function listFloorAndRecentVisits(
       items: row.items ?? [],
       activeOffer: usableOffer(row),
       redeemedOffer: redeemedByVisit.get(row.id) ?? null,
+      // A completed visit takes only what was earned before it ended (never the reward its own visits earned).
+      rewards: (floorRewards.waiting.get(row.contact_id) ?? []).filter(
+        (reward) => row.status !== 'completed' || (row.completed_at !== null && Date.parse(reward.earnedAt) < Date.parse(row.completed_at)),
+      ),
+      usedReward: floorRewards.usedOn.get(row.id) ?? null,
       isFromEarlierDay: (row.status === 'checked_in' || row.status === 'in_progress') && checkinDay < today,
       photos: photosByVisit.get(row.id) ?? [],
       photosShareable: row.photos_shareable,
@@ -329,9 +344,10 @@ export async function listContactVisitHistory(
     shownIds.length > 0
       ? await supabase.from('visit_photos').select('id, visit_id, kind, path, created_at').in('visit_id', shownIds).order('created_at')
       : { data: [] as PhotoRow[] }
-  const [links, unitLabels] = await Promise.all([
+  const [links, unitLabels, usedRewards] = await Promise.all([
     photoLinks(supabase, photoFiles((photosRes.data ?? []).map((p) => p.path))),
     unitLabelsFor(supabase, (visitsRes.data ?? []).flatMap((r) => r.items ?? [])),
+    rewardsForFloor(supabase, [], shownIds, today),
   ])
   const photosByVisit = new Map<string, VisitPhotoView[]>()
   for (const row of photosRes.data ?? []) photosByVisit.set(row.visit_id, [...(photosByVisit.get(row.visit_id) ?? []), photoView(row, links)])
@@ -369,6 +385,8 @@ export async function listContactVisitHistory(
     items: row.items ?? [],
     activeOffer: null,
     redeemedOffer: redeemedByVisit.get(row.id) ?? null,
+    rewards: [],
+    usedReward: usedRewards.usedOn.get(row.id) ?? null,
     isFromEarlierDay: false,
     photos: photosByVisit.get(row.id) ?? [],
     photosShareable: row.photos_shareable,

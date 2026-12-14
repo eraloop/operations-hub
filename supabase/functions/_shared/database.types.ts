@@ -405,6 +405,38 @@ export type Database = {
           },
         ]
       }
+      business_branding: {
+        Row: {
+          business_id: string
+          primary_color: string | null
+          accent_color: string | null
+          assets_version: string | null
+          updated_at: string
+        }
+        Insert: {
+          business_id: string
+          primary_color?: string | null
+          accent_color?: string | null
+          assets_version?: string | null
+          updated_at?: string
+        }
+        Update: {
+          business_id?: string
+          primary_color?: string | null
+          accent_color?: string | null
+          assets_version?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_branding_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: true
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       business_members: {
         Row: {
           business_id: string
@@ -492,6 +524,8 @@ export type Database = {
       business_settings: {
         Row: {
           business_id: string
+          app_key: string
+          customer_app_enabled: boolean
           business_name: string | null
           timezone: string
           default_phone_region: string
@@ -610,6 +644,8 @@ export type Database = {
         }
         Insert: {
           business_id: string
+          app_key?: string
+          customer_app_enabled?: boolean
           business_name?: string | null
           timezone?: string
           default_phone_region?: string
@@ -728,6 +764,8 @@ export type Database = {
         }
         Update: {
           business_id?: string
+          app_key?: string
+          customer_app_enabled?: boolean
           business_name?: string | null
           timezone?: string
           default_phone_region?: string
@@ -1246,6 +1284,7 @@ export type Database = {
       }
       contacts: {
         Row: {
+          is_reseller: boolean
           id: string
           business_id: string
           full_name: string | null
@@ -1282,6 +1321,7 @@ export type Database = {
           preferred_member_id: string | null
         }
         Insert: {
+          is_reseller?: boolean
           id?: string
           business_id?: string
           full_name?: string | null
@@ -1318,6 +1358,7 @@ export type Database = {
           preferred_member_id?: string | null
         }
         Update: {
+          is_reseller?: boolean
           id?: string
           business_id?: string
           full_name?: string | null
@@ -2058,6 +2099,241 @@ export type Database = {
           },
         ]
       }
+      reward_grant_sources: {
+        Row: {
+          grant_id: string
+          business_id: string
+          visit_id: string
+        }
+        Insert: {
+          grant_id: string
+          business_id: string
+          visit_id: string
+        }
+        Update: {
+          grant_id?: string
+          business_id?: string
+          visit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reward_grant_sources_grant_id_fkey"
+            columns: ["grant_id"]
+            isOneToOne: false
+            referencedRelation: "reward_grants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_grant_sources_visit_fkey"
+            columns: ["business_id", "visit_id"]
+            isOneToOne: false
+            referencedRelation: "visits"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      reward_grants: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string
+          rule_id: string | null
+          code: string
+          reward_kind: string
+          reward_percent: number | null
+          reward_amount: number | null
+          reward_item_id: string | null
+          reward_item_name: string | null
+          reward_text: string | null
+          earned_at: string
+          valid_until: string
+          status: string
+          used_at: string | null
+          used_visit_id: string | null
+          withdrawn_at: string | null
+          withdrawn_reason: string | null
+          taken_back: boolean
+          source_count: number
+          earned_by_visit: string | null
+          imported: boolean
+        }
+        Insert: {
+          id?: string
+          business_id?: string
+          contact_id: string
+          rule_id?: string | null
+          code: string
+          reward_kind: string
+          reward_percent?: number | null
+          reward_amount?: number | null
+          reward_item_id?: string | null
+          reward_item_name?: string | null
+          reward_text?: string | null
+          earned_at?: string
+          valid_until: string
+          status?: string
+          used_at?: string | null
+          used_visit_id?: string | null
+          withdrawn_at?: string | null
+          withdrawn_reason?: string | null
+          taken_back?: boolean
+          source_count: number
+          earned_by_visit?: string | null
+          imported?: boolean
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string
+          rule_id?: string | null
+          code?: string
+          reward_kind?: string
+          reward_percent?: number | null
+          reward_amount?: number | null
+          reward_item_id?: string | null
+          reward_item_name?: string | null
+          reward_text?: string | null
+          earned_at?: string
+          valid_until?: string
+          status?: string
+          used_at?: string | null
+          used_visit_id?: string | null
+          withdrawn_at?: string | null
+          withdrawn_reason?: string | null
+          taken_back?: boolean
+          source_count?: number
+          earned_by_visit?: string | null
+          imported?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reward_grants_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_grants_contact_fkey"
+            columns: ["business_id", "contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "reward_grants_rule_fkey"
+            columns: ["business_id", "rule_id"]
+            isOneToOne: false
+            referencedRelation: "reward_rules"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "reward_grants_used_visit_fkey"
+            columns: ["business_id", "used_visit_id"]
+            isOneToOne: false
+            referencedRelation: "visits"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      reward_rules: {
+        Row: {
+          id: string
+          business_id: string
+          audience: string
+          kind: string
+          target_category_id: string | null
+          target_item_id: string | null
+          needed: number
+          window_kind: string
+          window_months: number | null
+          calendar_period: string | null
+          reward_kind: string
+          reward_percent: number | null
+          reward_amount: number | null
+          reward_item_id: string | null
+          reward_text: string | null
+          reward_valid_days: number
+          active: boolean
+          starts_on: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          business_id?: string
+          audience?: string
+          kind?: string
+          target_category_id?: string | null
+          target_item_id?: string | null
+          needed: number
+          window_kind?: string
+          window_months?: number | null
+          calendar_period?: string | null
+          reward_kind: string
+          reward_percent?: number | null
+          reward_amount?: number | null
+          reward_item_id?: string | null
+          reward_text?: string | null
+          reward_valid_days?: number
+          active?: boolean
+          starts_on?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          audience?: string
+          kind?: string
+          target_category_id?: string | null
+          target_item_id?: string | null
+          needed?: number
+          window_kind?: string
+          window_months?: number | null
+          calendar_period?: string | null
+          reward_kind?: string
+          reward_percent?: number | null
+          reward_amount?: number | null
+          reward_item_id?: string | null
+          reward_text?: string | null
+          reward_valid_days?: number
+          active?: boolean
+          starts_on?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reward_rules_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_rules_category_fkey"
+            columns: ["business_id", "target_category_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_categories"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "reward_rules_item_fkey"
+            columns: ["business_id", "target_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "reward_rules_reward_item_fkey"
+            columns: ["business_id", "reward_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
       social_posts: {
         Row: {
           id: string
@@ -2446,6 +2722,9 @@ export type Database = {
           social_post_id: string | null
           created_by: string | null
           created_at: string
+          to_app: boolean
+          app_send_at: string | null
+          app_recipients: number | null
         }
         Insert: {
           id?: string
@@ -2456,6 +2735,9 @@ export type Database = {
           social_post_id?: string | null
           created_by?: string | null
           created_at?: string
+          to_app?: boolean
+          app_send_at?: string | null
+          app_recipients?: number | null
         }
         Update: {
           id?: string
@@ -2466,6 +2748,9 @@ export type Database = {
           social_post_id?: string | null
           created_by?: string | null
           created_at?: string
+          to_app?: boolean
+          app_send_at?: string | null
+          app_recipients?: number | null
         }
         Relationships: [
           {
@@ -3045,6 +3330,110 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "conversations"
             referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      customer_links: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string
+          token_hash: string | null
+          code_hash: string | null
+          created_at: string
+          expires_at: string
+          code_expires_at: string | null
+          consumed_at: string | null
+          revoked_at: string | null
+          created_via: string
+          created_by: string | null
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          contact_id: string
+          token_hash?: string | null
+          code_hash?: string | null
+          created_at?: string
+          expires_at: string
+          code_expires_at?: string | null
+          consumed_at?: string | null
+          revoked_at?: string | null
+          created_via: string
+          created_by?: string | null
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string
+          token_hash?: string | null
+          code_hash?: string | null
+          created_at?: string
+          expires_at?: string
+          code_expires_at?: string | null
+          consumed_at?: string | null
+          revoked_at?: string | null
+          created_via?: string
+          created_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_links_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_sessions: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string
+          token_hash: string
+          created_at: string
+          last_seen_at: string
+          expires_at: string
+          revoked_at: string | null
+          link_id: string | null
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          contact_id: string
+          token_hash: string
+          created_at?: string
+          last_seen_at?: string
+          expires_at: string
+          revoked_at?: string | null
+          link_id?: string | null
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string
+          token_hash?: string
+          created_at?: string
+          last_seen_at?: string
+          expires_at?: string
+          revoked_at?: string | null
+          link_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_sessions_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_sessions_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "customer_links"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -4702,6 +5091,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      save_branding: {
+        Args: {
+          p_business_id: string
+          p_primary_color: string | null
+          p_accent_color: string | null
+          p_assets_version: string | null
+          p_change_assets: boolean
+        }
+        Returns: string | null
+      }
       save_business_tiktok_app: {
         Args: {
           p_business_id: string
@@ -4864,6 +5263,170 @@ export type Database = {
         }
         Returns: Json
       }
+      issue_customer_link: {
+        Args: {
+          p_business_id: string
+          p_contact_id: string
+          p_token_hash: string
+          p_code_hash?: string | null
+          p_via: string
+          p_by?: string | null
+        }
+        Returns: string
+      }
+      issue_session_code: {
+        Args: {
+          p_business_id: string
+          p_session_hash: string
+          p_code_hash: string
+        }
+        Returns: string
+      }
+      redeem_customer_link: {
+        Args: {
+          p_business_id: string
+          p_token_hash: string | null
+          p_code_hash: string | null
+          p_session_hash: string
+          p_ip_hash?: string | null
+        }
+        Returns: Json
+      }
+      customer_home: {
+        Args: {
+          p_business_id: string
+          p_contact_id: string
+        }
+        Returns: Json
+      }
+      push_keys: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      save_push_keys: {
+        Args: { p_private: string; p_public: string }
+        Returns: Json
+      }
+      save_push_subscription: {
+        Args: { p_auth: string; p_business_id: string; p_endpoint: string; p_p256dh: string; p_session_hash: string }
+        Returns: string
+      }
+      push_subscription_state: {
+        Args: { p_business_id: string; p_endpoint: string; p_session_hash: string }
+        Returns: Json
+      }
+      remove_push_subscription: {
+        Args: { p_business_id: string; p_endpoint: string; p_session_hash: string }
+        Returns: boolean
+      }
+      note_app_opened: {
+        Args: { p_business_id: string; p_session_hash: string }
+        Returns: undefined
+      }
+      claim_push_batch: {
+        Args: { p_limit?: number }
+        Returns: {
+          app_key: string
+          auth: string
+          business_name: string
+          endpoint: string
+          expires_at: string
+          kind: string
+          language: string
+          lease: string
+          look: string
+          outbox_id: string
+          p256dh: string
+          payload: Json
+          time_zone: string
+        }[]
+      }
+      finish_push: {
+        Args: { p_error?: string; p_id: string; p_lease: string; p_outcome: string }
+        Returns: undefined
+      }
+      customer_app_numbers: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      replace_customer_session: {
+        Args: { p_business_id: string; p_new_hash: string; p_old_hash: string }
+        Returns: undefined
+      }
+      set_push_offers: {
+        Args: { p_business_id: string; p_endpoint: string; p_on: boolean; p_session_hash: string; p_wording?: string | null }
+        Returns: boolean
+      }
+      customer_news: {
+        Args: { p_business_id: string }
+        Returns: Json
+      }
+      app_update_check: {
+        Args: { p_send_at?: string | null }
+        Returns: Json
+      }
+      queue_app_update: {
+        Args: { p_body: string; p_campaign_id: string | null; p_photo_url: string | null; p_post_id: string | null; p_send_at?: string | null }
+        Returns: Json
+      }
+      customer_session_get: {
+        Args: {
+          p_business_id: string
+          p_session_hash: string
+        }
+        Returns: Json
+      }
+      customer_sign_out: {
+        Args: {
+          p_business_id: string
+          p_session_hash: string
+        }
+        Returns: undefined
+      }
+      revoke_customer_access: {
+        Args: {
+          p_contact_id: string
+        }
+        Returns: number
+      }
+      customer_rewards: {
+        Args: {
+          p_business_id: string
+          p_contact_id: string
+        }
+        Returns: Json
+      }
+      reward_board: {
+        Args: never
+        Returns: Json
+      }
+      reward_progress: {
+        Args: {
+          p_contact_id: string
+        }
+        Returns: {
+          rule_id: string
+          state: string
+          counted: number
+          needed: number
+          started_at: string
+          window_end: string
+          grant_id: string
+        }[]
+      }
+      withdraw_reward_grant: {
+        Args: {
+          p_grant_id: string
+          p_reason?: string
+        }
+        Returns: undefined
+      }
+      public_app: {
+        Args: {
+          p_key: string
+        }
+        Returns: Json
+      }
       public_booking_catalog: {
         Args: {
           p_slug: string
@@ -4902,6 +5465,23 @@ export type Database = {
           p_request_notes?: string | null
           p_staff_notes?: string | null
           p_redeem_offer_id?: string | null
+          p_served_by?: string | null
+          p_payment_method?: Database["public"]["Enums"]["visit_payment_method"] | null
+          p_amount_paid?: number | null
+          p_discount_amount?: number | null
+          p_payment_reference?: string | null
+        }
+        Returns: string
+      }
+      save_visit_with_reward: {
+        Args: {
+          p_reward_grant_id: string
+          p_visit_id: string | null
+          p_contact_id: string
+          p_status: Database["public"]["Enums"]["visit_status"]
+          p_items?: Json
+          p_request_notes?: string | null
+          p_staff_notes?: string | null
           p_served_by?: string | null
           p_payment_method?: Database["public"]["Enums"]["visit_payment_method"] | null
           p_amount_paid?: number | null

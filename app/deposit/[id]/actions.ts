@@ -8,5 +8,8 @@ import { loadPublicDeposit, type PublicDeposit } from './load'
 export async function refreshDeposit(depositId: string): Promise<ActionResult<PublicDeposit>> {
   const deposit = await loadPublicDeposit(depositId, { check: true })
   if (!deposit) return fail('Not found.')
-  return ok(undefined, deposit)
+  // The business's id is for the server's use (its look): the browser gets the rest.
+  const { businessId, ...shown } = deposit
+  void businessId
+  return ok(undefined, shown)
 }

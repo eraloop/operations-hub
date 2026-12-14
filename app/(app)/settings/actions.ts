@@ -12,6 +12,7 @@ import { acceptedTerms, TERMS_VERSION } from '@/lib/legal/version'
 import type { ConnectionReport } from '@/lib/meta/health'
 import { SignupError } from '@/lib/meta/login'
 import { isCountryCode } from '@/lib/phone'
+import { applyBranding, type BrandingInput } from '@/lib/server/branding'
 import { checkConnection } from '@/lib/server/connection-health'
 import { invalidateMetaCredentials, MetaNotConfiguredError } from '@/lib/server/meta'
 import * as social from '@/lib/server/social-connection'
@@ -42,6 +43,26 @@ async function updateSettings(user: StaffUser, patch: TablesUpdate<'business_set
   if (!data?.length) return fail('Your account is not allowed to change settings.')
   refresh()
   return ok('Saved.')
+}
+
+// ---------------------------------------------------------------------------
+// Look: logo and colours (the files are uploaded from the browser first)
+// ---------------------------------------------------------------------------
+
+export async function saveBranding(input: BrandingInput): Promise<ActionResult> {
+  const user = await authorize('owner')
+  if (isActionResult(user)) return user
+  const result = await applyBranding(await createSupabaseServerClient(user.business.id), user.business.id, input)
+  if (result.ok) refresh()
+  return result
+}
+
+/** Customers may sign in to the business's app (the owner's switch; nothing is sent while it is off). */
+export async function saveCustomerApp(enabled: boolean): Promise<ActionResult> {
+  const user = await authorize('owner')
+  if (isActionResult(user)) return user
+  if (typeof enabled !== 'boolean') return fail('Choose on or off.')
+  return updateSettings(user, { customer_app_enabled: enabled })
 }
 
 // ---------------------------------------------------------------------------
@@ -204,27 +225,6 @@ export async function saveGrowthSettings(_previous: ActionResult | null, formDat
     google_review_url: parsed.data.google_review_url || null,
     blog_cta_enabled: parsed.data.blog_cta_enabled,
   })
-}
-
-const loyaltySchema = z.object({
-  loyalty_enabled: z.boolean(),
-  loyalty_every: z.coerce.number().int('A whole number').min(2, 'From the 2nd visit').max(50, 'Up to the 50th visit'),
-  loyalty_discount_percent: z.coerce.number().int('A whole number').min(1, 'At least 1%').max(90, 'At most 90%'),
-  loyalty_valid_days: z.coerce.number().int('A whole number').min(14, 'At least 14 days').max(365, 'At most 365 days'),
-})
-
-/** The loyalty card: every Nth visit with a service gets a discount (owners only). */
-export async function saveLoyaltySettings(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const user = await authorize('owner')
-  if (isActionResult(user)) return user
-  const parsed = loyaltySchema.safeParse({
-    loyalty_enabled: formData.get('loyalty_enabled') === 'on',
-    loyalty_every: text(formData, 'loyalty_every'),
-    loyalty_discount_percent: text(formData, 'loyalty_discount_percent'),
-    loyalty_valid_days: text(formData, 'loyalty_valid_days'),
-  })
-  if (!parsed.success) return invalid(parsed.error)
-  return updateSettings(user, parsed.data)
 }
 
 /** The owner accepts the platform's Terms of Service for the business. */

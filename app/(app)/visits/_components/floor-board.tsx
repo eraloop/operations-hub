@@ -3,6 +3,7 @@
 import {
   AlertTriangleIcon,
   CheckCircle2Icon,
+  GiftIcon,
   PackageIcon,
   PencilIcon,
   PlayIcon,
@@ -40,6 +41,8 @@ import type { CatalogCategory, CatalogItem, CheckinQuestion } from '@/lib/catalo
 import { formatCatalogPrice } from '@/lib/catalog/format'
 import type { FloorVisit } from '@/lib/data/visits'
 import { PACKAGE_STATE_LABELS, packageCovers, type CustomerPackage } from '@/lib/packages/format'
+import { rewardDiscount, rewardToTick } from '@/lib/rewards/checkout'
+import { rewardText } from '@/lib/rewards/sentence'
 import { unitOption, unitSummary, type ProductUnit } from '@/lib/units/format'
 import { formatDate } from '@/lib/format'
 import { formatPhone } from '@/lib/phone'
@@ -298,6 +301,12 @@ export function FloorBoard({
                           Redeemed {visit.redeemedOffer.discount_percent}% ({visit.redeemedOffer.code})
                         </Badge>
                       ) : null}
+                      {visit.usedReward ? (
+                        <Badge variant="secondary" className="gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+                          <GiftIcon className="size-3" />
+                          Reward used ({visit.usedReward.code})
+                        </Badge>
+                      ) : null}
                     </div>
                     <p className="mt-0.5 text-muted-foreground">
                       {visit.items.length > 0
@@ -490,18 +499,30 @@ function VisitCard({
           timeZone={timeZone}
         />
 
-        {/* Active offer banner: a win-back offer or a loyalty reward, used at checkout */}
+        {/* Rewards the customer has earned, and a win-back offer: used at checkout (one of them) */}
+        {visit.status !== 'completed'
+          ? visit.rewards.map((reward) => (
+              <div key={reward.id} className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-xs">
+                <GiftIcon className="mt-0.5 size-3.5 shrink-0 text-emerald-900 dark:text-emerald-200" />
+                <span className="flex-1">
+                  <span className="block font-semibold text-emerald-900 dark:text-emerald-200">Reward earned: {rewardText(reward.terms, 'en', 'them')}</span>
+                  <span className="block text-emerald-800/80 dark:text-emerald-300/80">
+                    Code {reward.code} · Valid until {reward.validUntil}. Checkout offers it.
+                  </span>
+                </span>
+              </div>
+            ))
+          : null}
         {visit.activeOffer ? (
           <div className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-xs">
             <TicketPercentIcon className="mt-0.5 size-3.5 shrink-0 text-emerald-900 dark:text-emerald-200" />
             <span className="flex-1">
               <span className="block font-semibold text-emerald-900 dark:text-emerald-200">
-                {visit.activeOffer.kind === 'loyalty'
-                  ? `Loyalty reward: ${visit.activeOffer.discount_percent}% off this visit`
-                  : `Active win-back offer: ${visit.activeOffer.discount_percent}% off ${visit.activeOffer.service_or_category}`}
+                Active win-back offer: {visit.activeOffer.discount_percent}% off {visit.activeOffer.service_or_category}
               </span>
               <span className="block text-emerald-800/80 dark:text-emerald-300/80">
-                Code {visit.activeOffer.code} · Valid until {visit.activeOffer.valid_until}. Checkout applies it.
+                Code {visit.activeOffer.code} · Valid until {visit.activeOffer.valid_until}.{' '}
+                {visit.rewards.length > 0 && visit.status !== 'completed' ? 'A reward or an offer, not both.' : 'Checkout applies it.'}
               </span>
             </span>
           </div>
@@ -648,8 +669,15 @@ function VisitEditorDialog({
   const [customPrice, setCustomPrice] = useState('')
   const [requestNotes, setRequestNotes] = useState(existing?.requestNotes ?? '')
   const [staffNotes, setStaffNotes] = useState(existing?.staffNotes ?? '')
-  // Ticked when checking out an open visit; when editing a completed one, only if staff tick it.
-  const [redeemOffer, setRedeemOffer] = useState(Boolean(existing?.activeOffer) && existing?.status !== 'completed')
+  // A reward (earned by visits) that takes something off is ticked first when checking out an open visit, else an offer;
+  // when editing a completed one, only if staff tick it, except the reward it used (kept, and the only one then).
+  // One benefit on a visit: one reward, or one offer.
+  const [rewardId, setRewardId] = useState<string | null>(
+    existing?.usedReward?.id ?? (existing && existing.status !== 'completed' ? (rewardToTick(existing.rewards, existing.items)?.id ?? null) : null),
+  )
+  const [redeemOffer, setRedeemOffer] = useState(
+    Boolean(existing?.activeOffer) && existing?.status !== 'completed' && !(existing && rewardToTick(existing.rewards, existing.items)),
+  )
   const [paymentMethod, setPaymentMethod] = useState<VisitPaymentMethod>(existing?.paymentMethod ?? 'cash')
   const [customDiscount, setCustomDiscount] = useState(
     existing && existing.discountAmount > 0 ? String(existing.discountAmount) : '',
@@ -688,8 +716,13 @@ function VisitEditorDialog({
   // What prepaid packages pay for (not collected); an offer's discount is on the rest.
   const packageAmount = lines.reduce((sum, l) => sum + (l.customer_package_id ? (l.unit_price ?? 0) * l.quantity : 0), 0)
   const offerPct = redeemOffer && existing?.activeOffer ? existing.activeOffer.discount_percent : 0
-  const autoDiscount = subtotal !== null && offerPct > 0 ? Math.round((Math.max(subtotal - packageAmount, 0) * offerPct) / 100) : 0
+  // (a visit that used a reward has that one only)
+  const offeredRewards = existing?.usedReward ? [existing.usedReward] : (existing?.rewards ?? [])
+  const reward = rewardId ? offeredRewards.find((r) => r.id === rewardId) : undefined
+  const rewardOff = reward ? rewardDiscount(reward, lines, subtotal, packageAmount) : 0
+  const autoDiscount = reward ? rewardOff : subtotal !== null && offerPct > 0 ? Math.round((Math.max(subtotal - packageAmount, 0) * offerPct) / 100) : 0
   const effectiveDiscount = customDiscount.trim() !== '' ? Math.max(0, Number(customDiscount) || 0) : autoDiscount
+  const overReward = Boolean(reward) && effectiveDiscount > rewardOff
   const suggestedTotal = subtotal !== null ? Math.max(subtotal - packageAmount - effectiveDiscount, 0) : null
   const [pickedPackages, setPickedPackages] = useState<{ contactId: string; list: CustomerPackage[] } | null>(null)
   // A pickup of products set aside: their packages too (a service added to the visit may use one).
@@ -817,7 +850,8 @@ function VisitEditorDialog({
         })),
         requestNotes,
         staffNotes,
-        redeemOfferId: status === 'completed' && redeemOffer && existing?.activeOffer ? existing.activeOffer.id : null,
+        redeemOfferId: status === 'completed' && !reward && redeemOffer && existing?.activeOffer ? existing.activeOffer.id : null,
+        rewardId: status === 'completed' ? (reward?.id ?? null) : null,
         servedBy: servedBy || null,
         paymentMethod: status === 'completed' ? paymentMethod : null,
         amountPaid: status === 'completed' ? paidVal : null,
@@ -1154,12 +1188,53 @@ function VisitEditorDialog({
                 ) : null}
               </div>
 
+              {offeredRewards.map((r) => {
+                const kept = existing?.usedReward?.id === r.id
+                const off = rewardDiscount(r, lines, subtotal, packageAmount)
+                return (
+                  <Field key={r.id} orientation="horizontal" className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5">
+                    <Checkbox
+                      id={`visit-reward-${r.id}`}
+                      checked={rewardId === r.id}
+                      disabled={kept}
+                      onCheckedChange={(c) => {
+                        setRewardId(c === true ? r.id : null)
+                        if (c === true) setRedeemOffer(false)
+                      }}
+                    />
+                    <FieldLabel htmlFor={`visit-reward-${r.id}`} className="flex-col items-start gap-0.5 text-xs">
+                      <span>
+                        Use reward: {rewardText(r.terms, 'en', 'them')} ({r.code})
+                        {rewardId === r.id && off > 0 ? ` · -${formatXaf(off)}` : ''}
+                      </span>
+                      {kept ? (
+                        <span className="font-normal text-muted-foreground">Used on this visit. To give it back, cancel the visit or reopen it.</span>
+                      ) : r.terms.kind === 'other' ? (
+                        <span className="font-normal text-muted-foreground">Hand it over: nothing comes off the bill.</span>
+                      ) : off === 0 ? (
+                        <span className="font-normal text-muted-foreground">
+                          {r.terms.kind === 'free_item' ? `Add ${r.terms.item ?? 'the item'} to the visit to take it off the bill.` : 'It takes nothing off this visit yet.'} It is kept for another time.
+                        </span>
+                      ) : null}
+                    </FieldLabel>
+                  </Field>
+                )
+              })}
+
               {existing?.activeOffer ? (
                 <Field orientation="horizontal" className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5">
-                  <Checkbox id="visit-redeem" checked={redeemOffer} onCheckedChange={(c) => setRedeemOffer(c === true)} />
+                  <Checkbox
+                    id="visit-redeem"
+                    checked={redeemOffer && !reward}
+                    disabled={Boolean(existing.usedReward)}
+                    onCheckedChange={(c) => {
+                      setRedeemOffer(c === true)
+                      if (c === true) setRewardId(null)
+                    }}
+                  />
                   <FieldLabel htmlFor="visit-redeem" className="text-xs">
-                    Redeem {existing.activeOffer.discount_percent}% {existing.activeOffer.kind === 'loyalty' ? 'loyalty reward' : 'win-back offer'} ({existing.activeOffer.code})
-                    {autoDiscount > 0 ? ` · -${formatXaf(autoDiscount)}` : ''}
+                    Redeem {existing.activeOffer.discount_percent}% win-back offer ({existing.activeOffer.code})
+                    {!reward && autoDiscount > 0 ? ` · -${formatXaf(autoDiscount)}` : ''}
                   </FieldLabel>
                 </Field>
               ) : null}
@@ -1189,7 +1264,9 @@ function VisitEditorDialog({
                     placeholder={String(autoDiscount)}
                     value={customDiscount}
                     onChange={(e) => setCustomDiscount(e.target.value)}
+                    aria-invalid={overReward}
                   />
+                  {overReward ? <FieldError>The reward gives at most {formatXaf(rewardOff)} on this visit.</FieldError> : null}
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="visit-paid">Amount paid in all (XAF)</FieldLabel>
@@ -1246,7 +1323,7 @@ function VisitEditorDialog({
           </Field>
         </FieldGroup>
         <DialogFooter>
-          <Button onClick={save} disabled={pending}>
+          <Button onClick={save} disabled={pending || (status === 'completed' && overReward)}>
             {pending ? <Spinner /> : null}
             {isCheckout ? 'Complete & save payment' : existing ? 'Save visit' : 'Record visit'}
           </Button>

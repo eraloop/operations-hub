@@ -76,6 +76,37 @@ export function FrenchPrivacyPolicy({ operator, origin }: { operator: Operator; 
             sensibilités (écrites avec son accord), la personne qui s’occupe habituellement de lui, et sa carte de fidélité.
           </li>
           <li>
+            <strong>Application client</strong> (pour le compte de l’entreprise) : lorsqu’une entreprise active son application client, un
+            client peut s’y connecter avec un lien privé que l’entreprise lui envoie sur WhatsApp ou lui montre en boutique, ou avec un code
+            court fait pour lui en boutique ou sur son propre téléphone déjà connecté. Nous gardons une empreinte à sens unique de chaque lien
+            et de chaque code (personne ne peut les relire ; un lien ne marche qu’une fois, pendant 7 jours ; un code, 24 heures ou, s’il est
+            fait sur le téléphone du client, 10 minutes), ainsi que le client pour lequel il a été fait, par qui, et quand il a servi ; les
+            liens utilisés ou expirés sont supprimés après 90 jours. Un téléphone connecté garde un secret aléatoire dans un cookie que
+            reçoivent seulement les pages de l’application de cette entreprise ; nous en gardons une empreinte à sens unique et la date de la
+            première et de la dernière connexion du téléphone et la première ouverture depuis l’écran d’accueil, nous le renouvelons à chaque utilisation de l’application, et nous y mettons
+            fin après 90 jours sans utilisation, quand le client se déconnecte, quand l’entreprise y met fin, quand l’entreprise désactive
+            l’application client, ou quand le numéro de téléphone du client est changé ; les connexions terminées sont supprimées 30 jours
+            plus tard. Pour empêcher qu’on devine les codes, nous comptons les essais ratés, à l’aide d’une empreinte à clé, à sens unique,
+            du réseau de l’adresse internet (jamais l’adresse elle-même), et nous supprimons ces comptes après un jour. Le cookie sert
+            uniquement à garder le client connecté ; il n’y a ni cookie publicitaire ni cookie de suivi.
+          </li>
+          <li>
+            <strong>Notifications sur un téléphone</strong> (pour le compte de l’entreprise) : un client connecté à l’application d’une
+            entreprise peut activer les notifications depuis ce téléphone, et c’est seulement alors que son téléphone le demande. Nous gardons
+            l’adresse du navigateur du téléphone auprès de son service de notifications (Google, Mozilla, Apple ou Microsoft) et les deux clés
+            que le téléphone a faites pour nous, nécessaires pour lui écrire, avec le client et la connexion auxquels elles se rattachent, et le
+            jour de l’activation. On envoie un rappel avant le rendez-vous du client et un message quand il gagne une récompense ; le message
+            est chiffré : le service de notifications le transmet sans pouvoir le lire, et il voit l’adresse de cette application mais rien des personnes de l’entreprise. Le client peut
+            le désactiver dans l’application ou dans les réglages de son téléphone ; cela prend aussi fin quand il se déconnecte de ce
+            téléphone, quand l’entreprise met fin à sa connexion ou désactive l’application client, ou quand le service de notifications dit
+            que le téléphone n’existe plus. Les messages déjà envoyés sont supprimés après une semaine. Un client peut aussi activer, séparément pour
+            chaque téléphone, les notifications sur les offres et nouveautés de l’entreprise ; tant qu’il ne l’a pas fait, aucune n’est envoyée.
+            Tant que c’est activé, nous gardons le jour de l’activation et les mots exacts auxquels il a consenti ; il peut le désactiver dans
+            l’application, et envoyer STOP sur WhatsApp le désactive aussi. Une entreprise en envoie au plus une par jour et quatre par mois,
+            entre 8 h et 20 h là où elle se trouve, et les mises à jour qu’elle envoie à son application (un texte, parfois une photo) sont
+            montrées sous Nouveautés à tout client connecté à cette application pendant 60 jours.
+          </li>
+          <li>
             <strong>Publications :</strong> les textes, photos et vidéos qu’une entreprise publie sur Facebook et Instagram, et les
             identifiants que Meta attribue aux publications.
           </li>

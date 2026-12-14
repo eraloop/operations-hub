@@ -134,6 +134,9 @@ type UpdateRow = {
   body: string
   photo_url: string | null
   created_at: string
+  to_app: boolean
+  app_send_at: string | null
+  app_recipients: number | null
   campaign: {
     id: string
     status: string
@@ -153,7 +156,7 @@ export async function listCommunityUpdates(supabase: ServerClient, limit = 20): 
   const { data, error } = await supabase
     .from('community_updates')
     .select(
-      'id, body, photo_url, created_at, campaign:campaigns(id, status, scheduled_for, recipients_total, sent_count, delivered_count, read_count, failed_count, last_error), post:social_posts(id, status, platforms, scheduled_for)',
+      'id, body, photo_url, created_at, to_app, app_send_at, app_recipients, campaign:campaigns(id, status, scheduled_for, recipients_total, sent_count, delivered_count, read_count, failed_count, last_error), post:social_posts(id, status, platforms, scheduled_for)',
     )
     .order('created_at', { ascending: false })
     .limit(limit)
@@ -163,6 +166,7 @@ export async function listCommunityUpdates(supabase: ServerClient, limit = 20): 
     body: row.body,
     photoUrl: row.photo_url,
     createdAt: row.created_at,
+    app: row.to_app && row.app_send_at ? { sendAt: row.app_send_at, recipients: row.app_recipients ?? 0 } : null,
     campaign: row.campaign
       ? {
           id: row.campaign.id,
@@ -178,4 +182,18 @@ export async function listCommunityUpdates(supabase: ServerClient, limit = 20): 
       : null,
     post: row.post ? { id: row.post.id, status: row.post.status, platforms: row.post.platforms, scheduledFor: row.post.scheduled_for } : null,
   }))
+}
+
+/** What sending to the app looks like today: whether customers can sign in at all, how many switched offers on, and what is in the way. */
+export type AppUpdateStatus = { available: boolean; recipients: number; reason: 'day_taken' | 'month_full' | null }
+
+export async function getAppUpdateStatus(supabase: ServerClient): Promise<AppUpdateStatus> {
+  const { data, error } = await supabase.rpc('app_update_check')
+  if (error) throw new Error(`Could not check the app: ${error.message}`)
+  const status = (data && typeof data === 'object' && !Array.isArray(data) ? data : {}) as { recipients?: unknown; reason?: unknown }
+  return {
+    available: status.reason !== 'app_off',
+    recipients: typeof status.recipients === 'number' && status.recipients > 0 ? Math.floor(status.recipients) : 0,
+    reason: status.reason === 'day_taken' || status.reason === 'month_full' ? status.reason : null,
+  }
 }

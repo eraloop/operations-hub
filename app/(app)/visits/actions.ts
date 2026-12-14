@@ -11,9 +11,12 @@ import { serviceWindow } from '@/lib/format'
 import { fail, invalid, ok, type ActionResult } from '@/lib/forms'
 import { messages } from '@/lib/meta/whatsapp'
 import { contactPackages } from '@/lib/data/packages'
+import { rewardsForReceipt } from '@/lib/data/rewards'
 import { AFTERCARE_TEXTS, productList } from '@/lib/aftercare/format'
 import type { PriceDisplay } from '@/lib/catalog/format'
 import { PACKAGE_REFUSALS, packageReceiptLine, type CustomerPackage } from '@/lib/packages/format'
+import { REWARD_REFUSALS } from '@/lib/rewards/checkout'
+import { rewardReceiptLines } from '@/lib/rewards/receipt'
 import { businessDb } from '@/lib/server/business-db'
 import { BusinessSuspendedError, getWhatsAppApi, MetaNotConfiguredError } from '@/lib/server/meta'
 import { sendAndRecord } from '@/lib/server/whatsapp-outbox'
@@ -48,6 +51,8 @@ const saveVisitSchema = z.object({
   requestNotes: z.string().trim().max(2000),
   staffNotes: z.string().trim().max(2000),
   redeemOfferId: z.uuid().nullable().optional(),
+  /** A reward the customer earned, used on this visit (not together with an offer). */
+  rewardId: z.uuid().nullable().optional(),
   servedBy: z.uuid().nullable().optional(),
   paymentMethod: paymentMethodEnum.nullable().optional(),
   amountPaid: z.number().int().min(0).max(1_000_000_000).nullable().optional(),
@@ -85,13 +90,22 @@ async function deliverVisitReceipt(member: ServerClient, businessId: string, vis
 
   const usedPackages = new Set((visit.items ?? []).map((i) => i.customer_package_id).filter((id): id is string => Boolean(id)))
   const unitIds = (visit.items ?? []).map((i) => i.product_unit_id).filter((id): id is string => Boolean(id))
-  const [offerRes, catalogRes, loyaltyRes, packagesRes, suggestionsRes, unitsRes] = await Promise.all([
+  const businessName = settingsRes.data?.business_name ?? 'Our business'
+  const timeZone = settingsRes.data?.timezone ?? 'UTC'
+  const language = customerLanguage(settingsRes.data?.customer_language)
+  const [offerRes, rewardRes, catalogRes, rewardsRes, packagesRes, suggestionsRes, unitsRes] = await Promise.all([
     db.from('winback_offers').select('code').eq('redeemed_visit_id', visitId).maybeSingle(),
+    // The reward used on the visit, if any (its code goes on the discount line).
+    db.from('reward_grants').select('code').eq('used_visit_id', visitId).eq('status', 'used').maybeSingle(),
     itemCatalogIds.length > 0
       ? db.from('catalog_items').select('id, aftercare_notes').in('id', itemCatalogIds)
       : Promise.resolve({ data: [] as { id: string; aftercare_notes: string | null }[] }),
-    // The card as the member sees it (Row-Level Security keeps it to this business).
-    member.rpc('contact_loyalty', { p_contact_id: visit.contact.id }).maybeSingle(),
+    // Where they stand on the rewards after this visit, as the member sees it (Row-Level Security keeps it to this business).
+    // A receipt does not wait on it: without it the receipt just has no rewards line.
+    rewardsForReceipt(member, visit.contact.id, localTime(Date.now(), timeZone).date).catch((err: unknown) => {
+      console.warn('[visits] could not load the rewards for a receipt', err)
+      return { waiting: [], cards: [] }
+    }),
     usedPackages.size > 0
       ? member.rpc('contact_packages', { p_contact_id: visit.contact.id })
       : Promise.resolve({ data: [] as { id: string; name: string; uses_left: number; uses_total: number; expires_on: string; state: string }[] }),
@@ -109,9 +123,6 @@ async function deliverVisitReceipt(member: ServerClient, businessId: string, vis
   const aftercareNotes = [
     ...new Set((catalogRes.data ?? []).map((c) => c.aftercare_notes?.trim() ?? '').filter(Boolean)),
   ]
-  const businessName = settingsRes.data?.business_name ?? 'Our business'
-  const timeZone = settingsRes.data?.timezone ?? 'UTC'
-  const language = customerLanguage(settingsRes.data?.customer_language)
 
   const receiptText = buildVisitReceiptText({
     businessName,
@@ -134,7 +145,7 @@ async function deliverVisitReceipt(member: ServerClient, businessId: string, vis
       .filter((p) => usedPackages.has(p.id) && p.state !== 'cancelled')
       .map((p) => packageReceiptLine({ name: p.name, usesLeft: p.uses_left, usesTotal: p.uses_total, expiresOn: p.expires_on }, language)),
     discountAmount: visit.discount_amount ?? 0,
-    offerCode: offerRes.data?.code ?? null,
+    offerCode: rewardRes.data?.code ?? offerRes.data?.code ?? null,
     amountPaid: visit.amount_paid,
     paymentMethod: visit.payment_method,
     aftercareNotes,
@@ -144,7 +155,7 @@ async function deliverVisitReceipt(member: ServerClient, businessId: string, vis
             productList(suggestionsRes.data.map((p) => ({ name: p.name, priceAmount: p.price_amount, priceDisplay: p.price_display })), language),
           )
         : null,
-    loyalty: loyaltyRes.data ?? null,
+    rewardLines: rewardReceiptLines(rewardsRes, language),
     language,
   })
 
@@ -189,6 +200,23 @@ export async function saveVisit(
   const parsed = saveVisitSchema.safeParse(input)
   if (!parsed.success) return invalid(parsed.error)
 
+  // A reward is used by completing the visit with it. A visit that used one keeps it when it is edited: to give it back,
+  // the visit is cancelled or reopened.
+  let rewardId = parsed.data.status === 'completed' ? (parsed.data.rewardId ?? null) : null
+  if (!rewardId && parsed.data.status === 'completed' && parsed.data.visitId) {
+    const { data: used, error: usedError } = await supabase
+      .from('reward_grants')
+      .select('id')
+      .eq('used_visit_id', parsed.data.visitId)
+      .eq('status', 'used')
+      .maybeSingle()
+    if (usedError) return fail(usedError.message)
+    rewardId = used?.id ?? null
+  }
+
+  // One benefit on a visit: a reward or an offer, not both.
+  if (rewardId && parsed.data.redeemOfferId) return fail(REWARD_REFUSALS.one_benefit)
+
   // An offer shown when the window opened may have been used since (on another visit, or by someone else).
   if (parsed.data.status === 'completed' && parsed.data.redeemOfferId) {
     const [{ data: offer, error: offerError }, timeZone] = await Promise.all([
@@ -204,22 +232,24 @@ export async function saveVisit(
     if (!usable) return fail('This offer was used or expired in the meantime. Close this window and open it again.')
   }
 
-  const { data, error } = await supabase.rpc('save_staff_visit', {
+  const visit = {
     p_visit_id: parsed.data.visitId ?? null,
     p_contact_id: parsed.data.contactId,
     p_status: parsed.data.status,
     p_items: parsed.data.items as unknown as Json,
     p_request_notes: parsed.data.requestNotes || null,
     p_staff_notes: parsed.data.staffNotes || null,
-    p_redeem_offer_id: parsed.data.redeemOfferId ?? null,
     p_served_by: parsed.data.servedBy ?? null,
     p_payment_method: (parsed.data.paymentMethod as VisitPaymentMethod | null | undefined) ?? null,
     p_amount_paid: parsed.data.amountPaid ?? null,
     p_discount_amount: parsed.data.discountAmount ?? null,
     p_payment_reference: parsed.data.paymentReference || null,
-  })
+  }
+  const { data, error } = rewardId
+    ? await supabase.rpc('save_visit_with_reward', { ...visit, p_reward_grant_id: rewardId })
+    : await supabase.rpc('save_staff_visit', { ...visit, p_redeem_offer_id: parsed.data.redeemOfferId ?? null })
   if (error) {
-    const refusal = error.hint ? (PACKAGE_REFUSALS[error.hint] ?? UNIT_REFUSALS[error.hint]) : undefined
+    const refusal = error.hint ? (PACKAGE_REFUSALS[error.hint] ?? UNIT_REFUSALS[error.hint] ?? REWARD_REFUSALS[error.hint]) : undefined
     // A package or a unit sold or changed elsewhere meanwhile: the floor loads them again.
     if (refusal) refresh()
     return fail(refusal || error.message)
@@ -235,9 +265,11 @@ export async function saveVisit(
     parsed.data.status === 'completed'
       ? receipt?.deliveredViaApi
         ? 'Visit completed & receipt sent on WhatsApp.'
-        : parsed.data.redeemOfferId
-          ? 'Visit honored and the discount redeemed.'
-          : 'Visit completed & checked out.'
+        : rewardId
+          ? 'Visit completed with the reward.'
+          : parsed.data.redeemOfferId
+            ? 'Visit honored and the discount redeemed.'
+            : 'Visit completed & checked out.'
       : parsed.data.visitId
         ? 'Visit updated.'
         : 'Client checked in.'

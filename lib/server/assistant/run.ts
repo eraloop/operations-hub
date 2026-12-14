@@ -14,7 +14,7 @@ import { NO_USAGE, type AiModel, type TokenUsage } from '@/lib/assistant/models'
 import { guessLanguage, introduction, isNoReply, splitMessage, whatsappText } from '@/lib/assistant/reply'
 import { assistantTools } from '@/lib/assistant/tools'
 import { formatCatalogPrice } from '@/lib/catalog/format'
-import { isJoinWord } from '@/lib/community/format'
+import { isCommandWord } from '@/lib/customers/words'
 import { messages as whatsapp } from '@/lib/meta/whatsapp'
 import type { Tables } from '@/lib/supabase/database.types'
 import { customerUnitDetails } from '@/lib/units/format'
@@ -165,14 +165,14 @@ export async function runClaimedTurn(turn: Turn): Promise<void> {
   if (error) console.error('[assistant] could not record a turn', { turnId: turn.id, error: error.message })
 }
 
-/** Messages the assistant leaves alone: the booking lists, the opt-out trigger and the community answer those. */
-function nothingForTheAssistant(unanswered: StoredMessage[], data: TurnData): boolean {
+/** Messages the assistant leaves alone: the booking lists, the opt-out trigger, the community and the card word answer those. */
+export function nothingForTheAssistant(unanswered: StoredMessage[], data: TurnData): boolean {
   return unanswered.every(
     (m) =>
       (data.bookingEnabled && isBookingKeyword(m.content, data.keywords.booking)) ||
       // (STOP always stops: private.messages_opt_out_keywords.)
       isBookingKeyword(m.content, [...data.keywords.optOut, 'STOP']) ||
-      (m.type === 'text' && isJoinWord(m.content)),
+      (m.type === 'text' && isCommandWord(m.content)),
   )
 }
 

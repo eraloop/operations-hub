@@ -89,6 +89,33 @@ async function PrivacyPolicy({ searchParams }: Pick<PageProps<'/privacy'>, 'sear
             their agreement), who usually serves them, and their loyalty card.
           </li>
           <li>
+            <strong>Customer app</strong> (on the business’s behalf): when a business turns on its customer app, a customer can sign in with
+            a private link that the business sends them on WhatsApp or shows them in its shop, or with a short code made for them in the shop
+            or on their own signed-in phone. We keep a one-way fingerprint of each link and code (nobody can read them back; a link works
+            once and for 7 days, a code for 24 hours or, when made on the customer’s own phone, 10 minutes), and which customer it was made
+            for, by whom and when it was used; used and expired links are deleted after 90 days. A phone that signed in keeps a random secret
+            in a cookie that only that business’s app pages receive; we keep a one-way fingerprint of it and when the phone first and last
+            signed in and the first time it was opened from the home screen, renew it each time the phone uses the app, and end it after 90 days without use, when the customer signs out, when the
+            business ends it, when the business turns the customer app off, or when the customer’s phone number is changed; ended sessions are
+            deleted 30 days later. To stop guessing of codes we count wrong tries, using a keyed one-way fingerprint of the network of the
+            internet address (never the address itself), and delete these counts after one day. The cookie only keeps the customer signed in;
+            there are no advertising or tracking cookies.
+          </li>
+          <li>
+            <strong>Notifications on a phone</strong> (on the business’s behalf): a customer who is signed in to a business’s app can switch
+            on notifications from that phone, and only then does their phone ask. We keep the address of the phone’s browser at its push
+            service (Google, Mozilla, Apple or Microsoft) and the two keys the phone made for us, which are needed to send to it, together with
+            the customer and the sign-in it belongs to, and the day it was switched on. What is sent is a reminder before the customer’s own
+            appointment and a message when they earn a reward; the message is encrypted, so the push service passes it on without being able to read it, and it
+            sees the address of this app but nothing about the business’s people. The customer can switch it off in the app or in their phone’s settings; it also ends
+            when they sign out of that phone, when the business ends their sign-in or turns the customer app off, or when the push service
+            says the phone no longer exists. Messages already sent are deleted after one week. A customer can also switch on, separately for each
+            phone, notifications about the business’s offers and news; until they do, none are sent. While it is on we keep the day they
+            switched it on and the exact words they agreed to; they can switch it off in the app, and sending STOP on WhatsApp switches it
+            off too. A business sends these at most once a day and four times a month, between 08:00 and 20:00 where it is, and the updates
+            it sends to its app (a text and perhaps a photo) are shown under News to every customer signed in to that app for 60 days.
+          </li>
+          <li>
             <strong>Posts:</strong> the texts, photos and videos a business publishes on Facebook and Instagram, and the IDs Meta gives the
             published posts.
           </li>

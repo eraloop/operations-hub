@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CalendarPlusIcon, SparklesIcon, TicketPercentIcon } from 'lucide-react'
+import { ArrowLeftIcon, CalendarPlusIcon, GiftIcon, SparklesIcon, TicketPercentIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -30,6 +30,7 @@ import { contactPackages, listPackageOffers } from '@/lib/data/packages'
 import { getTeam } from '@/lib/data/platform'
 import { recentReviews, reviewableVisits } from '@/lib/data/reviews'
 import { listContactVisitHistory } from '@/lib/data/visits'
+import { listRewardRules } from '@/lib/data/rewards'
 import { formatDate, isServiceWindowOpen, relativeTime } from '@/lib/format'
 import { formatPhone } from '@/lib/phone'
 import { formatXaf } from '@/lib/plans'
@@ -38,11 +39,13 @@ import { reviewRequestPlan } from '@/lib/server/review-request'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { formatDateTime, utcToZonedLocal } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { loyaltyLine, VISIT_SOURCE_LABELS, VISIT_STATUS_LABELS, VISIT_STATUS_STYLES } from '@/lib/visits/format'
+import { VISIT_SOURCE_LABELS, VISIT_STATUS_LABELS, VISIT_STATUS_STYLES } from '@/lib/visits/format'
 
 import { VisitPhotos } from '@/app/(app)/visits/_components/visit-photos'
 
 import { DeleteContactButton, EditContactDialog } from '../_components/contact-dialogs'
+import { ContactCardAccess } from '../_components/contact-card-access'
+import { ContactRewards } from '../_components/contact-rewards'
 import { ContactCommunity } from '../_components/contact-community'
 import { ContactWanted } from '../_components/contact-wanted'
 import { ContactPackages } from '../_components/contact-packages'
@@ -231,6 +234,14 @@ async function ContactDetail({ params }: { params: PageProps<'/contacts/[id]'>['
           <ContactCommunityCard contactId={contact.id} consent={contact.marketing_opt_in} />
         </Suspense>
 
+        <Suspense fallback={<Skeleton className="h-24 md:col-span-2" />}>
+          <ContactRewardsCard contactId={contact.id} isReseller={contact.is_reseller} />
+        </Suspense>
+
+        <Suspense fallback={<Skeleton className="h-24 md:col-span-2" />}>
+          <ContactAppCard contactId={contact.id} windowOpen={windowOpen} />
+        </Suspense>
+
         <Suspense fallback={<Skeleton className="h-40 md:col-span-2" />}>
           <ContactReviews contactId={contact.id} search={contact.phone_e164 ?? name} />
         </Suspense>
@@ -412,6 +423,69 @@ async function ContactUnitsCard({ contactId }: { contactId: string }) {
 }
 
 /** Their WhatsApp community membership; shown where the business keeps a community or they were ever a member. */
+/** Where they stand on the reward rules, and the rewards they earned. */
+async function ContactRewardsCard({ contactId, isReseller }: { contactId: string; isReseller: boolean }) {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const [rules, progress, grants, timeZone] = await Promise.all([
+    listRewardRules(supabase),
+    supabase.rpc('reward_progress', { p_contact_id: contactId }),
+    supabase
+      .from('reward_grants')
+      .select('id, code, status, earned_at, valid_until, used_at, withdrawn_reason, reward_kind, reward_percent, reward_amount, reward_item_name, reward_text')
+      .eq('contact_id', contactId)
+      .order('earned_at', { ascending: false })
+      .limit(20),
+    getBusinessTimeZone(supabase),
+  ])
+  if (rules.length === 0 && !isReseller && !grants.data?.length) return null
+  return (
+    <div className="md:col-span-2">
+      <ContactRewards
+        contactId={contactId}
+        isReseller={isReseller}
+        rules={rules}
+        progress={(progress.data ?? []).map((row) => ({ ruleId: row.rule_id, state: row.state, counted: row.counted, needed: row.needed, windowEnd: row.window_end }))}
+        grants={(grants.data ?? []).map((g) => ({
+          id: g.id,
+          code: g.code,
+          status: g.status === 'used' || g.status === 'withdrawn' ? g.status : 'available',
+          earnedOn: localTime(g.earned_at, timeZone).date,
+          validUntil: g.valid_until,
+          usedAt: g.used_at,
+          withdrawnReason: g.withdrawn_reason,
+          reward: { kind: g.reward_kind as 'percent' | 'amount' | 'free_item' | 'other', percent: g.reward_percent, amount: g.reward_amount, item: g.reward_item_name, text: g.reward_text },
+        }))}
+      />
+    </div>
+  )
+}
+
+/** Their card in the customer app: whether it is on, on how many phones they are signed in, a link out. */
+async function ContactAppCard({ contactId, windowOpen }: { contactId: string; windowOpen: boolean }) {
+  await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  const now = new Date().toISOString()
+  const [{ data: settings }, { data: sessions }, { data: links }] = await Promise.all([
+    supabase.from('business_settings').select('customer_app_enabled').maybeSingle(),
+    supabase.from('customer_sessions').select('last_seen_at').eq('contact_id', contactId).is('revoked_at', null).gt('expires_at', now),
+    supabase.from('customer_links').select('id').eq('contact_id', contactId).is('consumed_at', null).is('revoked_at', null).gt('expires_at', now).limit(1),
+  ])
+  const lastSeen = (sessions ?? []).map((s) => s.last_seen_at).sort().at(-1)
+  return (
+    <div className="md:col-span-2">
+      <ContactCardAccess
+        contactId={contactId}
+        enabled={settings?.customer_app_enabled ?? false}
+        windowOpen={windowOpen}
+        phones={sessions?.length ?? 0}
+        lastSeen={lastSeen ? relativeTime(lastSeen) : null}
+        linkOut={(links?.length ?? 0) > 0}
+      />
+    </div>
+  )
+}
+
 async function ContactCommunityCard({ contactId, consent }: { contactId: string; consent: boolean }) {
   await requireStaff()
   const supabase = await createSupabaseServerClient()
@@ -466,14 +540,9 @@ async function ContactReservationsCard({ contactId }: { contactId: string }) {
 async function ContactVisitsAndOffers({ contactId }: { contactId: string }) {
   await requireStaff()
   const supabase = await createSupabaseServerClient()
-  const [timeZone, loyalty] = await Promise.all([
-    getBusinessTimeZone(supabase),
-    supabase.rpc('contact_loyalty', { p_contact_id: contactId }).maybeSingle(),
-  ])
+  const timeZone = await getBusinessTimeZone(supabase)
   const { visits, offers } = await listContactVisitHistory(supabase, contactId, timeZone)
   const activeOffers = offers.filter((o) => o.effectiveStatus === 'issued')
-  // The card's progress (a waiting reward shows below as an offer).
-  const card = loyalty.data && !loyalty.data.reward_code ? loyaltyLine(loyalty.data, false) : null
 
   return (
     <Card className="md:col-span-2">
@@ -486,7 +555,6 @@ async function ContactVisitsAndOffers({ contactId }: { contactId: string }) {
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {card ? <p className="text-sm text-muted-foreground">{card}</p> : null}
         {activeOffers.map((offer) => (
           <div
             key={offer.id}
@@ -495,20 +563,13 @@ async function ContactVisitsAndOffers({ contactId }: { contactId: string }) {
             <div>
               <p className="flex items-center gap-1.5 font-semibold text-emerald-900 dark:text-emerald-200">
                 <TicketPercentIcon className="size-4" />
-                {offer.kind === 'loyalty'
-                  ? `Loyalty reward: ${offer.discount_percent}% off their next visit`
-                  : `Active win-back discount: ${offer.discount_percent}% off ${offer.service_or_category}`}
+                {`Active win-back discount: ${offer.discount_percent}% off ${offer.service_or_category}`}
               </p>
               <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
                 Code {offer.code} · Valid {offer.valid_from} to {offer.valid_until}
               </p>
             </div>
-            {offer.kind === 'loyalty' ? (
-              // Used at checkout, on the visit it discounts: that is where the card starts again.
-              <span className="text-xs text-emerald-800/80 dark:text-emerald-300/80">Used at checkout</span>
-            ) : (
-              <RedeemOfferButton offerId={offer.id} />
-            )}
+            <RedeemOfferButton offerId={offer.id} />
           </div>
         ))}
 
@@ -528,6 +589,12 @@ async function ContactVisitsAndOffers({ contactId }: { contactId: string }) {
                       <Badge variant="secondary" className="gap-1 text-xs">
                         <TicketPercentIcon className="size-3" />
                         Redeemed {visit.redeemedOffer.discount_percent}%
+                      </Badge>
+                    ) : null}
+                    {visit.usedReward ? (
+                      <Badge variant="secondary" className="gap-1 text-xs">
+                        <GiftIcon className="size-3" />
+                        Reward used ({visit.usedReward.code})
                       </Badge>
                     ) : null}
                   </div>

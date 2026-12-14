@@ -1,6 +1,8 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+import { SESSION_COOKIE, sessionCookie } from '@/lib/customers/session'
+
 /** Reachable without signing in: sign-in, email links, and the legal pages (Meta's crawlers read them too). */
 const PUBLIC_PREFIXES = [
   '/login',
@@ -12,12 +14,28 @@ const PUBLIC_PREFIXES = [
   '/book',
   '/check-in',
   '/deposit',
+  // Each business's customer app, and the one worker file the apps share.
+  '/c',
+  '/sw.js',
   '/api/media',
   '/tiktok-developers-site-verification.txt',
   '/.well-known',
 ]
 
 const matches = (path: string, prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(`${p}/`))
+
+/**
+ * A customer's session lasts 90 days from the last use, so the phone's cookie is renewed whenever it visits the
+ * app (the server cannot set cookies while it renders a page). The cookie is only the phone's secret: whether it is
+ * still good is the database's to say.
+ */
+function keepCustomerSignedIn(request: NextRequest, response: NextResponse) {
+  const key = /^\/c\/([0-9a-f]{16})(?:\/|$)/.exec(request.nextUrl.pathname)?.[1]
+  const value = request.cookies.get(SESSION_COOKIE)?.value
+  if (!key || !value || request.method !== 'GET') return
+  const { name, ...options } = sessionCookie(key, value)
+  response.cookies.set(name, options.value, options)
+}
 
 /** Read at request time: static `process.env.NEXT_PUBLIC_*` references are inlined at build time. */
 const runtimeEnv = (name: string) => process.env[name] ?? ''
@@ -63,6 +81,7 @@ export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname
 
   if (matches(path, PUBLIC_PREFIXES)) {
+    keepCustomerSignedIn(request, response)
     return claims && path === '/login' ? redirectTo(request, response, '/') : response
   }
   if (!claims) {

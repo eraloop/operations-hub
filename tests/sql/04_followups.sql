@@ -5,8 +5,11 @@ set timezone = 'UTC';
 \echo '== L0 privileges'
 do $$
 begin
-  assert has_column_privilege('authenticated', 'public.business_settings', 'loyalty_every', 'update')
-     and not has_column_privilege('authenticated', 'public.business_settings', 'loyalty_started_at', 'update'), 'the start is the app''s';
+  assert not has_column_privilege('authenticated', 'public.business_settings', 'loyalty_enabled', 'update')
+     and not has_column_privilege('authenticated', 'public.business_settings', 'loyalty_every', 'update')
+     and not has_column_privilege('authenticated', 'public.business_settings', 'loyalty_discount_percent', 'update')
+     and not has_column_privilege('authenticated', 'public.business_settings', 'loyalty_valid_days', 'update')
+     and not has_column_privilege('authenticated', 'public.business_settings', 'loyalty_started_at', 'update'), 'the old card is the database''s now: rewards replaced it (20261214120000)';
   assert has_column_privilege('authenticated', 'public.automation_routines', 'followup_config', 'update');
   assert not has_column_privilege('authenticated', 'public.winback_offers', 'kind', 'insert');
   assert has_function_privilege('authenticated', 'public.contact_loyalty(uuid)', 'execute')
@@ -20,18 +23,12 @@ begin
      and has_table_privilege('authenticated', 'public.winback_offers', 'select'), 'offers change through checkout only';
 end $$;
 
-\echo '== L1 the loyalty card: off by default; the owner switches it on; staff cannot'
+\echo '== L1 the old loyalty card: off by default, and no one in the team can switch it on (rewards replaced it); its own rules still hold'
 begin;
-set local role authenticated;
 do $$
 begin
-  perform t.as_user('0b', t.a());
-  update public.business_settings set loyalty_enabled = true where business_id = t.a();
-  assert not found, 'staff cannot change the card';
-  perform t.as_user('0c', t.a());
   assert (select loyalty_enabled from public.business_settings where business_id = t.a()) = false;
   update public.business_settings set loyalty_enabled = true, loyalty_every = 3, loyalty_discount_percent = 25 where business_id = t.a();
-  assert found;
   assert (select loyalty_started_at = date_trunc('day', now() at time zone timezone) at time zone timezone
             from public.business_settings where business_id = t.a()), 'from the start of today, local time';
   begin
@@ -44,6 +41,21 @@ begin
   update public.business_settings set loyalty_enabled = true where business_id = t.a();
   assert (select loyalty_started_at = date_trunc('day', now() at time zone timezone) at time zone timezone
             from public.business_settings where business_id = t.a());
+end $$;
+rollback;
+begin;
+set local role authenticated;
+do $$
+declare u text;
+begin
+  foreach u in array array['0b', '0c'] loop
+    perform t.as_user(u, t.a());
+    begin
+      update public.business_settings set loyalty_enabled = true where business_id = t.a();
+      raise exception 'the team switched the old card on';
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
 end $$;
 rollback;
 

@@ -16,6 +16,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { CAMPAIGN_STATUS, type CampaignStatus } from '@/lib/campaigns/format'
 import { memberPreview, UPDATE_LIMIT, type CommunityUpdate, type UpdateTemplateState } from '@/lib/community/format'
+import type { AppUpdateStatus } from '@/lib/data/community'
 import type { CustomerLanguage } from '@/lib/customer-language.mjs'
 import { preparePhoto, uploadSocialFile } from '@/lib/social/browser-media'
 import { formatDateTime } from '@/lib/time'
@@ -88,18 +89,22 @@ export function CommunityUpdateComposer({
   templateState,
   members,
   pages,
+  app,
 }: {
   name: string
   language: CustomerLanguage
   templateState: UpdateTemplateState
   members: number
   pages: Page[]
+  app: AppUpdateStatus
 }) {
   const canReachMembers = templateState === 'approved' && members > 0
   const [body, setBody] = useState('')
   const [photoUrl, setPhotoUrl] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [toMembers, setToMembers] = useState(canReachMembers)
+  // Not ticked by itself: what goes to the app is limited (one a day, four a month).
+  const [toApp, setToApp] = useState(false)
   const [chosenPages, setChosenPages] = useState<Page[]>([])
   const [when, setWhen] = useState<'now' | 'schedule'>('now')
   const [scheduledLocal, setScheduledLocal] = useState('')
@@ -126,6 +131,7 @@ export function CommunityUpdateComposer({
         body,
         photoUrl,
         toMembers,
+        toApp,
         platforms: chosenPages,
         mode: when,
         scheduledLocal: when === 'schedule' ? scheduledLocal : null,
@@ -139,6 +145,7 @@ export function CommunityUpdateComposer({
       setBody('')
       setPhotoUrl(null)
       setChosenPages([])
+      setToApp(false)
     })
   }
 
@@ -212,6 +219,21 @@ export function CommunityUpdateComposer({
               </FieldDescription>
             </div>
           </Field>
+          <Field orientation="horizontal">
+            <Checkbox id="update-app" checked={toApp} onCheckedChange={(on) => setToApp(on === true)} disabled={!app.available || pending} />
+            <div className="flex flex-col gap-0.5">
+              <FieldLabel htmlFor="update-app">
+                To my customers&apos; app ({app.recipients === 1 ? '1 customer has' : `${app.recipients.toLocaleString('en-GB')} customers have`} switched on offers)
+              </FieldLabel>
+              <FieldDescription>
+                {!app.available
+                  ? 'Turn on “Let customers sign in to their card” in Settings first.'
+                  : 'A notification for those customers, between 08:00 and 20:00 (one written at night goes out in the morning), and a News card in the app for everyone who is signed in. At most one a day and four a month.'}
+                {app.available && app.reason === 'day_taken' && when === 'now' ? ' An update is already going to the app today: choose another day to send this one there.' : ''}
+                {app.available && app.reason === 'month_full' && when === 'now' ? ' This month already has four: choose a later date to send this one to the app.' : ''}
+              </FieldDescription>
+            </div>
+          </Field>
           {toMembers && body.trim() ? (
             <div className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-line">
               <p className="mb-1 text-xs font-medium text-muted-foreground">What members read</p>
@@ -254,7 +276,7 @@ export function CommunityUpdateComposer({
                 <Input id="update-at" type="datetime-local" value={scheduledLocal} onChange={(e) => setScheduledLocal(e.target.value)} disabled={pending} />
               </Field>
             ) : null}
-            <Button type="button" onClick={send} disabled={pending || uploading || !body.trim() || (!toMembers && chosenPages.length === 0)}>
+            <Button type="button" onClick={send} disabled={pending || uploading || !body.trim() || (!toMembers && !toApp && chosenPages.length === 0)}>
               {pending ? <Spinner /> : null}
               {when === 'now' ? 'Send the update' : 'Schedule the update'}
             </Button>
@@ -266,7 +288,7 @@ export function CommunityUpdateComposer({
 }
 
 /** The latest updates: how they went to members and pages, and the share into the admin's group. */
-export function CommunityUpdates({ updates, timeZone }: { updates: CommunityUpdate[]; timeZone: string }) {
+export function CommunityUpdates({ updates, timeZone, now }: { updates: CommunityUpdate[]; timeZone: string; now: number }) {
   return (
     <Card>
       <RealtimeRefresh table="community_updates" delayMs={1500} />
@@ -300,6 +322,12 @@ export function CommunityUpdates({ updates, timeZone }: { updates: CommunityUpda
                         ? ` · ${u.campaign.sent} of ${u.campaign.recipients} sent, ${u.campaign.delivered} delivered, ${u.campaign.read} read${u.campaign.failed ? `, ${u.campaign.failed} failed` : ''}`
                         : ''}
                       {u.campaign.status === 'failed' && u.campaign.error ? ` (${u.campaign.error})` : ''}
+                    </p>
+                  ) : null}
+                  {u.app ? (
+                    <p className="text-xs text-muted-foreground">
+                      App: {new Date(u.app.sendAt).getTime() > now ? 'goes out' : 'sent'} {formatDateTime(u.app.sendAt, timeZone)} ·{' '}
+                      {u.app.recipients === 1 ? '1 customer notified' : `${u.app.recipients.toLocaleString('en-GB')} customers notified`}; News for everyone signed in
                     </p>
                   ) : null}
                   {u.post ? (

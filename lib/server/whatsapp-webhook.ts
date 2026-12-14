@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { isJoinWord } from '@/lib/community/format'
+import { isCommandWord } from '@/lib/customers/words'
 import { profileFromFlowResponse } from '@/lib/contacts/flow-profile'
 import { customerLanguage } from '@/lib/customer-language.mjs'
 import { normalizeTemplateCategory, normalizeTemplateStatus } from '@/lib/meta/templates'
@@ -32,6 +32,7 @@ import { syncWhatsAppTemplates } from './template-sync'
 import { answerWaitlist, mayBeWaitlist } from './waitlist'
 import { answerWanted, mayBeWanted } from './wanted'
 import { answerCommunity, mayBeCommunity } from './community'
+import { answerCard, mayBeCard } from './customer-card'
 import { continueBooking, mayBeBooking } from './whatsapp-booking'
 import { sendAndRecord } from './whatsapp-outbox'
 import { captureComment, ratingOf, recordRating, thankForRating } from './whatsapp-reviews'
@@ -217,7 +218,7 @@ async function ingestMessage(event: InboundMessageEvent, owner: Owner, result: I
 }
 
 /** What a new message leads to, after Meta has got its answer. */
-function queueAnswers(
+export function queueAnswers(
   event: InboundMessageEvent,
   { businessId, isActive }: Owner,
   stored: { contactId: string; contactCreated: boolean; conversationId: string; messageId: string; recipient: WhatsAppRecipient },
@@ -226,8 +227,8 @@ function queueAnswers(
   const { contactId, conversationId, messageId, recipient } = stored
   const media = event.media
   if (media) result.followUps.push(() => storeInboundMedia({ businessId, messageId, conversationId, media }))
-  // (A join word is never a review's comment.)
-  if (event.type === 'text' && !isJoinWord(event.content)) result.followUps.push(() => captureComment(messageId))
+  // (A join word or the card word is never a review's comment.)
+  if (event.type === 'text' && !isCommandWord(event.content)) result.followUps.push(() => captureComment(messageId))
 
   const flowData = event.reply?.kind === 'flow' ? event.reply.data : null
   if (flowData && String(flowData.flow_token ?? '').startsWith('welcome:')) {
@@ -239,7 +240,14 @@ function queueAnswers(
   // A join word (or a tap on the question after it): the community answers, instead of the usual welcome
   // (where the business keeps no community, the usual one).
   const joining = mayBeCommunity(event)
-  if (stored.contactCreated && !joining) result.followUps.push(welcome)
+  // The card word ("MY CARD"): they get their link, not the welcome.
+  const asking = mayBeCard(event)
+  if (stored.contactCreated && !joining && !asking) result.followUps.push(welcome)
+  if (asking) {
+    result.followUps.push(() =>
+      answerCard(event, { businessId, contactId, conversationId, recipient }, { messageId: stored.messageId, whenOff: stored.contactCreated ? welcome : undefined }),
+    )
+  }
   if (joining) {
     result.followUps.push(() =>
       answerCommunity(event, { businessId, contactId, conversationId, recipient }, { messageId: stored.messageId, whenOff: stored.contactCreated ? welcome : undefined }),

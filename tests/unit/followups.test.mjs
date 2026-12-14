@@ -1,36 +1,44 @@
-// The loyalty card on the receipt, and the after-a-visit automation's settings and words.
+// The rewards on the receipt, and the after-a-visit automation's settings and words.
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
 import { daysText, DEFAULT_FOLLOWUP_CONFIG, followupConfigSchema, readFollowupConfig, storedFollowupConfig } from '@/lib/campaigns/followup'
 import { ROUTINE_TYPES, routineTrigger } from '@/lib/campaigns/format'
 import { routineFields } from '@/lib/campaigns/mapping'
-import { buildVisitReceiptText, loyaltyLine } from '@/lib/visits/format'
+import { rewardReceiptLines } from '@/lib/rewards/receipt'
+import { buildVisitReceiptText } from '@/lib/visits/format'
 
 const CAT = '11111111-1111-4111-8111-111111111111'
 
-describe('the loyalty card on the receipt', () => {
-  const card = { enabled: true, every: 6, discount_percent: 20, visits: 3, reward_code: null, reward_valid_until: null }
-  test('how far the customer is, or the reward waiting', () => {
-    assert.equal(loyaltyLine(card, false), 'Loyalty card: 3/5 visits. Your 6th visit: 20% off.')
-    assert.equal(loyaltyLine(card, true), 'Carte de fidélité : 3/5 visites. Votre 6e visite : -20 %.')
-    const waiting = { ...card, visits: null, reward_code: 'FIDA1B2C', reward_valid_until: '2027-01-12' }
-    assert.equal(loyaltyLine(waiting, false), '🎁 Your next visit: 20% off (code FIDA1B2C, until 12 January).')
-    assert.equal(loyaltyLine(waiting, true), '🎁 Votre prochaine visite : -20 % (code FIDA1B2C, jusqu’au 12 janvier).')
-    assert.equal(loyaltyLine({ ...card, enabled: false }, false), null, 'the card off: nothing')
-    assert.equal(loyaltyLine({ ...waiting, enabled: false }, false)?.startsWith('🎁'), true, 'a reward earned before it was switched off still shows')
-    // Full without its reward yet (it was off, N was lowered, or the reward expired): given at the next check-in.
-    assert.equal(loyaltyLine({ ...card, visits: 5 }, false), 'Loyalty card full: your next visit gets 20% off.')
-    assert.equal(loyaltyLine({ ...card, every: 3, visits: 7 }, true), 'Carte de fidélité complète : votre prochaine visite, -20 %.')
-    assert.equal(loyaltyLine({ ...card, visits: 4 }, false), 'Loyalty card: 4/5 visits. Your 6th visit: 20% off.')
+describe('the rewards on the receipt', () => {
+  const percent = { kind: 'percent', percent: 20, amount: null, item: null, text: null }
+  const nails = { kind: 'free_item', percent: null, amount: null, item: 'Gel nails', text: null }
+  const goal = { kind: 'visits', target: 'Hair', needed: 3, windowKind: 'from_first', windowMonths: 3, calendarPeriod: null }
+  test('a reward waiting, with the code to show and its last day', () => {
+    assert.deepEqual(rewardReceiptLines({ waiting: [{ code: 'RWA1B2C3', validUntil: '2027-01-12', terms: percent }], cards: [] }, 'en'), [
+      '🎁 20% off your next visit (code RWA1B2C3, until 12 January).',
+    ])
+    assert.deepEqual(rewardReceiptLines({ waiting: [{ code: 'RWA1B2C3', validUntil: '2027-01-12', terms: nails }], cards: [] }, 'fr'), [
+      '🎁 Offert : Gel nails (code RWA1B2C3, jusqu’au 12 janvier).',
+    ])
+    const three = ['A', 'B', 'C'].map((code) => ({ code, validUntil: '2027-01-12', terms: percent }))
+    assert.equal(rewardReceiptLines({ waiting: three, cards: [] }, 'en').length, 2, 'two lines at most')
   })
-  test('ordinals', () => {
-    const nth = (every) => loyaltyLine({ ...card, every, visits: 0 }, false).match(/Your (\S+) visit/)[1]
-    assert.deepEqual([2, 3, 4, 11, 12, 13, 21, 22, 23].map(nth), ['2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd'])
-    assert.match(loyaltyLine({ ...card, every: 2, visits: 0 }, true), /Votre 2e visite/)
+  test('else the card closest to done, when one is under way', () => {
+    const cards = [
+      { counted: 1, needed: 3, goal, reward: nails },
+      { counted: 4, needed: 5, goal: { ...goal, target: 'Nails', needed: 5, windowKind: 'none', windowMonths: null }, reward: percent },
+      { counted: 0, needed: 2, goal, reward: nails },
+    ]
+    assert.deepEqual(rewardReceiptLines({ waiting: [], cards }, 'en'), ['Reward card: 4/5 (5 Nails visits). Reward: 20% off your next visit.'])
+    assert.deepEqual(rewardReceiptLines({ waiting: [], cards: [cards[0]] }, 'fr'), [
+      'Carte de récompense : 1/3 (3 visites (Hair) en 3 mois à partir de la première). Récompense : Offert : Gel nails.',
+    ])
+    assert.deepEqual(rewardReceiptLines({ waiting: [], cards: [cards[2]] }, 'en'), [], 'nothing counted yet: nothing said')
+    assert.deepEqual(rewardReceiptLines({ waiting: [], cards: [] }, 'en'), [])
   })
   test('in the receipt, after the aftercare tips', () => {
-    const text = buildVisitReceiptText({
+    const base = {
       businessName: 'Salon Ama',
       customerName: 'Ada',
       completedAt: '2026-12-09T10:00:00Z',
@@ -41,13 +49,20 @@ describe('the loyalty card on the receipt', () => {
       amountPaid: 15000,
       paymentMethod: 'cash',
       aftercareNotes: ['Sleep with a satin scarf.'],
-      loyalty: card,
       language: 'en',
-    })
-    assert.ok(text.indexOf('Sleep with a satin scarf.') < text.indexOf('Loyalty card: 3/5 visits.'), text)
+    }
+    const text = buildVisitReceiptText({ ...base, rewardLines: ['Reward card: 4/5 (5 Nails visits). Reward: 20% off your next visit.'] })
+    assert.ok(text.indexOf('Sleep with a satin scarf.') < text.indexOf('Reward card: 4/5'), text)
     assert.ok(text.trimEnd().endsWith('Thank you for visiting us!'))
-    const without = buildVisitReceiptText({ ...{ businessName: 'S', customerName: 'A', completedAt: '2026-12-09T10:00:00Z', timeZone: 'UTC', items: [], subtotalAmount: null, discountAmount: 0, amountPaid: null, paymentMethod: null }, loyalty: null })
-    assert.doesNotMatch(without, /Loyalty/)
+    assert.doesNotMatch(buildVisitReceiptText({ ...base, rewardLines: [] }), /Reward/)
+    assert.doesNotMatch(buildVisitReceiptText(base), /Reward/)
+  })
+  test('the reward used on the visit is on its discount line', () => {
+    const text = buildVisitReceiptText({
+      businessName: 'S', customerName: 'A', completedAt: '2026-12-09T10:00:00Z', timeZone: 'UTC',
+      items: [{ item_name: 'Braids', quantity: 1, unit_price: 10000 }], subtotalAmount: 10000, discountAmount: 2000, offerCode: 'RWA1B2C3', amountPaid: 8000, paymentMethod: 'cash',
+    })
+    assert.match(text, /Discount \(RWA1B2C3\): -/)
   })
 })
 

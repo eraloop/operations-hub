@@ -1,6 +1,6 @@
 'use client'
 
-import { CalendarPlusIcon, LockIcon, PlusIcon, ScissorsIcon, TicketPercentIcon, Trash2Icon, UserIcon } from 'lucide-react'
+import { CalendarPlusIcon, GiftIcon, LockIcon, PlusIcon, ScissorsIcon, TicketPercentIcon, Trash2Icon, UserIcon } from 'lucide-react'
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -14,6 +14,7 @@ import { formatDate } from '@/lib/format'
 import { fetchConversationNotes } from '@/lib/inbox/queries'
 import type { ConversationNote, InboxContactContext, InboxConversation } from '@/lib/inbox/types'
 import { formatXaf } from '@/lib/plans'
+import { rewardText } from '@/lib/rewards/sentence'
 import { supabaseBrowser } from '@/lib/supabase/client'
 import { formatDateTime } from '@/lib/time'
 
@@ -146,15 +147,28 @@ export function ContextDrawer({
         </section>
       ) : null}
 
+      {contactContext.rewards.map((reward) => (
+        <section key={reward.id} className="flex flex-col gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+            <GiftIcon className="size-3.5" />
+            Reward waiting
+          </p>
+          <p className="text-xs">
+            <span className="font-mono font-semibold">{reward.code}</span> · {rewardText(reward.terms, 'en', 'them')}
+          </p>
+          <p className="text-[11px] text-muted-foreground">Valid until {formatDate(reward.valid_until)}</p>
+        </section>
+      ))}
+
       {contactContext.activeOffer ? (
         <section className="flex flex-col gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
             <TicketPercentIcon className="size-3.5" />
-            {contactContext.activeOffer.kind === 'loyalty' ? 'Loyalty reward waiting' : 'Active win-back offer'}
+            Active win-back offer
           </p>
           <p className="text-xs">
             <span className="font-mono font-semibold">{contactContext.activeOffer.code}</span> · {contactContext.activeOffer.discount_percent}% off{' '}
-            {contactContext.activeOffer.kind === 'loyalty' ? 'their next visit' : contactContext.activeOffer.service_or_category}
+            {contactContext.activeOffer.service_or_category}
           </p>
           <p className="text-[11px] text-muted-foreground">Valid until {formatDate(contactContext.activeOffer.valid_until)}</p>
         </section>

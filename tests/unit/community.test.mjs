@@ -1,6 +1,7 @@
 // The WhatsApp community (step 11a): the join words and texts, a join answered on WhatsApp, the routing around the
 // booking list and the assistant, and the team's actions, with doubles (npm run test:unit).
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { before, beforeEach, describe, test } from 'node:test'
 
 import { COMMUNITY_TEXTS, communityName, decodeJoinReply, encodeJoinReply, isJoinWord, joinLink, joinWord, joinWordLanguage, leaveWord } from '@/lib/community/format'
@@ -319,6 +320,88 @@ describe('community updates', () => {
     result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, platforms: ['facebook'], mode: 'schedule', scheduledLocal: '2020-01-01T10:00' })
     assert.match(result.message, /already passed/)
     assert.deepEqual(inserted, [], 'nothing made')
+  })
+
+  describe('and to the customers’ app', () => {
+    let asked
+    beforeEach(() => {
+      asked = []
+      state.rpc.app_update_check = (args) => (asked.push(['check', args]), { data: { send_at: args.p_send_at, recipients: 3, reason: null, month_count: 0 }, error: null })
+      state.rpc.queue_app_update = (args) => (asked.push(['queue', args]), { data: { id: 'update-app-1', send_at: args.p_send_at, recipients: 3, phones: 4 }, error: null })
+    })
+
+    test('only the app, now: the limits are looked at, then one call writes the update and queues the notifications; no campaign, no post, no second write', async () => {
+      const result = await actions.sendCommunityUpdate({ body: ' Half price on braids! ', photoUrl: photo, toMembers: false, toApp: true, platforms: [], mode: 'now' })
+      assert.equal(result.ok, true, result.message)
+      assert.equal(result.message, 'On its way to the app (3 customers notified, News for everyone signed in) (within a minute).')
+      assert.deepEqual(result.data, { id: 'update-app-1' })
+      assert.deepEqual(asked.map(([name]) => name), ['check', 'queue'])
+      assert.deepEqual(
+        [asked[1][1].p_body, asked[1][1].p_photo_url, asked[1][1].p_campaign_id, asked[1][1].p_post_id],
+        ['Half price on braids!', photo, null, null],
+      )
+      assert.deepEqual(inserted, [], 'the database function writes the update itself')
+    })
+
+    test('with members and a page: the campaign and the post are made first and named in the update', async () => {
+      const result = await actions.sendCommunityUpdate({ body: 'New stock!', photoUrl: null, toMembers: true, toApp: true, platforms: ['facebook'], mode: 'now' })
+      assert.equal(result.ok, true, result.message)
+      assert.equal(result.message, 'On its way to 12 members and Facebook and the app (3 customers notified, News for everyone signed in) (within a minute).')
+      const queued = asked.find(([name]) => name === 'queue')[1]
+      assert.deepEqual([queued.p_campaign_id, queued.p_post_id], ['campaigns-1', 'social_posts-1'])
+      assert.deepEqual(inserted.map(([table]) => table), ['social_posts', 'campaigns'])
+    })
+
+    test('at a time: the app is asked about that time, and the limits are those of that day', async () => {
+      const at = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 16)
+      const result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, toApp: true, platforms: [], mode: 'schedule', scheduledLocal: at })
+      assert.equal(result.ok, true, result.message)
+      assert.match(result.message, /^Scheduled for the app \(3 customers notified/)
+      assert.equal(asked[0][1].p_send_at, asked[1][1].p_send_at)
+      assert.ok(new Date(asked[0][1].p_send_at).getTime() > Date.now() + 2 * 86_400_000)
+    })
+
+    test('written at night, it says when the notification goes', async () => {
+      state.rpc.queue_app_update = () => ({ data: { id: 'update-app-1', send_at: new Date(Date.now() + 9 * 3_600_000).toISOString(), recipients: 1, phones: 1 }, error: null })
+      const result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, toApp: true, platforms: [], mode: 'now' })
+      assert.match(result.message, /On its way to the app \(1 customer notified/)
+      assert.match(result.message, /The app notification goes out .+ \(notifications are sent between 08:00 and 20:00\)\./)
+    })
+
+    test('a day or month that is full, or the app off, is refused before anything is made, in words', async () => {
+      for (const reason of ['day_taken', 'month_full', 'app_off']) {
+        state.rpc.app_update_check = () => ({ data: { send_at: null, recipients: 0, reason, month_count: 4 }, error: null })
+        const result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: true, toApp: true, platforms: ['facebook'], mode: 'now' })
+        assert.deepEqual([result.ok, result.message, result.fieldErrors], [false, format.APP_UPDATE_REFUSALS[reason], { toApp: 'Not now' }], reason)
+      }
+      assert.deepEqual(inserted, [], 'nothing made')
+    })
+
+    test('the database saying no at the last moment (another update took the day): alone, nothing is done; with others, they go and the message says so', async () => {
+      state.rpc.queue_app_update = () => ({ data: null, error: { code: '23514', hint: 'day_taken', message: 'raw' } })
+      let result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, toApp: true, platforms: [], mode: 'now' })
+      assert.deepEqual([result.ok, result.message], [false, format.APP_UPDATE_REFUSALS.day_taken])
+      assert.deepEqual(inserted, [])
+      result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: true, toApp: true, platforms: [], mode: 'now' })
+      assert.equal(result.ok, true)
+      assert.match(result.message, /^On its way to 12 members \(within a minute\)\. It did not go to the app: An update is already going to the app that day/)
+      assert.deepEqual(inserted.map(([table]) => table), ['campaigns', 'community_updates'], 'the update is still listed')
+    })
+
+    test('the reasons the database gives are the ones that have words', () => {
+      const sql = readFileSync(new URL('../../supabase/migrations/20261214140000_app_updates.sql', import.meta.url), 'utf8')
+      const plan = /create or replace function private\.app_update_plan[\s\S]*?\$\$;/.exec(sql)?.[0] ?? ''
+      const reasons = [...plan.matchAll(/then '([a-z_]+)'/g)].map((match) => match[1])
+      assert.deepEqual(reasons.sort(), ['app_off', 'day_taken', 'month_full'])
+      for (const reason of reasons) assert.ok(format.APP_UPDATE_REFUSALS[reason], reason)
+      assert.deepEqual(Object.keys(format.APP_UPDATE_REFUSALS).sort(), reasons)
+    })
+
+    test('without the app, nothing is asked of it (everything as before)', async () => {
+      const result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, platforms: ['facebook'], mode: 'now' })
+      assert.equal(result.ok, true, result.message)
+      assert.deepEqual(asked, [])
+    })
   })
 
   test('only the pages, at a time: no campaign', async () => {

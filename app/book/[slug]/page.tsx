@@ -2,9 +2,11 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 
+import { BrandLogo, BrandScope } from '@/components/brand-scope'
 import { Skeleton } from '@/components/ui/skeleton'
 import { localTime } from '@/lib/appointments/calendar'
 import { countryOptions } from '@/lib/countries'
+import { loadBranding } from '@/lib/server/branding'
 import { renderTime } from '@/lib/server/clock'
 
 import { PublicBookingForm } from './_components/booking-form'
@@ -47,6 +49,7 @@ async function BookingContent({
   const [{ slug }, query] = await Promise.all([params, searchParams])
   const catalog = await loadPublicBookingCatalog(slug)
   if (!catalog) notFound()
+  const branding = loadBranding(catalog.businessId)
 
   const source = (first(query.utm_source) || first(query.source) || '').slice(0, 40)
   const preselected = first(query.service)
@@ -62,26 +65,30 @@ async function BookingContent({
       })
     : null
 
+  const look = await branding
   return (
-    <div className="flex flex-col gap-6">
-      <header className="text-center">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{catalog.businessName}</h1>
-        <p className="mx-auto mt-1.5 max-w-xl text-sm text-muted-foreground sm:text-base">
-          {catalog.language === 'fr'
-            ? 'Choisissez votre prestation et réservez un créneau en quelques secondes.'
-            : 'Pick your service and book a time in a few seconds.'}
-        </p>
-      </header>
-      <PublicBookingForm
-        slug={slug.toLowerCase()}
-        catalog={catalog}
-        countries={countryOptions()}
-        today={today}
-        source={source}
-        preselectedServiceId={preselectedServiceId}
-        initialSlots={initialSlots}
-      />
-    </div>
+    <BrandScope branding={look}>
+      <div className="flex flex-col gap-6">
+        <header className="text-center">
+          <BrandLogo branding={look} />
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{catalog.businessName}</h1>
+          <p className="mx-auto mt-1.5 max-w-xl text-sm text-muted-foreground sm:text-base">
+            {catalog.language === 'fr'
+              ? 'Choisissez votre prestation et réservez un créneau en quelques secondes.'
+              : 'Pick your service and book a time in a few seconds.'}
+          </p>
+        </header>
+        <PublicBookingForm
+          slug={slug.toLowerCase()}
+          catalog={catalog}
+          countries={countryOptions()}
+          today={today}
+          source={source}
+          preselectedServiceId={preselectedServiceId}
+          initialSlots={initialSlots}
+        />
+      </div>
+    </BrandScope>
   )
 }
 

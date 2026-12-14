@@ -21,6 +21,7 @@ const SUITES = {
     'lib/server/whatsapp-outbox.ts': at('mocks', 'whatsapp-outbox.mjs'),
     'lib/server/meta.ts': at('mocks', 'meta.mjs'),
     'lib/server/assistant/context.ts': at('mocks', 'context.mjs'),
+    'lib/attempt.ts': at('mocks', 'attempt.mjs'),
     'lib/auth.ts': at('unit', 'review-mocks', 'review-auth.mjs'),
     'lib/server/origin.ts': at('unit', 'review-mocks', 'review-origin.mjs'),
     'lib/supabase/server.ts': at('unit', 'review-mocks', 'review-supabase-server.mjs'),

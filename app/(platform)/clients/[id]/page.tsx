@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { z } from 'zod'
 
+import { BrandingForm } from '@/components/branding-form'
 import { ConnectionCheckCard } from '@/components/connection-check'
 import { PageHeader, PlainBody } from '@/components/page-header'
 import { SocialCard } from '@/components/social-card'
@@ -21,6 +22,7 @@ import { getClient, getClientConnection, getTeam, type Client } from '@/lib/data
 import { formatDate } from '@/lib/format'
 import { acceptedTerms } from '@/lib/legal/version'
 import type { ConnectionReport } from '@/lib/meta/health'
+import { readBranding } from '@/lib/server/branding'
 import { toSocialConnection } from '@/lib/social/connection'
 import { formatDateTime } from '@/lib/time'
 import { createSessionClient } from '@/lib/supabase/session'
@@ -42,6 +44,7 @@ import {
   inviteToClientAgain,
   removeFromClient,
   runClientCheck,
+  saveClientBranding,
 } from '../actions'
 
 export const metadata: Metadata = { title: 'Client' }
@@ -64,7 +67,7 @@ async function ClientDetail({ params, searchParams }: Pick<PageProps<'/clients/[
   const supabase = await createSessionClient()
   const client = await getClient(supabase, id)
   if (!client) notFound()
-  const [people, connection] = await Promise.all([getTeam(supabase, id), getClientConnection(id)])
+  const [people, connection, branding] = await Promise.all([getTeam(supabase, id), getClientConnection(id), readBranding(id)])
   const whatsapp = toConnection(connection)
   const social = toSocialConnection(connection)
   const deleting = client.status === 'deleting'
@@ -104,6 +107,7 @@ async function ClientDetail({ params, searchParams }: Pick<PageProps<'/clients/[
           <TabsList>
             <TabsTrigger value="people">People</TabsTrigger>
             <TabsTrigger value="connection">Connection</TabsTrigger>
+            <TabsTrigger value="look">Look</TabsTrigger>
             <TabsTrigger value="plan">Plan</TabsTrigger>
             <TabsTrigger value="status">Status</TabsTrigger>
           </TabsList>
@@ -187,6 +191,22 @@ async function ClientDetail({ params, searchParams }: Pick<PageProps<'/clients/[
                   }}
                 />
               </>
+            )}
+          </TabsContent>
+
+          <TabsContent keepMounted value="look" className="grid gap-6">
+            {branding.ok ? (
+              <BrandingForm
+                businessId={id}
+                initial={branding.branding ?? { primary: null, accent: null, logoUrl: null }}
+                canEdit={!deleting}
+                save={saveClientBranding.bind(null, id)}
+              />
+            ) : (
+              <Alert variant="destructive">
+                <AlertTitle>Their logo and colours could not be loaded</AlertTitle>
+                <AlertDescription>They are kept, but they cannot be changed from this page right now. Reload the page in a minute.</AlertDescription>
+              </Alert>
             )}
           </TabsContent>
 

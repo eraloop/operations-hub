@@ -1,4 +1,5 @@
 import type { MetaTemplateComponent, TemplateVariable } from '@/lib/meta/templates'
+import type { RewardTerms } from '@/lib/rewards/sentence'
 import type { Database, Json } from '@/lib/supabase/database.types'
 
 type Enums = Database['public']['Enums']
@@ -68,13 +69,15 @@ export interface InboxContactContext {
   } | null
   activeOffer: {
     id: string
-    /** 'winback' (a come-back offer) or 'loyalty' (the loyalty card's reward). */
+    /** 'winback' (a come-back offer) or, from before rewards, 'loyalty'. */
     kind: string
     code: string
     discount_percent: number
     service_or_category: string
     valid_until: string
   } | null
+  /** Rewards they have earned and not used (what they give is in `terms`). */
+  rewards: { id: string; code: string; valid_until: string; terms: RewardTerms }[]
 }
 
 export interface InboxMessage {
