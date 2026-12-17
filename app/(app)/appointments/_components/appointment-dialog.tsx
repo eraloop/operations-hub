@@ -17,6 +17,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { clock, localTime } from '@/lib/appointments/calendar'
+import { noShowBadgeText } from '@/lib/appointments/no-show'
 import type { StylistView } from '@/lib/appointments/stylists'
 import { formatXaf } from '@/lib/plans'
 import { utcToZonedLocal } from '@/lib/time'
@@ -436,6 +437,11 @@ function AppointmentDetails({
             {appointment.display_name}
           </Link>
           <Badge variant="outline">{t(STATUS_LABELS[appointment.status])}</Badge>
+          {noShowBadgeText(appointment.no_show_count ?? 0) ? (
+            <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-400">
+              {noShowBadgeText(appointment.no_show_count ?? 0)}
+            </Badge>
+          ) : null}
           {appointment.source === 'whatsapp' ? <Badge variant="secondary">{t('Booked on WhatsApp')}</Badge> : null}
           {appointment.source === 'web' ? <Badge variant="secondary">{t('Booked online')}</Badge> : null}
         </DialogTitle>

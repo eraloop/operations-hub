@@ -63,6 +63,7 @@ import { MessageContactButton } from '../_components/message-contact-button'
 import { RedeemOfferButton } from '../_components/redeem-offer-button'
 import { RequestReviewDialog } from '../_components/request-review-dialog'
 import { isManager } from '@/lib/roles'
+import { noShowBadgeText } from '@/lib/appointments/no-show'
 import { T } from '@/components/lang-provider'
 import { getT } from '@/lib/i18n/server'
 
@@ -88,24 +89,29 @@ async function ContactDetail({ params }: { params: PageProps<'/contacts/[id]'>['
   const user = await requireStaff()
   const { id } = await params
   const supabase = await createSupabaseServerClient()
-  const [contact, defaultRegion, tags, bought] = await Promise.all([
+  const [contact, defaultRegion, tags, bought, noShowCount] = await Promise.all([
     getContact(supabase, id),
     getDefaultRegion(supabase),
     getTagCounts(supabase),
     // Not knowing only means the Delete button does not say so beforehand: the database decides.
     supabase.rpc('contact_has_bought', { p_contact_id: id }).then(({ data }) => data === true),
+    supabase.rpc('contact_no_show_count', { p_business_id: user.business.id, p_contact_id: id }).then(({ data }) => (typeof data === 'number' ? data : 0)),
   ])
   if (!contact) notFound()
 
   const name = contactDisplayName(contact)
   const windowOpen = isServiceWindowOpen(contact.last_customer_message_at)
   const { t: words, lang } = await getT()
+  const headerNotes = [
+    contact.tags.includes('New Lead') ? words('New lead from WhatsApp') : null,
+    noShowBadgeText(noShowCount),
+  ].filter(Boolean)
 
   return (
     <>
       <PageHeader
         title={name}
-        description={contact.tags.includes('New Lead') ? words('New lead from WhatsApp') : undefined}
+        description={headerNotes.length > 0 ? headerNotes.join(' · ') : undefined}
         actions={
           <>
             <Button variant="ghost" nativeButton={false} render={<Link href="/contacts" />}>

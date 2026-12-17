@@ -315,3 +315,39 @@ export async function saveBookingSettings(input: BookingSettingsInput): Promise<
   refresh()
   return ok(msg('Booking settings saved.'))
 }
+
+// ---------------------------------------------------------------------------
+// No-show protection (owner or manager)
+// ---------------------------------------------------------------------------
+
+const noShowSchema = z.object({
+  autoMinutes: z.number().int().min(15).max(240).nullable(),
+  depositAfter: z.number().int().min(1).max(10).nullable(),
+  depositAmount: z.number().int().min(100).max(10_000_000).nullable(),
+})
+
+export type NoShowSettingsInput = z.input<typeof noShowSchema>
+
+export async function saveNoShowSettings(input: NoShowSettingsInput): Promise<ActionResult> {
+  const user = await authorize('manager')
+  if (isActionResult(user)) return user
+  const parsed = noShowSchema.safeParse(input)
+  if (!parsed.success) return invalid(parsed.error)
+  if (parsed.data.depositAfter !== null && parsed.data.depositAmount === null) {
+    return fail(msg('Enter the minimum deposit amount.'), { depositAmount: 'Required' })
+  }
+  const supabase = await createSupabaseServerClient(user.business.id)
+  const { data, error } = await supabase
+    .from('business_settings')
+    .update({
+      no_show_auto_minutes: parsed.data.autoMinutes,
+      no_show_deposit_after: parsed.data.depositAfter,
+      no_show_deposit_amount: parsed.data.depositAfter !== null ? parsed.data.depositAmount : null,
+    })
+    .eq('business_id', user.business.id)
+    .select('business_id')
+  if (error) return fail(error.message)
+  if (!data?.length) return fail(msg('Only the business owner or a manager can change this.'))
+  refresh()
+  return ok(msg('No-show protection saved.'))
+}

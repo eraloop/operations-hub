@@ -17,6 +17,8 @@ export interface CalendarAppointment extends RawCalendarAppointment {
   deposit_amount: number | null
   deposit_paid: boolean
   acquisition_source: string | null
+  /** Past no-show appointments for this contact at this business. */
+  no_show_count: number
   /** The latest deposit asked online (a Fapshi page of the business's own account). */
   deposit: DepositView | null
 }
@@ -39,14 +41,18 @@ export async function appointmentsInRange(supabase: ServerClient, from: Date, to
   if (!rows.length) return []
 
   const ids = rows.map((r) => r.id)
-  const [{ data: extras }, { data: deposits }] = await Promise.all([
+  const contactIds = [...new Set(rows.map((r) => r.contact_id))]
+  const [{ data: extras }, { data: deposits }, { data: noShows }] = await Promise.all([
     supabase.from('appointments').select('id, catalog_item_id, assigned_to, stylist_id, quoted_price, deposit_amount, deposit_paid, acquisition_source').in('id', ids),
     supabase
       .from('appointment_deposits')
       .select('id, appointment_id, status, mode, amount, link, due_at, paid_at, medium, last_error, created_at')
       .in('appointment_id', ids)
       .order('created_at', { ascending: false }),
+    supabase.from('appointments').select('contact_id').in('contact_id', contactIds).eq('status', 'no_show'),
   ])
+  const noShowByContact = new Map<string, number>()
+  for (const ns of noShows ?? []) noShowByContact.set(ns.contact_id, (noShowByContact.get(ns.contact_id) ?? 0) + 1)
   const extraById = new Map((extras ?? []).map((e) => [e.id, e]))
   const depositByAppointment = new Map<string, DepositView>()
   for (const d of deposits ?? []) {
@@ -74,6 +80,7 @@ export async function appointmentsInRange(supabase: ServerClient, from: Date, to
       deposit_amount: extra?.deposit_amount ?? null,
       deposit_paid: extra?.deposit_paid ?? false,
       acquisition_source: extra?.acquisition_source ?? null,
+      no_show_count: noShowByContact.get(row.contact_id) ?? 0,
       deposit: depositByAppointment.get(row.id) ?? null,
     }
   })

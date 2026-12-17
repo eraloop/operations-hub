@@ -64,6 +64,7 @@ const COPY = {
     doneConfirmedTextNoChat: 'We’ve confirmed your appointment. Keep this page, or add it to your calendar, so you remember the time.',
     donePendingTextNoChat: 'We’ll confirm your appointment shortly: the team will contact you on the number you gave. Add it to your calendar so you do not forget it.',
     depositTitle: (amount: string) => `Deposit required: ${amount}`,
+    depositNoShowNote: 'A deposit is required to hold your slot after previous missed appointments.',
     depositFallback: 'Please contact us to pay your deposit and secure your booking.',
     payDeposit: 'Pay the deposit now',
     keepLink: 'To pay later, keep this link:',
@@ -105,6 +106,7 @@ const COPY = {
     doneConfirmedTextNoChat: 'Votre rendez-vous est confirmé. Gardez cette page, ou ajoutez-le à votre calendrier, pour vous souvenir de l’heure.',
     donePendingTextNoChat: 'Nous confirmons votre rendez-vous très vite : l’équipe vous contactera au numéro donné. Ajoutez-le à votre calendrier pour ne pas l’oublier.',
     depositTitle: (amount: string) => `Acompte requis : ${amount}`,
+    depositNoShowNote: 'Un acompte est demandé pour confirmer votre créneau suite à de précédents rendez-vous manqués.',
     depositFallback: 'Contactez-nous pour régler votre acompte et garantir votre réservation.',
     payDeposit: 'Payer l’acompte maintenant',
     keepLink: 'Pour payer plus tard, gardez ce lien :',
@@ -303,6 +305,9 @@ export function PublicBookingForm({
             <Alert className="text-left">
               <WalletIcon />
               <AlertTitle>{t.depositTitle(formatXaf(done.depositAmount))}</AlertTitle>
+              {done.depositReason === 'no_show' ? (
+                <p className="col-start-2 text-xs text-muted-foreground">{t.depositNoShowNote}</p>
+              ) : null}
               {done.depositLink && done.depositPayBy ? (
                 <AlertDescription className="flex flex-col items-start gap-2">
                   <span>{t.payBy(done.depositPayBy, done.depositReleases)}</span>

@@ -19,6 +19,7 @@ import { AvailabilityEditor } from '../_components/availability-editor'
 import { BookingSettingsForm } from '../_components/booking-settings-form'
 import { ClosedDates } from '../_components/closed-dates'
 import { DepositSettings } from '../_components/deposit-settings'
+import { NoShowSettings } from '../_components/no-show-settings'
 import { WaitlistSettings, type OfferTemplateState } from '../_components/waitlist-settings'
 import { isManager } from '@/lib/roles'
 import { msg } from '@/lib/i18n'
@@ -50,7 +51,7 @@ async function Availability() {
     getAppointmentSettings(supabase),
     requestOrigin(),
     supabase.from('deposit_accounts').select('mode, service_name, connected_at, disconnected_at, keys_problem').maybeSingle(),
-    supabase.from('business_settings').select('deposits_online, deposit_pay_minutes, deposit_release, waitlist_enabled, waitlist_offer_minutes').single(),
+    supabase.from('business_settings').select('deposits_online, deposit_pay_minutes, deposit_release, waitlist_enabled, waitlist_offer_minutes, no_show_auto_minutes, no_show_deposit_after, no_show_deposit_amount').single(),
     supabase.from('appointment_messages').select('is_active, template:whatsapp_templates(status)').eq('event', 'waitlist_offer').maybeSingle(),
   ])
   const offerMessage = offerMessageRes.data
@@ -135,6 +136,24 @@ async function Availability() {
               depositSettingsRes.data ?? { deposits_online: false, deposit_pay_minutes: 120, deposit_release: true }
             }
             canEdit={user.role === 'owner'}
+          />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle><T>No-show protection</T></CardTitle>
+          <CardDescription><T>Automatically mark missed bookings, track repeat no-shows, and require a deposit from customers who miss appointments.</T></CardDescription>
+        </CardHeader>
+        <CardContent>
+          <NoShowSettings
+            settings={{
+              autoMinutes: depositSettingsRes.data?.no_show_auto_minutes ?? null,
+              depositAfter: depositSettingsRes.data?.no_show_deposit_after ?? null,
+              depositAmount: depositSettingsRes.data?.no_show_deposit_amount ?? null,
+            }}
+            depositsOnline={depositSettingsRes.data?.deposits_online ?? false}
+            waitlistEnabled={depositSettingsRes.data?.waitlist_enabled ?? false}
+            canEdit={isManager(user.role)}
           />
         </CardContent>
       </Card>

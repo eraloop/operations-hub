@@ -1433,6 +1433,9 @@ export type Database = {
           community_enabled: boolean
           community_name: string | null
           community_welcome: string | null
+          no_show_auto_minutes: number | null
+          no_show_deposit_after: number | null
+          no_show_deposit_amount: number | null
         }
         Insert: {
           business_id: string
@@ -1557,6 +1560,9 @@ export type Database = {
           community_enabled?: boolean
           community_name?: string | null
           community_welcome?: string | null
+          no_show_auto_minutes?: number | null
+          no_show_deposit_after?: number | null
+          no_show_deposit_amount?: number | null
         }
         Update: {
           business_id?: string
@@ -1681,6 +1687,9 @@ export type Database = {
           community_enabled?: boolean
           community_name?: string | null
           community_welcome?: string | null
+          no_show_auto_minutes?: number | null
+          no_show_deposit_after?: number | null
+          no_show_deposit_amount?: number | null
         }
         Relationships: [
           {
@@ -6490,6 +6499,14 @@ export type Database = {
       save_stylist: {
         Args: { p_id: string | null; p_name: string; p_user_id?: string | null; p_own_hours?: boolean; p_hours?: Json | null }
         Returns: Json
+      }
+      contact_no_show_count: {
+        Args: { p_business_id: string; p_contact_id: string }
+        Returns: number
+      }
+      sweep_no_shows: {
+        Args: { p_limit?: number }
+        Returns: number
       }
       archive_stylist: {
         Args: { p_id: string; p_archived: boolean }

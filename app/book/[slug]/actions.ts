@@ -144,6 +144,7 @@ export interface PublicBookingResult {
   stylist: string | null
   quotedPrice: number | null
   depositAmount: number | null
+  depositReason: 'no_show' | null
   depositInstructions: string | null
   /** A payment page of the business's own Fapshi account, and by when to pay (online deposits on). */
   depositLink: string | null
@@ -240,6 +241,7 @@ export async function submitPublicBookingAction(input: PublicBookingInput): Prom
     stylist: typeof out.stylist === 'string' ? out.stylist : null,
     quotedPrice: typeof out.quoted_price === 'number' ? out.quoted_price : null,
     depositAmount,
+    depositReason: out.deposit_reason === 'no_show' ? 'no_show' : null,
     depositInstructions: typeof out.deposit_instructions === 'string' ? out.deposit_instructions : null,
     depositLink: deposit?.ok ? deposit.link : null,
     depositDueAt: deposit?.ok ? deposit.deposit.due_at : null,

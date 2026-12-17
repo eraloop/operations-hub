@@ -13,6 +13,7 @@ export interface CalendarItem extends RawCalendarItem {
   deposit_amount: number | null
   deposit_paid: boolean
   acquisition_source: string | null
+  no_show_count?: number
   deposit: DepositView | null
 }
 
