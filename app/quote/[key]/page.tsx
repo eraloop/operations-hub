@@ -10,7 +10,10 @@ import { customerAmount } from '@/lib/aftercare/format'
 import { longDay, localTime } from '@/lib/appointments/calendar'
 import { isKey, parsePublicQuote, QUOTE_WORDS, quoteNotice } from '@/lib/receipts/format'
 import { loadBranding } from '@/lib/server/branding'
+import { depositAccount } from '@/lib/server/deposits'
 import { supabaseAdmin } from '@/lib/server/supabase-admin'
+
+import { PayQuoteButton } from './_components/pay-quote-button'
 
 export const metadata: Metadata = {
   title: 'Quote',
@@ -39,10 +42,14 @@ async function QuoteContent({ params }: { params: Promise<{ key: string }> }) {
   if (error) throw new Error(`Could not load a quote: ${error.message}`)
   const quote = parsePublicQuote(data)
   if (!quote) notFound()
-  const branding = await loadBranding(quote.businessId)
+  const [branding, account] = await Promise.all([
+    loadBranding(quote.businessId),
+    quote.state === 'open' && quote.total >= 100 && quote.total <= 10_000_000 ? depositAccount(quote.businessId).catch(() => null) : Promise.resolve(null),
+  ])
   const language = quote.language
   const words = QUOTE_WORDS[language]
   const money = (amount: number) => customerAmount(amount, language)
+  const canPayOnline = quote.state === 'open' && quote.total >= 100 && quote.total <= 10_000_000 && Boolean(account?.canAsk)
   return (
     <BrandScope branding={branding}>
       <div>
@@ -84,6 +91,11 @@ async function QuoteContent({ params }: { params: Promise<{ key: string }> }) {
             <p className={quote.state === 'open' ? 'text-muted-foreground' : quote.state === 'accepted' ? 'text-emerald-700 dark:text-emerald-400' : 'rounded-md bg-amber-500/15 px-3 py-2 text-amber-900 dark:text-amber-100'}>
               {quoteNotice(quote)}
             </p>
+            {canPayOnline ? (
+              <div className="pt-1 print:hidden">
+                <PayQuoteButton quoteKey={key} language={language} amountLabel={money(quote.total)} />
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       </div>

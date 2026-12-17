@@ -121,6 +121,10 @@ async function AppContent({ params, install }: { params: Promise<{ key: string }
               <InviteCard
                 url={`${origin}${invitePath(app.key, invites.code)}`}
                 words={inviteCardWords(app.language, app.name, `${origin}${invitePath(app.key, invites.code)}`, invites.brought, invites.visited)}
+                businessName={app.name}
+                language={app.language}
+                primaryColor={app.branding?.primary ?? '#18181b'}
+                accentColor={app.branding?.accent ?? '#3f3f46'}
               />
             ) : null}
             <Storefront data={storefront} language={app.language} bookingSlug={app.bookingSlug} whatsappNumber={app.whatsappNumber} />
