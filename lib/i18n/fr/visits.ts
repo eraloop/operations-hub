@@ -4,14 +4,11 @@ import type { Dict } from '@/lib/i18n'
 export const visits: Dict = {
   // the tabs
   Calendar: 'Calendrier',
-  'Visits & check-ins': 'Visites et arrivées',
-  Availability: 'Disponibilités',
   Posts: 'Publications',
-  'Appointments & visits': 'Rendez-vous et visites',
 
   // the page
-  'Visits & floor queue': 'Visites et file d’attente',
-  'Arriving clients, ongoing services, checkout and completed visits.': 'Les clients qui arrivent, les services en cours, l’encaissement et les visites terminées.',
+  'Arriving clients, ongoing services, checkout and completed sales.':
+    'Les clients qui arrivent, les services en cours, l’encaissement et les ventes terminées.',
   'Client self check-in link is paused': 'Le lien d’arrivée en libre-service est suspendu',
   'Turn public check-in back on in {settings} before sharing the check-in link or QR code with clients.':
     'Réactivez l’enregistrement public dans {settings} avant de partager le lien ou le code QR d’arrivée avec les clients.',
@@ -273,6 +270,20 @@ export const visits: Dict = {
   'Choose which unit is sold on each line of a product tracked by unit (its line asks which).': 'Choisissez l’unité vendue sur chaque ligne d’un produit suivi par unité (la ligne le demande).',
 
   // what the actions say, with values
+  'No stylist': 'Aucun coiffeur',
+  'The visit was saved, but the stylist could not be recorded: {problem} Open the visit from the list to try again.':
+    'La visite est enregistrée, mais le coiffeur n’a pas pu être noté : {problem} Ouvrez la visite depuis la liste pour réessayer.',
+  'Track WhatsApp enquiries from Asked to Quoted, Paid and Picked up — and share direct product links.':
+    'Suivez les demandes WhatsApp de Demandé à Chiffré, Payé et Retiré — et partagez des liens directs vers vos produits.',
+  'Order recorded.': 'Commande enregistrée.',
+  'Order updated.': 'Commande mise à jour.',
+  'Order not found.': 'Commande introuvable.',
+  'Order deleted.': 'Commande supprimée.',
+  'Payment link ready.': 'Lien de paiement prêt.',
+  'Set a price between 100 and 10,000,000 XAF before making a Mobile Money link.':
+    'Indiquez un prix entre 100 et 10 000 000 XAF avant de créer un lien Mobile Money.',
+  'Payment link could not be created. Try again.': 'Le lien de paiement n’a pas pu être créé. Réessayez.',
+  'Mobile Money payment link created.': 'Lien de paiement Mobile Money créé.',
   'The visit was saved, but who sold it could not be recorded: {problem} Open the visit from the list to try again.': 'La visite est enregistrée, mais le vendeur n’a pas pu être noté : {problem} Ouvrez la visite depuis la liste pour réessayer.',
   'Open the checkout to complete this visit.': 'Ouvrez l’encaissement pour terminer cette visite.',
   '{n} post already out uses it: take it down there if needed.': '{n} publication déjà parue l’utilise : retirez-la de la plateforme si besoin.',

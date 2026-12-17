@@ -4,10 +4,10 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SectionTabs } from '@/components/section-tabs'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { requireStaff } from '@/lib/auth'
 import { listSuggestions } from '@/lib/data/aftercare'
 import { listCatalog } from '@/lib/data/catalog'
@@ -20,6 +20,7 @@ import { listUnits } from '@/lib/data/units'
 import { listWanted, wantedTemplateState, type WantedTemplateState } from '@/lib/data/wanted'
 import { localTime } from '@/lib/appointments/calendar'
 import { getBusinessTimeZone } from '@/lib/data/campaigns'
+import { msg } from '@/lib/i18n'
 import { renderTime } from '@/lib/server/clock'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -30,10 +31,11 @@ import { PackagesManager } from './_components/packages-manager'
 import { UnitsManager } from './_components/units-manager'
 import { WantedList } from './_components/wanted-list'
 import { isManager } from '@/lib/roles'
+import { CATALOG_TABS } from '@/lib/section-tabs'
 import { T } from '@/components/lang-provider'
 import { getT } from '@/lib/i18n/server'
 
-export const metadata: Metadata = { title: 'Catalog & check-in' }
+export const metadata: Metadata = { title: 'Catalog' }
 
 /** Reading a price list from a photo takes the AI up to a minute and a half. */
 export const maxDuration = 120
@@ -41,7 +43,7 @@ export const maxDuration = 120
 /** The latest sold units listed under Units. */
 const SOLD_SHOWN = 100
 
-export default function CatalogPage() {
+export default function CatalogPage({ searchParams }: PageProps<'/catalog'>) {
   return (
     <>
       <PageHeader
@@ -57,14 +59,15 @@ export default function CatalogPage() {
       />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-          <CatalogContent />
+          <CatalogContent searchParams={searchParams} />
         </Suspense>
       </PageBody>
     </>
   )
 }
 
-async function CatalogContent() {
+async function CatalogContent({ searchParams }: { searchParams: PageProps<'/catalog'>['searchParams'] }) {
+  const params = await searchParams
   const user = await requireStaff()
   const words = await getT()
   const isOwner = isManager(user.role)
@@ -107,15 +110,19 @@ async function CatalogContent() {
   const showUnits = !notNeeded.includes('units') || units.length > 0 || (wanted?.length ?? 0) > 0 || unitProducts.length > 0 || wantedEnabled
   const showPackages = !notNeeded.includes('packages') || packages.length > 0
   const nearlyEmpty = catalog.items.filter((i) => !i.archived_at).length < 3
+  const tab = params.tab === 'units' && showUnits ? 'units' : params.tab === 'packages' && showPackages ? 'packages' : 'catalog'
+  const activeHref = tab === 'catalog' ? '/catalog' : `/catalog?tab=${tab}`
 
   return (
-    <Tabs defaultValue="catalog" className="gap-6">
-      <TabsList>
-        <TabsTrigger value="catalog"><T>{'Services & products'}</T></TabsTrigger>
-        {showUnits ? <TabsTrigger value="units"><T>Units</T></TabsTrigger> : null}
-        {showPackages ? <TabsTrigger value="packages"><T>Packages</T></TabsTrigger> : null}
-      </TabsList>
-
+    <div className="flex flex-col gap-6">
+      <div className="-mx-4 md:-mx-6">
+        <SectionTabs
+          label={msg('Catalog')}
+          tabs={CATALOG_TABS}
+          active={activeHref}
+          hide={[...(showUnits ? [] : ['/catalog?tab=units']), ...(showPackages ? [] : ['/catalog?tab=packages'])]}
+        />
+      </div>
       {!isOwner ? (
         <Alert>
           <AlertTitle><T>Read-only</T></AlertTitle>
@@ -123,7 +130,8 @@ async function CatalogContent() {
         </Alert>
       ) : null}
 
-      <TabsContent keepMounted value="catalog">
+      {tab === 'catalog' ? (
+      <div>
         {isOwner ? (
           <div className="mb-4">
             <PriceListDialog />
@@ -135,10 +143,11 @@ async function CatalogContent() {
           </div>
         ) : null}
         <CatalogManager categories={catalog.categories} items={catalog.items} suggestions={suggestions} canEdit={isOwner} />
-      </TabsContent>
+      </div>
+      ) : null}
 
-      {showUnits ? (
-      <TabsContent keepMounted value="units">
+      {tab === 'units' ? (
+      <div>
         <div className="flex flex-col gap-6">
           <UnitsManager units={units} products={unitProducts} today={today} timeZone={timeZone} soldShown={SOLD_SHOWN} isOwner={isOwner} />
           {unitProducts.length > 0 || wantedEnabled || (wanted?.length ?? 0) > 0 ? (
@@ -154,15 +163,15 @@ async function CatalogContent() {
             />
           ) : null}
         </div>
-      </TabsContent>
+      </div>
       ) : null}
 
-      {showPackages ? (
-        <TabsContent keepMounted value="packages">
+      {tab === 'packages' ? (
+        <div>
           <PackagesManager packages={packages} categories={catalog.categories} items={catalog.items} canEdit={isOwner} />
-        </TabsContent>
+        </div>
       ) : null}
-    </Tabs>
+    </div>
   )
 }
 

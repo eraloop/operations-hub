@@ -432,8 +432,8 @@ describe('under Activity', () => {
 
 describe('the menu', () => {
   test('the entry is for the owner and managers', () => {
-    const source = readFileSync(new URL('../../components/app-sidebar.tsx', import.meta.url), 'utf8')
-    assert.match(source, /href: '\/profit', icon: WalletIcon, managerOnly: true/)
-    assert.match(source, /\(manager \|\| !item\.managerOnly\)/)
+    const source = readFileSync(new URL('../../lib/navigation.ts', import.meta.url), 'utf8')
+    assert.match(source, /id: 'finance'[\s\S]*?access: 'manager'[\s\S]*?href: '\/profit', label: msg\('Expenses & profit'\)/)
+    assert.match(source, /access === 'manager' \? viewer\.manager/)
   })
 })

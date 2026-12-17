@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
-import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SectionTabs } from '@/components/section-tabs'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { localTime } from '@/lib/appointments/calendar'
@@ -31,7 +31,7 @@ export default function EndOfDayPage({ searchParams }: PageProps<'/end-of-day'>)
         title="End of day"
         description="Count the drawer and your Mobile Money at the end of the day, and see whether they match what the visits and packages say. Every count is kept."
       />
-      <KindAwareSectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/end-of-day" />
+      <SectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/end-of-day" />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <EndOfDayContent searchParams={searchParams} />

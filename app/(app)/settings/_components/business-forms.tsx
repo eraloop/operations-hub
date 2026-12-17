@@ -122,7 +122,7 @@ export function BusinessProfileForm({
                     : 'No services listed yet. '}
                   Manage categories, photos, descriptions, prices and products in{' '}
                   <Link href="/catalog" className="font-medium text-foreground underline underline-offset-4">
-                    Catalog & check-in
+                    Catalog
                   </Link>
                   .
                 </FieldDescription>

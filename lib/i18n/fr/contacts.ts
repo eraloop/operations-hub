@@ -475,7 +475,7 @@ export const contacts: Dict = {
   'Nothing on page {page}': 'Rien à la page {page}',
   'Go to page {pages}': 'Aller à la page {pages}',
   'Page {min} of {pages}': 'Page {min} sur {pages}',
-  'Your clients, segments and marketing consent.': 'Vos clients, segments et consentement marketing.',
+  'Your clients, segments, reviews and marketing consent.': 'Vos clients, segments, avis et consentement marketing.',
   'WhatsApp button': 'Bouton WhatsApp',
   'First name': 'Prénom',
   'Last name': 'Nom de famille',

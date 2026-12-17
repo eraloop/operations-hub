@@ -123,7 +123,7 @@ export function ShareCheckinDialog({
                 text="Enable it in {where} so clients can open this link."
                 parts={{
                   where: (
-                    <Link href={tab === 'booking' ? '/appointments/availability' : '/settings'} className="underline underline-offset-4" onClick={() => setOpen(false)}>
+                    <Link href={tab === 'booking' ? '/appointments/availability' : '/settings?tab=booking'} className="underline underline-offset-4" onClick={() => setOpen(false)}>
                       {tab === 'booking' ? t('Appointments → Availability') : t('Settings')}
                     </Link>
                   ),

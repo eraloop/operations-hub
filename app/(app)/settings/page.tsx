@@ -73,7 +73,7 @@ export default function SettingsPage({ searchParams }: PageProps<'/settings'>) {
         description="Your business, how customers pay and book, and its connections with WhatsApp, Facebook, Instagram, TikTok, LinkedIn and your website."
       />
       <SettingsSectionTabs searchParams={searchParams} />
-      <PageBody>
+      <PageBody className="max-w-4xl">
         <Suspense fallback={<SettingsSkeleton />}>
           <SettingsContent searchParams={searchParams} />
         </Suspense>
@@ -88,19 +88,23 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
   // A manager changes how the business runs; the connections, the morning summary and the terms are the owner's.
   const canManage = isManager(user.role)
   const supabase = await createSupabaseServerClient()
-  const [settings, logins, oauthApps, params, origin, branding, numbers, summaryTemplates, summaryNumber] = await Promise.all([
+  const params = await searchParams
+  const tab = settingsTabOf(params)
+  const onBusiness = tab === 'business'
+  const onConnections = tab === 'connection'
+  // Only the category on screen loads its own data.
+  const [settings, logins, oauthApps, origin, branding, numbers, summaryTemplates, summaryNumber] = await Promise.all([
     getBusinessSettings(supabase),
-    isOwner ? getLoginConfigs() : null,
-    isOwner ? getChannelOAuthAvailability() : Promise.resolve({ tiktok: false, linkedin: false, instagram: false }),
-    searchParams,
+    isOwner && onConnections ? getLoginConfigs() : null,
+    isOwner && onConnections ? getChannelOAuthAvailability() : Promise.resolve({ tiktok: false, linkedin: false, instagram: false }),
     requestOrigin(),
-    readBranding(user.business.id),
+    onBusiness ? readBranding(user.business.id) : Promise.resolve({ ok: true as const, branding: null }),
     // How customers take up their app: a failed count shows nothing (it is only a count).
-    supabase.rpc('customer_app_numbers').then(({ data }) => parseNumbers(data), () => null),
+    onBusiness ? supabase.rpc('customer_app_numbers').then(({ data }) => parseNumbers(data), () => null) : Promise.resolve(null),
     // The morning summary's WhatsApp message at Meta (only the owner sees anything of it).
-    supabase.from('whatsapp_templates').select('status, language').eq('name', 'hub_owner_summary').neq('status', 'deleted').limit(10),
+    onConnections ? supabase.from('whatsapp_templates').select('status, language').eq('name', 'hub_owner_summary').neq('status', 'deleted').limit(10) : Promise.resolve({ data: null }),
     // (only the owner can read it: for the team there is nothing here)
-    isOwner ? supabase.from('owner_summary_whatsapp').select('phone_e164, enabled, verified_at').maybeSingle() : Promise.resolve({ data: null }),
+    isOwner && onConnections ? supabase.from('owner_summary_whatsapp').select('phone_e164, enabled, verified_at').maybeSingle() : Promise.resolve({ data: null }),
   ])
   const whatsapp = toConnection(settings)
   // (the message in the language the business writes to its customers in: that is the one that is sent)
@@ -130,8 +134,7 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
   const linkedinTargets = Array.isArray(settings.linkedin_targets)
     ? (settings.linkedin_targets as { urn: string; name: string }[])
     : []
-  const tab = settingsTabOf(params)
-  // Only the category being looked at loads its own extra data.
+  // (the booking and payments categories load their own extra data)
   const checkin = tab === 'booking' ? await getCheckinSettings(supabase) : null
   const deposits =
     tab === 'payments'
@@ -159,12 +162,12 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
   return (
     <div className="flex flex-col gap-6">
       {typeof params.oauth_error === 'string' ? (
-        <Alert variant="destructive" className="max-w-3xl">
+        <Alert variant="destructive">
           <AlertTitle>Connection could not be completed</AlertTitle>
           <AlertDescription>{params.oauth_error}</AlertDescription>
         </Alert>
       ) : typeof params.connected === 'string' ? (
-        <Alert className="max-w-3xl">
+        <Alert>
           <AlertTitle>Connected</AlertTitle>
           <AlertDescription>
             {params.connected === 'tiktok'
@@ -191,7 +194,7 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
       ) : null}
 
       {tab === 'business' ? (
-      <div className="grid max-w-3xl gap-6">
+      <div className="grid gap-6">
         <BusinessProfileForm
           disabled={!canManage}
           owner={isOwner}
@@ -233,7 +236,7 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
       ) : null}
 
       {tab === 'payments' ? (
-        <div className="grid max-w-3xl gap-6">
+        <div className="grid gap-6">
           <Card>
             <CardHeader>
               <CardTitle>Mobile Money (Fapshi)</CardTitle>
@@ -254,7 +257,7 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
       ) : null}
 
       {tab === 'booking' ? (
-        <div className="grid max-w-3xl gap-6">
+        <div className="grid gap-6">
           {checkin ? (
             <CheckinSettingsCard
               initial={{
@@ -301,7 +304,7 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
       ) : null}
 
       {tab === 'connection' ? (
-      <div className="grid max-w-3xl gap-6">
+      <div className="grid gap-6">
         <DailySummaryCard enabled={settings.daily_summary_enabled} canEdit={isOwner} save={saveDailySummary} whatsapp={summaryWhatsapp} saveWhatsapp={saveSummaryWhatsapp} />
         <WhatsAppCard
           connection={whatsapp}

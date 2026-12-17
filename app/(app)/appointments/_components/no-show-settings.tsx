@@ -90,7 +90,7 @@ export function NoShowSettings({
           <FieldDescription>
             {depositsOnline
               ? t('Once a customer reaches the limit, their next online booking requires a Mobile Money deposit even if the service normally has none.')
-              : t('Once a customer reaches the limit, their next online booking will require a deposit. Connect Fapshi above to collect it automatically by Mobile Money.')}
+              : t('Once a customer reaches the limit, their next online booking will require a deposit. Connect Fapshi under Settings → Payments to collect it automatically by Mobile Money.')}
           </FieldDescription>
         </div>
         <Switch id="no-show-deposit" checked={depositEnabled} onCheckedChange={setDepositEnabled} disabled={!canEdit} />

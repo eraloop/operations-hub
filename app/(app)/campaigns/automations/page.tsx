@@ -28,7 +28,7 @@ export default function AutomationsPage() {
   return (
     <>
       <PageHeader
-        title="Campaigns & automations"
+        title="Campaigns & loyalty"
         description="Messages sent automatically: birthday greetings, appointment reminders, review requests, inactive client win-back offers and messages to smart groups."
         actions={<AddRoutine />}
       />

@@ -25,7 +25,7 @@ export default function CampaignsPage() {
   return (
     <>
       <PageHeader
-        title="Campaigns & automations"
+        title="Campaigns & loyalty"
         description="WhatsApp broadcasts, birthday and special-day messages, and your approved templates."
         actions={
           <Button nativeButton={false} render={<Link href="/campaigns/new" />}>

@@ -5,6 +5,7 @@ import { BusinessProvider } from '@/components/business-provider'
 import { FrenchProvider } from '@/components/french-provider'
 import { LangProvider } from '@/components/lang-provider'
 import { BusinessSwitcher } from '@/components/business-switcher'
+import { NavProvider } from '@/components/nav-provider'
 import { NavUserMenu } from '@/components/nav-user-menu'
 import { StaffOfflineBanner } from '@/components/offline-banner'
 import { PlanNotice } from '@/components/plan-notice'
@@ -35,14 +36,12 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const usable = user.memberships.some(({ id, status }) => id === user.chosen && status === 'active')
   const [admin, hidden, lang] = await Promise.all([isPlatformAdmin(user.id), usable ? menuToHide(user.business.id) : Promise.resolve<string[]>([]), getLang(), noteArrival(user)])
   const frame = (
+    <NavProvider hidden={hidden} manager={isManager(user.role)} owner={user.role === 'owner'}>
     <SidebarProvider>
       <AppSidebar
         business={<BusinessSwitcher choices={user.memberships.map(({ id, name, status }) => ({ id, name, status }))} />}
         user={<NavUserMenu email={user.email ?? 'Signed in'} role={user.role} switchable />}
         admin={admin}
-        hidden={hidden}
-        manager={isManager(user.role)}
-        owner={user.role === 'owner'}
       />
       <SidebarInset>
         <StaffOfflineBanner businessId={user.business.id} />
@@ -59,6 +58,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         {children}
       </SidebarInset>
     </SidebarProvider>
+    </NavProvider>
   )
   return (
     <BusinessProvider key={user.business.id} business={user.business} unusable={usable ? null : { cookie: user.chosen }}>

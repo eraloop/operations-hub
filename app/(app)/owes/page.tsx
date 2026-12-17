@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
-import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SectionTabs } from '@/components/section-tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
 import { customerLanguage } from '@/lib/customer-language.mjs'
@@ -19,7 +19,7 @@ export default function OwesPage() {
   return (
     <>
       <PageHeader title="Owes" description="Customers who took something and will pay later." />
-      <KindAwareSectionTabs label={msg('Sales & floor')} tabs={SALES_TABS} active="/owes" />
+      <SectionTabs label={msg('Sales & floor')} tabs={SALES_TABS} active="/owes" />
       <PageBody className="max-w-4xl">
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           <OwesContent />

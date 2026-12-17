@@ -22,7 +22,7 @@ export default function ActivityPage({ searchParams }: PageProps<'/activity'>) {
     <>
       <PageHeader title="Activity" description="Who changed what in your business, newest first: prices, rewards, events, settings, the team, customers, cancelled visits. Kept for 180 days, and only you can see it." />
       <SettingsSectionTabs active="/activity" />
-      <PageBody>
+      <PageBody className="max-w-4xl">
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <ActivityContent searchParams={searchParams} />
         </Suspense>
@@ -61,7 +61,7 @@ async function ActivityContent({ searchParams }: { searchParams: PageProps<'/act
   const [{ lines, more }, people, timeZone] = await Promise.all([listActivity(supabase, { person, area, before }), listActivityPeople(supabase), getBusinessTimeZone(supabase)])
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <nav aria-label="Filters" className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="w-14 text-xs text-muted-foreground">What</span>

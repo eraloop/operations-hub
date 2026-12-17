@@ -153,10 +153,11 @@ describe('the screens', () => {
     assert.match(source('components/plan-notice.tsx'), /user\.role !== 'owner'/)
     for (const route of ['tiktok', 'instagram', 'linkedin']) assert.match(source(`app/api/oauth/${route}/route.ts`), /user\.role !== 'owner'/, route)
     const availability = source('app/(app)/appointments/availability/page.tsx')
-    assert.equal((availability.match(/canEdit=\{user\.role === 'owner'\}/g) ?? []).length, 1, 'only the deposit account (the Fapshi keys)')
+    assert.equal((availability.match(/canEdit=\{user\.role === 'owner'\}/g) ?? []).length, 0, 'the Fapshi keys are no longer edited here (Settings → Payments)')
     assert.equal((availability.match(/canEdit=\{isManager\(user\.role\)\}/g) ?? []).length, 2, 'bookings and the waitlist are the manager’s')
     const settings = source('app/(app)/settings/page.tsx')
     assert.match(settings, /const canManage = isManager\(user\.role\)/)
+    assert.match(settings, /<DepositSettings[^>]*canEdit=\{isOwner\}/s, 'the Fapshi keys stay the owner’s')
     for (const card of ['DailySummaryCard', 'PrivacyAndTermsCard']) assert.ok(new RegExp(`<${card}[^>]*(canEdit|disabled)=\\{!?isOwner\\}`, 's').test(settings), `${card} stays the owner's`)
   })
 

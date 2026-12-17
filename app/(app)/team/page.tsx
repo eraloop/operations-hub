@@ -19,7 +19,7 @@ export default function TeamPage() {
     <>
       <PageHeader translated title="Team" description="Who works in this business here." />
       <SettingsSectionTabs active="/team" />
-      <PageBody className="max-w-3xl">
+      <PageBody className="max-w-4xl">
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           <Team />
         </Suspense>

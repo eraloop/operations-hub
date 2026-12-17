@@ -26,7 +26,7 @@ export default function TemplatesPage() {
   return (
     <>
       <PageHeader
-        title="Campaigns & automations"
+        title="Campaigns & loyalty"
         description="WhatsApp templates approved by Meta. Business-initiated messages (outside the 24-hour window) must use one."
         actions={<SyncTemplatesButton />}
       />

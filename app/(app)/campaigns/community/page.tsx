@@ -21,7 +21,7 @@ export default function CommunityPage() {
   return (
     <>
       <PageHeader
-        title="Campaigns & automations"
+        title="Campaigns & loyalty"
         description="Your WhatsApp community: people who asked for your news and offers, each reached privately on WhatsApp, and the updates you send them (also to your pages and your customers' app)."
       />
       <SectionNav active="/campaigns/community" />

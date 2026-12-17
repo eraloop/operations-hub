@@ -14,8 +14,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
-import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SectionTabs } from '@/components/section-tabs'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -48,7 +48,7 @@ export default function AnalyticsPage({ searchParams }: PageProps<'/analytics'>)
         title="Analytics & ROI"
         description="Revenue, best-selling services & products, customer retention, peak floor hours, staff output and marketing ROI."
       />
-      <KindAwareSectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/analytics" />
+      <SectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/analytics" />
       <PageBody>
         <Suspense fallback={<AnalyticsSkeleton />}>
           <AnalyticsContent searchParams={searchParams} />

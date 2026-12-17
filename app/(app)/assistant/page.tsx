@@ -21,7 +21,7 @@ import { msg } from '@/lib/i18n'
 import { isManager } from '@/lib/roles'
 import { INBOX_TABS } from '@/lib/section-tabs'
 
-export const metadata: Metadata = { title: 'Assistant' }
+export const metadata: Metadata = { title: 'AI Assistant' }
 
 export default function AssistantPage() {
   return (

@@ -172,7 +172,7 @@ function literal(arg) {
 const hasTranslatedHeader = (source) => /<PageHeader\b[^>]*\btranslated\b/s.test(source)
 
 /** Texts a translated screen passes to `t` as something other than one quoted text (the text is marked with msg() where it is written). */
-const DYNAMIC_T = new Set(['item.title', 'tab.label', 'day.label', 'idle', 'OVERLAP', 'refusal', 'RISK_LABELS[level].label', 'VALUE_LABELS.vip', 'risk.meaning', 'risk.label', 'result.reason', 'soldProblem', 'choice.label', 'label[status]', "label ?? msg('Share link / QR')", 'label', 'text', 'PACKAGE_STATE_LABELS[p.state]', 'description', 'roleLabel(person.role)', 'roleLabel(role)', 'ROLE_HELP[role]', 'ROLE_WORDS[role]', 'name', 'RISK_LABELS[insight.risk_level].label', 'RISK_LABELS[insight.risk_level].meaning', 'group.name', 'group.description', 'found.message', 'batch.message', 'phone.error', 'candidate.problem', 'result.message', 'label[set]', 'place', 'UNIT_STATUS_LABELS.sold', 'wayLabel(friend.via)', 'STATUS[grant.status].label', 'error.message'])
+const DYNAMIC_T = new Set(['item.title', 'group.label', 'mod.label', 'page.label', 'tab.label', 'day.label', 'idle', 'OVERLAP', 'refusal', 'PAST_SALE_REFUSAL', 'stylistMsg', 'stylistProblem', 'RISK_LABELS[level].label', 'VALUE_LABELS.vip', 'risk.meaning', 'risk.label', 'result.reason', 'soldProblem', 'choice.label', 'label[status]', "label ?? msg('Share link / QR')", 'label', 'text', 'PACKAGE_STATE_LABELS[p.state]', 'description', 'roleLabel(person.role)', 'roleLabel(role)', 'ROLE_HELP[role]', 'ROLE_WORDS[role]', 'name', 'RISK_LABELS[insight.risk_level].label', 'RISK_LABELS[insight.risk_level].meaning', 'group.name', 'group.description', 'found.message', 'batch.message', 'phone.error', 'candidate.problem', 'result.message', 'label[set]', 'place', 'UNIT_STATUS_LABELS.sold', 'wayLabel(friend.via)', 'STATUS[grant.status].label', 'error.message'])
 
 /** A source without its comments (an example in a comment is not a text of a screen). */
 const withoutComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
@@ -655,8 +655,9 @@ describe('the language of a request', () => {
     assert.match(source('components/french-provider.tsx'), /<LangProvider lang="fr" dict=\{fr\}>/)
     assert.match(source('components/nav-user-menu.tsx'), /chooseLanguage\(other, \(\) => router\.refresh\(\)\)/, 'the menu changes the language and shows the page again')
     const sidebar = source('components/app-sidebar.tsx')
-    assert.match(sidebar, /<span>\{t\(item\.title\)\}<\/span>/, 'the menu entries are translated')
-    assert.match(sidebar, /tooltip=\{t\(item\.title\)\}/, 'and so are their tooltips')
+    assert.match(sidebar, /<span>\{t\(mod\.label\)\}<\/span>/, 'the menu entries are translated')
+    assert.match(sidebar, /tooltip=\{t\(mod\.label\)\}/, 'and so are their tooltips')
+    assert.match(sidebar, /<span>\{t\(page\.label\)\}<\/span>/, 'and so are sub-menu pages')
     assert.match(source('components/page-header.tsx'), /translated && typeof title === 'string' \? <T>\{title\}<\/T> : title/, 'a plain title is translated only when the page says so')
     assert.match(source('components/page-header.tsx'), /translated && typeof description === 'string' \? <T>\{description\}<\/T> : description/, 'a plain description too')
     assert.match(source('components/lang-provider.tsx'), /return \(\) => \{[^}]*document\.documentElement\.lang = 'en'/s, 'leaving the translated pages, the page language goes back to English')

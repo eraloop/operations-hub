@@ -34,7 +34,7 @@ const KEYS_PROBLEM = 'Fapshi refused the keys: they may have been changed at Fap
 export async function requestCheckoutPayment(businessId: string, input: { contactId: string | null; amount: number; createdBy: string | null }): Promise<PaymentRequest> {
   const account = await depositAccount(businessId)
   if (!account?.canAsk) {
-    return { ok: false, reason: 'not_connected', message: 'Connect your Fapshi account first (Appointments → Deposits) to take Mobile Money payments here.' }
+    return { ok: false, reason: 'not_connected', message: 'Connect your Fapshi account first (Settings → Payments) to take Mobile Money payments here.' }
   }
   const admin = supabaseAdmin()
   const { data: begun, error } = await admin

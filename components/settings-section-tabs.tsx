@@ -1,9 +1,9 @@
 import { Suspense } from 'react'
 
 import { SectionTabs } from '@/components/section-tabs'
-import { requireStaff } from '@/lib/auth'
 import { msg } from '@/lib/i18n'
-import { SETTINGS_TAB_HREF, settingsTabOf, settingsTabs } from '@/lib/section-tabs'
+import { SETTINGS_TABS } from '@/lib/navigation'
+import { SETTINGS_TAB_HREF, settingsTabOf } from '@/lib/section-tabs'
 
 type Params = { tab?: string | string[]; connected?: string | string[]; oauth_error?: string | string[] }
 
@@ -17,7 +17,6 @@ export function SettingsSectionTabs({ active, searchParams }: { active?: string;
 }
 
 async function Loaded({ active, searchParams }: { active?: string; searchParams?: Promise<Params> }) {
-  const user = await requireStaff()
   const href = active ?? SETTINGS_TAB_HREF[settingsTabOf(searchParams ? await searchParams : {})]
-  return <SectionTabs label={msg('Settings')} tabs={settingsTabs(user.role === 'owner')} active={href} />
+  return <SectionTabs label={msg('Settings')} tabs={SETTINGS_TABS} active={href} />
 }

@@ -178,7 +178,7 @@ describe('the page', () => {
   const source = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 
   test('it is in the menu; only the owner is shown the record (the database says the same); the filters are read through the checks', () => {
-    assert.match(source('components/app-sidebar.tsx'), /title: msg\('Activity'\), href: '\/activity'/)
+    assert.match(source('lib/navigation.ts'), /href: '\/activity', label: msg\('Activity'\), access: 'owner'/)
     const page = source('app/(app)/activity/page.tsx')
     assert.match(page, /user\.role !== 'owner'/)
     assert.match(page, /Only the owner sees this/)

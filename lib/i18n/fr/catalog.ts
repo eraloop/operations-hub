@@ -3,10 +3,9 @@ import type { Dict } from '@/lib/i18n'
 /** Catalog: services and products, check-in form, packages, units and the wanted list, the price list read from a photo, and what their actions say. */
 export const catalog: Dict = {
   // the page and its tabs
-  'Catalog & check-in form': 'Catalogue et formulaire d’arrivée',
-  'Your services and products with photos and descriptions, prepaid packages, and the intake form clients fill when they arrive.': 'Vos services et produits avec photos et descriptions, les forfaits prépayés, et le formulaire que les clients remplissent à leur arrivée.',
+  'Your services and products with photos and descriptions, tracked units, and prepaid packages.':
+    'Vos services et produits avec photos et descriptions, unités suivies et forfaits prépayés.',
   Units: 'Unités',
-  'Client check-in form': 'Formulaire d’arrivée des clients',
   'Read-only': 'Lecture seule',
   'Only the business owner or a manager can edit the catalog or check-in settings. The team adds units to stock.': 'Seuls le propriétaire ou un gérant peuvent modifier le catalogue ou les réglages d’arrivée. L’équipe ajoute les unités au stock.',
 

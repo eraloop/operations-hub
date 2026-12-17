@@ -100,7 +100,7 @@ export function MobileMoneyPayment({
     )
   }
   if (!fapshi.ready) {
-    return <p className="text-xs text-muted-foreground">To let a customer pay by Mobile Money here, connect your Fapshi account (Appointments → Deposits).</p>
+    return <p className="text-xs text-muted-foreground">To let a customer pay by Mobile Money here, connect your Fapshi account (Settings → Payments).</p>
   }
 
   const canAsk = Boolean(contactId) && collectNow !== null && collectNow >= 100

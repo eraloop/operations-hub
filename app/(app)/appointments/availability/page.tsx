@@ -12,20 +12,18 @@ import { requireStaff } from '@/lib/auth'
 import { getAppointmentSettings, listAvailability } from '@/lib/data/appointments'
 import { renderTime } from '@/lib/server/clock'
 import { requestOrigin } from '@/lib/server/origin'
-import { supabaseAdmin } from '@/lib/server/supabase-admin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { AvailabilityEditor } from '../_components/availability-editor'
 import { BookingSettingsForm } from '../_components/booking-settings-form'
 import { ClosedDates } from '../_components/closed-dates'
-import { DepositSettings } from '../_components/deposit-settings'
 import { NoShowSettings } from '../_components/no-show-settings'
 import { WaitlistSettings, type OfferTemplateState } from '../_components/waitlist-settings'
 import { isManager } from '@/lib/roles'
 import { msg } from '@/lib/i18n'
 import { Rich, T } from '@/components/lang-provider'
 
-export const metadata: Metadata = { title: 'Availability' }
+export const metadata: Metadata = { title: 'Hours & rules' }
 
 /** Turning the waitlist on may send its template to Meta, after the response. */
 export const maxDuration = 60
@@ -65,21 +63,7 @@ async function Availability() {
         : offerStatus === 'pending' || offerStatus === 'in_appeal'
           ? 'pending'
           : 'problem'
-  // The webhook address names the business to Fapshi: owners only, read by the server.
-  const webhookToken =
-    depositRes.data && user.role === 'owner'
-      ? ((await supabaseAdmin().from('deposit_accounts').select('webhook_token').eq('business_id', user.business.id).maybeSingle()).data?.webhook_token ?? null)
-      : null
-  const depositAccount = depositRes.data
-    ? {
-        mode: depositRes.data.mode === 'live' ? ('live' as const) : ('sandbox' as const),
-        serviceName: depositRes.data.service_name,
-        webhookUrl: webhookToken ? `${origin}/api/webhooks/fapshi/deposits/${webhookToken}` : null,
-        connectedAt: depositRes.data.connected_at,
-        disconnecting: depositRes.data.disconnected_at !== null,
-        keysProblem: depositRes.data.keys_problem,
-      }
-    : null
+  const depositConnected = depositRes.data !== null && depositRes.data.disconnected_at === null
   const { rules, closed } = await listAvailability(supabase, settings.timezone)
   const today = localTime(renderTime(), settings.timezone).date
   const bookingUrl = `${origin}/book/${settings.checkin_slug}`
@@ -127,16 +111,19 @@ async function Availability() {
       <Card>
         <CardHeader>
           <CardTitle><T>Online deposits</T></CardTitle>
-          <CardDescription><T>Fewer no-shows: a deposit paid to your own Fapshi account holds the booking. The same account is managed under Settings → Payments (MoMo).</T></CardDescription>
+          <CardDescription>
+            <T>Fewer no-shows: a deposit paid to your own Fapshi account holds the booking.</T>{' '}
+            {depositConnected ? (
+              <T vars={{ mode: depositRes.data?.mode === 'live' ? 'live' : 'sandbox' }}>{'Your Fapshi account is connected ({mode}).'}</T>
+            ) : (
+              <T>Your Fapshi account is not connected yet.</T>
+            )}
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <DepositSettings
-            account={depositAccount}
-            settings={
-              depositSettingsRes.data ?? { deposits_online: false, deposit_pay_minutes: 120, deposit_release: true }
-            }
-            canEdit={user.role === 'owner'}
-          />
+          <Link href="/settings?tab=payments" className="text-sm underline underline-offset-4">
+            <T>Manage Mobile Money under Settings → Payments (MoMo)</T>
+          </Link>
         </CardContent>
       </Card>
       <Card>

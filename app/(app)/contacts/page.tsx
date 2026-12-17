@@ -39,7 +39,7 @@ import { getT } from '@/lib/i18n/server'
 import { isGroupKey } from '@/lib/customers/insights'
 import { CUSTOMER_TABS } from '@/lib/section-tabs'
 
-export const metadata: Metadata = { title: 'Contacts' }
+export const metadata: Metadata = { title: 'Customers' }
 
 export default function ContactsPage({ searchParams }: PageProps<'/contacts'>) {
   return (

@@ -3,8 +3,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
-import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SectionTabs } from '@/components/section-tabs'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -26,8 +26,8 @@ export default function CostsPage() {
   return (
     <>
       <PageHeader title="Cost prices" description="What each product costs you. It is how your profit is worked out when one sells. Only you and your managers see this." />
-      <KindAwareSectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/profit" />
-      <PageBody className="max-w-2xl">
+      <SectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/profit" />
+      <PageBody className="max-w-4xl">
         <div>
           <Button variant="ghost" size="sm" className="-ml-2" nativeButton={false} render={<Link href="/profit" />}>
             <ChevronLeftIcon />

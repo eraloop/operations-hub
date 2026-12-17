@@ -682,7 +682,7 @@ describe('what the window shows', () => {
 
   test('without a Fapshi account: how to connect one, and nothing to press', () => {
     const out = show({ fapshi: { ready: false, test: false } })
-    assert.match(out, /connect your Fapshi account \(Appointments → Deposits\)/)
+    assert.match(out, /connect your Fapshi account \(Settings → Payments\)/)
     assert.doesNotMatch(out, /Ask the customer to pay/)
   })
 
