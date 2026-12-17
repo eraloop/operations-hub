@@ -13,9 +13,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { calendarRange, clock, dayHeading, isDate, localTime, longDay, rangeTitle, shiftAnchor } from '@/lib/appointments/calendar'
 import { requireStaff } from '@/lib/auth'
+import { customerLanguage } from '@/lib/customer-language.mjs'
 import { getSocialSettings, postsInRange, postsNeedingAttention, undatedDrafts, type SocialPost } from '@/lib/data/social'
 import { loadStudioSetup } from '@/lib/data/studio'
 import { renderTime } from '@/lib/server/clock'
+import { requestOrigin } from '@/lib/server/origin'
 import { isManager } from '@/lib/roles'
 import { captionExcerpt, POST_STATUS, postTime } from '@/lib/social/format'
 import { PLATFORM_LABELS, PLATFORMS } from '@/lib/social/rules'
@@ -25,6 +27,7 @@ import { cn } from '@/lib/utils'
 
 import { PlatformMarks, PostThumb, StatusBadge } from './_components/post-bits'
 import { ApprovalSwitch } from './_components/post-kit-card'
+import { StatusCardMaker } from './_components/status-card-maker'
 import { WeekPlanner } from './_components/week-planner'
 import { msg } from '@/lib/i18n'
 
@@ -72,7 +75,22 @@ async function ContentCalendar({ searchParams }: { searchParams: PageProps<'/soc
   const range = calendarRange('month', anchor)
   const from = zonedLocalToUtc(`${range.start}T00:00`, timeZone)!
   const to = zonedLocalToUtc(`${range.end}T00:00`, timeZone)!
-  const [posts, drafts, attention] = await Promise.all([postsInRange(supabase, from, to), undatedDrafts(supabase), postsNeedingAttention(supabase)])
+  const [posts, drafts, attention, bizRes, brandRes, itemsRes, slotsRes, origin] = await Promise.all([
+    postsInRange(supabase, from, to),
+    undatedDrafts(supabase),
+    postsNeedingAttention(supabase),
+    supabase.from('business_settings').select('business_name, customer_language, checkin_slug, web_booking_enabled, app_key').maybeSingle(),
+    supabase.from('business_branding').select('primary_color, accent_color').maybeSingle(),
+    supabase.from('catalog_items').select('id, name, price_amount').eq('is_active', true).is('archived_at', null).order('sort_order').order('name').limit(60),
+    supabase.rpc('available_slots', { p_from: today, p_days: 1, p_business_id: user.business.id }),
+    requestOrigin(),
+  ])
+  const biz = bizRes.data
+  const statusLanguage = customerLanguage(biz?.customer_language ?? 'en')
+  const statusBusinessName = biz?.business_name?.trim() || user.business.name
+  const statusBookingUrl = biz?.checkin_slug && biz.web_booking_enabled ? `${origin}/book/${biz.checkin_slug}` : null
+  const statusStorefrontUrl = biz?.app_key ? `${origin}/c/${biz.app_key}` : null
+  const todaySlotTimes = (slotsRes.data ?? []).map((s) => String(s.local_time).slice(0, 5))
 
   const byDay = new Map<string, SocialPost[]>()
   for (const post of posts) {
@@ -87,6 +105,16 @@ async function ContentCalendar({ searchParams }: { searchParams: PageProps<'/soc
       <section aria-label="Content calendar" className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="mr-auto text-lg font-semibold">{rangeTitle('month', anchor)}</h2>
+          <StatusCardMaker
+            businessName={statusBusinessName}
+            language={statusLanguage}
+            primaryColor={brandRes.data?.primary_color ?? '#18181b'}
+            accentColor={brandRes.data?.accent_color ?? '#3f3f46'}
+            items={(itemsRes.data ?? []).map((i) => ({ id: i.id, name: i.name, priceAmount: i.price_amount }))}
+            todaySlots={todaySlotTimes}
+            bookingUrl={statusBookingUrl}
+            storefrontUrl={statusStorefrontUrl}
+          />
           <WeekPlanner setup={studio} platforms={connected} />
           <Button variant="outline" size="icon-sm" nativeButton={false} render={<Link href={`/social?date=${shiftAnchor('month', anchor, -1)}`} aria-label="Previous month" />}>
             <ChevronLeftIcon />

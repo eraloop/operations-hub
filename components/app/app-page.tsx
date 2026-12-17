@@ -12,6 +12,7 @@ import { notifyWords, SIGN_IN_TEXTS } from '@/lib/customers/texts'
 import { cardWord } from '@/lib/customers/words'
 import { loadApp } from '@/lib/server/customer-app'
 import { loadHome } from '@/lib/server/customer-home'
+import { loadStorefront } from '@/lib/server/customer-storefront'
 import { loadMyEvents } from '@/lib/server/events'
 import { loadMyInvites } from '@/lib/server/invites'
 import { loadNews } from '@/lib/server/customer-news'
@@ -26,6 +27,7 @@ import { InviteCard } from './invite-card'
 import { MySpace } from './my-space'
 import { NotificationsCard } from './notifications-card'
 import { AppCodeCard, SignOutButton } from './sign-in-forms'
+import { Storefront } from './storefront'
 
 /**
  * A business's customer app: what its customers see at /c/<key> (with the offer to install it) and what opens
@@ -58,15 +60,19 @@ async function AppContent({ params, install }: { params: Promise<{ key: string }
   const s = SIGN_IN_TEXTS[app.language]
   const chat = whatsappLink(app.whatsappNumber)
   const customer = await currentCustomer(app.businessId, app.signIn)
-  const [home, pushKey, news, invites, events] = customer
-    ? await Promise.all([
-        loadHome(app.businessId, customer.contactId),
-        publicPushKey(),
-        loadNews(app.businessId),
-        loadMyInvites(app.businessId, customer.contactId),
-        loadMyEvents(app.businessId, customer.contactId),
-      ])
-    : [null, null, [], null, []]
+  const [storefront, customerData] = await Promise.all([
+    loadStorefront(app.businessId, app.language).catch(() => ({ items: [], photos: [], reviews: [] })),
+    customer
+      ? Promise.all([
+          loadHome(app.businessId, customer.contactId),
+          publicPushKey(),
+          loadNews(app.businessId),
+          loadMyInvites(app.businessId, customer.contactId),
+          loadMyEvents(app.businessId, customer.contactId),
+        ])
+      : Promise.resolve(null),
+  ])
+  const [home, pushKey, news, invites, events] = customerData ?? [null, null, [], null, []]
   const origin = invites ? await requestOrigin() : null
 
   return (
@@ -88,6 +94,9 @@ async function AppContent({ params, install }: { params: Promise<{ key: string }
             </Button>
           ) : null}
         </div>
+        {!customer ? (
+          <Storefront data={storefront} language={app.language} bookingSlug={app.bookingSlug} whatsappNumber={app.whatsappNumber} />
+        ) : null}
         {customer ? (
           <>
             <Card>
@@ -114,6 +123,7 @@ async function AppContent({ params, install }: { params: Promise<{ key: string }
                 words={inviteCardWords(app.language, app.name, `${origin}${invitePath(app.key, invites.code)}`, invites.brought, invites.visited)}
               />
             ) : null}
+            <Storefront data={storefront} language={app.language} bookingSlug={app.bookingSlug} whatsappNumber={app.whatsappNumber} />
           </>
         ) : app.signIn ? (
           <Card>

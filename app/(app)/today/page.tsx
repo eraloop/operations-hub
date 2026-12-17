@@ -6,7 +6,9 @@ import { PageBody, PageHeader } from '@/components/page-header'
 import { RealtimeRefresh } from '@/components/realtime-refresh'
 import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
+import { localTime } from '@/lib/appointments/calendar'
 import { customerLanguage } from '@/lib/customer-language.mjs'
+import { buildQuickReplies } from '@/lib/today/quick-replies'
 import { parseWinback } from '@/lib/today/format'
 import { allUnread, repliesFrom } from '@/lib/today/replies'
 import { renderTime } from '@/lib/server/clock'
@@ -20,6 +22,7 @@ import { isManager } from '@/lib/roles'
 import { parsePostToday, postsAsking } from '@/lib/social/kit'
 
 import { PostTodayCard, PostTodayUnavailable } from './_components/post-today'
+import { QuickRepliesCard } from './_components/quick-replies'
 import { SendToday, SendUnavailable } from './_components/send-today'
 import { TodayBoard, type ConfirmRow } from './_components/today-board'
 
@@ -51,11 +54,11 @@ async function TodayContent() {
   const supabase = await createSupabaseServerClient()
   const now = renderTime()
   const kind = await getBusinessKind(supabase)
-  const [unread, appointments, winback, settings, origin, sendList, posts] = await Promise.all([
+  const [unread, appointments, winback, settings, origin, sendList, posts, topItemsRes] = await Promise.all([
     allUnread(supabase),
     supabase.rpc('appointments_in_range', { p_from: new Date(now).toISOString(), p_to: new Date(now + 14 * DAY).toISOString() }),
     supabase.rpc('winback_candidates', { p_limit: 8 }),
-    supabase.from('business_settings').select('timezone, customer_language, business_name, checkin_slug, web_booking_enabled').maybeSingle(),
+    supabase.from('business_settings').select('timezone, customer_language, business_name, checkin_slug, web_booking_enabled, app_key').maybeSingle(),
     requestOrigin(),
     // (the list is new and not the page's reason to exist: if it cannot be read, say so and show the rest)
     loadSendList(supabase).catch((error: unknown) => {
@@ -74,6 +77,7 @@ async function TodayContent() {
         return null
       },
     ),
+    supabase.from('catalog_items').select('name, price_amount').eq('is_active', true).is('archived_at', null).order('sort_order').order('name').limit(5),
   ])
   if (settings.error) throw new Error(`Could not load the settings: ${settings.error.message}`)
   if (appointments.error) throw new Error(`Could not load the appointments: ${appointments.error.message}`)
@@ -85,35 +89,52 @@ async function TodayContent() {
     .sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time))
   const confirms: ConfirmRow[] = pending.map((a) => ({ id: a.id, name: a.display_name, service: a.service_name, startsAt: a.start_time }))
   const slug = settings.data?.checkin_slug
+  const timeZone = settings.data?.timezone ?? 'UTC'
   const language = customerLanguage(settings.data?.customer_language ?? 'en')
   const businessName = settings.data?.business_name?.trim() || user.business.name
   const bookingUrl = slug && settings.data?.web_booking_enabled ? `${origin}/book/${slug}` : null
+  const storefrontUrl = settings.data?.app_key ? `${origin}/c/${settings.data.app_key}` : null
+  const todayDate = localTime(now, timeZone).date
+  const todaySlotsRes = bookingsMatter(kind, confirms.length > 0)
+    ? await supabase.rpc('available_slots', { p_from: todayDate, p_days: 1, p_business_id: user.business.id })
+    : { data: [] as { local_time: string }[] }
+  const quickReplies = buildQuickReplies({
+    businessName,
+    language,
+    storefrontUrl,
+    bookingUrl,
+    topItems: (topItemsRes.data ?? []).map((i) => ({ name: i.name, priceAmount: i.price_amount })),
+    todaySlots: (todaySlotsRes.data ?? []).map((s) => String(s.local_time).slice(0, 5)),
+  })
   return (
-    <TodayBoard
-      replies={replies}
-      confirms={confirms}
-      // (a shop that has bookings waiting still sees them: the kind never hides what is there)
-      showConfirm={bookingsMatter(kind, confirms.length > 0)}
-      winback={parseWinback(winback.data)}
-      timeZone={settings.data?.timezone ?? 'UTC'}
-      language={language}
-      businessName={businessName}
-      bookingUrl={bookingUrl}
-      now={now}
-      sendWaiting={sendList ? sendTotal(sendList) : null}
-      sendSection={
-        sendList ? (
-          <SendToday
-            list={sendList}
-            kind={kind}
-            context={messageContext({ language, businessName, timeZone: settings.data?.timezone ?? 'UTC', bookingUrl, kind })}
-          />
-        ) : (
-          <SendUnavailable />
-        )
-      }
-      postsWaiting={posts ? postsAsking(posts, isManager(user.role)) : null}
-      postSection={posts ? <PostTodayCard data={posts} manager={isManager(user.role)} kind={kind} timeZone={settings.data?.timezone ?? 'UTC'} /> : <PostTodayUnavailable />}
-    />
+    <div className="flex flex-col gap-6">
+      <TodayBoard
+        replies={replies}
+        confirms={confirms}
+        // (a shop that has bookings waiting still sees them: the kind never hides what is there)
+        showConfirm={bookingsMatter(kind, confirms.length > 0)}
+        winback={parseWinback(winback.data)}
+        timeZone={timeZone}
+        language={language}
+        businessName={businessName}
+        bookingUrl={bookingUrl}
+        now={now}
+        sendWaiting={sendList ? sendTotal(sendList) : null}
+        sendSection={
+          sendList ? (
+            <SendToday
+              list={sendList}
+              kind={kind}
+              context={messageContext({ language, businessName, timeZone, bookingUrl, kind })}
+            />
+          ) : (
+            <SendUnavailable />
+          )
+        }
+        postsWaiting={posts ? postsAsking(posts, isManager(user.role)) : null}
+        postSection={posts ? <PostTodayCard data={posts} manager={isManager(user.role)} kind={kind} timeZone={timeZone} /> : <PostTodayUnavailable />}
+      />
+      <QuickRepliesCard replies={quickReplies} />
+    </div>
   )
 }
