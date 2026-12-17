@@ -36,6 +36,7 @@ import { BusinessHoursForm, BusinessProfileForm, GrowthSettingsForm, WelcomeFlow
 import { LinkedInConnectionCard, TikTokConnectionCard, WebsiteConnectionCard } from './_components/channel-connections'
 import { ConnectSocialDialog } from './_components/connect-social'
 import { ConnectWhatsAppDialog } from './_components/connect-whatsapp'
+import { ExportRecordsCard } from './_components/export-records-card'
 import { PrivacyAndTermsCard } from './_components/privacy-and-terms'
 import {
   chooseSocialPage,
@@ -227,6 +228,7 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
             blogCtaEnabled: settings.blog_cta_enabled,
           }}
         />
+        {canManage ? <ExportRecordsCard businessId={user.business.id} /> : null}
         <PrivacyAndTermsCard
           disabled={!isOwner}
           privacyPolicyUrl={settings.privacy_policy_url ?? ''}
