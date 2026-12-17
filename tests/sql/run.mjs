@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { countRows, DUMPS, dumpDatabase, restoreData, runProgram, tableCounts } from '../../scripts/backup/database.mjs'
 import { buildSchema, createScratch, must } from '../../scripts/db/scratch.mjs'
 
-import { customerConcurrency, pushConcurrency, rewardConcurrency } from './concurrency.mjs'
+import { checkoutPaymentConcurrency, customerConcurrency, dayCloseConcurrency, deleteConcurrency, eventConcurrency, owesConcurrency, pushConcurrency, resellerConcurrency, rewardConcurrency } from './concurrency.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const keep = process.argv.includes('--keep')
@@ -82,6 +82,12 @@ try {
   await customerConcurrency(scratch)
   await rewardConcurrency(scratch)
   await pushConcurrency(scratch)
+  await resellerConcurrency(scratch)
+  await eventConcurrency(scratch)
+  await dayCloseConcurrency(scratch)
+  await checkoutPaymentConcurrency(scratch)
+  await owesConcurrency(scratch)
+  await deleteConcurrency(scratch)
   await stillWanted()
   await backupRoundtrip(scratch)
   console.log(`\n${suites.length} database suites passed`)

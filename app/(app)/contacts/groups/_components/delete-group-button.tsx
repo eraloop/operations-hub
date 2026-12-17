@@ -18,23 +18,24 @@ import {
 import { Button } from '@/components/ui/button'
 
 import { deleteSmartGroup } from '../actions'
+import { useT } from '@/components/lang-provider'
 
 export function DeleteGroupButton({ id, name }: { id: string; name: string }) {
+  const { t } = useT()
+
   const [pending, start] = useTransition()
   return (
     <AlertDialog>
-      <AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={`Delete ${name}`} disabled={pending} />}>
+      <AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={t('Delete {name}', { name })} disabled={pending} />}>
         <Trash2Icon />
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete “{name}”?</AlertDialogTitle>
-          <AlertDialogDescription>
-            The customers stay as they are; only the group goes. Campaigns already sent to it keep its name.
-          </AlertDialogDescription>
+          <AlertDialogTitle>{t('Delete “{name}”?', { name })}</AlertDialogTitle>
+          <AlertDialogDescription>{t('The customers stay as they are; only the group goes. Campaigns already sent to it keep its name.')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogCancel>{t('Keep it')}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             onClick={() =>
@@ -44,9 +45,7 @@ export function DeleteGroupButton({ id, name }: { id: string; name: string }) {
                 else toast.error(result.message)
               })
             }
-          >
-            Delete
-          </AlertDialogAction>
+          >{t('Delete')}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { CheckinQuestion } from '@/lib/catalog/format'
 
 import { saveCheckinSettings } from '../actions'
+import { useT } from '@/components/lang-provider'
 
 export function CheckinSettingsCard({
   initial,
@@ -34,6 +35,8 @@ export function CheckinSettingsCard({
   origin: string
   disabled: boolean
 }) {
+  const { t } = useT()
+
   const [slug, setSlug] = useState(initial.slug)
   const [enabled, setEnabled] = useState(initial.enabled)
   const [headline, setHeadline] = useState(initial.headline)
@@ -81,34 +84,26 @@ export function CheckinSettingsCard({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <QrCodeIcon className="size-5" />
-            Client check-in link & kiosk mode
-          </CardTitle>
-          <CardDescription>
-            Share this link or open Kiosk Mode on a front-desk tablet so arriving walk-in and booked clients pick their services or products.
-          </CardDescription>
+            <QrCodeIcon className="size-5" />{t('Client check-in link & kiosk mode')}</CardTitle>
+          <CardDescription>{t('Share this link or open Kiosk Mode on a front-desk tablet so arriving walk-in and booked clients pick their services or products.')}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
-            <span className="text-xs font-medium text-muted-foreground">Public check-in URL</span>
+            <span className="text-xs font-medium text-muted-foreground">{t('Public check-in URL')}</span>
             <div className="flex flex-wrap items-center gap-2">
               <code className="min-w-0 flex-1 truncate text-sm">{checkinUrl}</code>
-              <CopyButton value={checkinUrl} label="Copy check-in link" />
+              <CopyButton value={checkinUrl} label={t('Copy check-in link')} />
               <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/check-in/${initial.slug}`} target="_blank" />}>
-                <ExternalLinkIcon />
-                Open form
-              </Button>
+                <ExternalLinkIcon />{t('Open form')}</Button>
             </div>
           </div>
           <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
-            <span className="text-xs font-medium text-muted-foreground">Front-desk tablet / kiosk URL (auto-resets after each client)</span>
+            <span className="text-xs font-medium text-muted-foreground">{t('Front-desk tablet / kiosk URL (auto-resets after each client)')}</span>
             <div className="flex flex-wrap items-center gap-2">
               <code className="min-w-0 flex-1 truncate text-sm">{kioskUrl}</code>
-              <CopyButton value={kioskUrl} label="Copy kiosk link" />
+              <CopyButton value={kioskUrl} label={t('Copy kiosk link')} />
               <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/check-in/${initial.slug}?mode=kiosk`} target="_blank" />}>
-                <ExternalLinkIcon />
-                Open kiosk
-              </Button>
+                <ExternalLinkIcon />{t('Open kiosk')}</Button>
             </div>
           </div>
         </CardContent>
@@ -116,8 +111,8 @@ export function CheckinSettingsCard({
 
       <Card>
         <CardHeader>
-          <CardTitle>Check-in form configuration</CardTitle>
-          <CardDescription>Control who can check in, how booked appointments are matched, and any custom intake questions.</CardDescription>
+          <CardTitle>{t('Check-in form configuration')}</CardTitle>
+          <CardDescription>{t('Control who can check in, how booked appointments are matched, and any custom intake questions.')}</CardDescription>
         </CardHeader>
         <CardContent>
           <fieldset disabled={disabled || pending}>
@@ -125,20 +120,20 @@ export function CheckinSettingsCard({
               <Field orientation="horizontal">
                 <Switch checked={enabled} onCheckedChange={setEnabled} id="checkin-enabled" />
                 <div>
-                  <FieldLabel htmlFor="checkin-enabled">Accept client check-ins</FieldLabel>
-                  <FieldDescription>When off, the public check-in link pauses new submissions.</FieldDescription>
+                  <FieldLabel htmlFor="checkin-enabled">{t('Accept client check-ins')}</FieldLabel>
+                  <FieldDescription>{t('When off, the public check-in link pauses new submissions.')}</FieldDescription>
                 </div>
               </Field>
 
               <div className="grid gap-4 sm:grid-cols-[1fr_11rem]">
                 <Field data-invalid={Boolean(errors.slug)}>
-                  <FieldLabel htmlFor="checkin-slug">Link slug</FieldLabel>
+                  <FieldLabel htmlFor="checkin-slug">{t('Link slug')}</FieldLabel>
                   <Input id="checkin-slug" value={slug} maxLength={64} onChange={(e) => setSlug(e.target.value.toLowerCase())} />
-                  <FieldDescription>/check-in/{slug || 'your-business'}</FieldDescription>
+                  <FieldDescription>{t('/check-in/{v}', { v: slug || 'your-business' })}</FieldDescription>
                   {errors.slug ? <FieldError>{errors.slug}</FieldError> : null}
                 </Field>
                 <Field data-invalid={Boolean(errors.matchHours)}>
-                  <FieldLabel htmlFor="checkin-match-hours">Appointment window (h)</FieldLabel>
+                  <FieldLabel htmlFor="checkin-match-hours">{t('Appointment window (h)')}</FieldLabel>
                   <Input
                     id="checkin-match-hours"
                     type="number"
@@ -147,18 +142,18 @@ export function CheckinSettingsCard({
                     value={matchHours}
                     onChange={(e) => setMatchHours(e.target.value)}
                   />
-                  <FieldDescription>Auto-links bookings within ±{matchHours || 4}h.</FieldDescription>
+                  <FieldDescription>{t('Auto-links bookings within ±{v}h.', { v: matchHours || 4 })}</FieldDescription>
                   {errors.matchHours ? <FieldError>{errors.matchHours}</FieldError> : null}
                 </Field>
               </div>
 
               <Field data-invalid={Boolean(errors.headline)}>
-                <FieldLabel htmlFor="checkin-headline">Welcome note on form (optional)</FieldLabel>
+                <FieldLabel htmlFor="checkin-headline">{t('Welcome note on form (optional)')}</FieldLabel>
                 <Textarea
                   id="checkin-headline"
                   rows={2}
                   maxLength={280}
-                  placeholder="Welcome! Let us know what you’re here for today and we’ll be right with you."
+                  placeholder={t('Welcome! Let us know what you’re here for today and we’ll be right with you.')}
                   value={headline}
                   onChange={(e) => setHeadline(e.target.value)}
                 />
@@ -168,38 +163,34 @@ export function CheckinSettingsCard({
               <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium">Custom intake questions</p>
-                    <p className="text-xs text-muted-foreground">Optional questions such as allergies, hair type or preferred stylist.</p>
+                    <p className="text-sm font-medium">{t('Custom intake questions')}</p>
+                    <p className="text-xs text-muted-foreground">{t('Optional questions such as allergies, hair type or preferred stylist.')}</p>
                   </div>
                   <Button type="button" variant="outline" size="sm" onClick={addQuestion} disabled={disabled || questions.length >= 10}>
-                    <PlusIcon />
-                    Add question
-                  </Button>
+                    <PlusIcon />{t('Add question')}</Button>
                 </div>
 
                 {questions.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No custom questions configured.</p>
+                  <p className="text-sm text-muted-foreground">{t('No custom questions configured.')}</p>
                 ) : (
                   <div className="flex flex-col gap-2">
                     {questions.map((q, index) => (
                       <div key={q.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5">
                         <Input
                           className="min-w-48 flex-1"
-                          placeholder="e.g. Any scalp sensitivities or allergies?"
+                          placeholder={t('e.g. Any scalp sensitivities or allergies?')}
                           maxLength={160}
                           value={q.label}
                           onChange={(e) => updateQuestion(index, { label: e.target.value })}
                         />
                         <label className="flex items-center gap-1.5 text-xs">
-                          <Checkbox checked={q.required} onCheckedChange={(c) => updateQuestion(index, { required: c === true })} />
-                          Required
-                        </label>
+                          <Checkbox checked={q.required} onCheckedChange={(c) => updateQuestion(index, { required: c === true })} />{t('Required')}</label>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-sm"
                           className="text-destructive"
-                          aria-label="Remove question"
+                          aria-label={t('Remove question')}
                           onClick={() => removeQuestion(index)}
                         >
                           <Trash2Icon />
@@ -214,9 +205,7 @@ export function CheckinSettingsCard({
         </CardContent>
         <CardFooter className="justify-end">
           <Button onClick={save} disabled={disabled || pending}>
-            {pending ? <Spinner /> : null}
-            Save check-in settings
-          </Button>
+            {pending ? <Spinner /> : null}{t('Save check-in settings')}</Button>
         </CardFooter>
       </Card>
     </div>

@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Rich, useT } from '@/components/lang-provider'
+import { msg } from '@/lib/i18n'
 
 export function ShareCheckinDialog({
   checkinUrl,
@@ -21,7 +23,7 @@ export function ShareCheckinDialog({
   checkinEnabled = true,
   webBookingEnabled = true,
   defaultTab = 'checkin',
-  label = 'Share link / QR',
+  label,
   variant = 'outline',
   size = 'sm',
 }: {
@@ -35,6 +37,8 @@ export function ShareCheckinDialog({
   variant?: 'default' | 'outline' | 'secondary'
   size?: 'default' | 'sm'
 }) {
+  const { t } = useT()
+
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'checkin' | 'booking'>(bookingUrl && defaultTab === 'booking' ? 'booking' : 'checkin')
   const [contact, setContact] = useState<PickedContact | null>(null)
@@ -66,9 +70,9 @@ export function ShareCheckinDialog({
     }
     try {
       await navigator.clipboard.writeText(inviteText)
-      toast.success('Invite message and link copied.')
+      toast.success(t('Invite message and link copied.'))
     } catch {
-      toast.error('Could not copy. Use the Copy button instead.')
+      toast.error(t('Could not copy. Use the Copy button instead.'))
     }
   }
 
@@ -83,14 +87,12 @@ export function ShareCheckinDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant={variant} size={size} />}>
         <QrCodeIcon />
-        {label}
+        {t(label ?? msg('Share link / QR'))}
       </DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{bookingUrl ? 'Share client booking & check-in links' : 'Share client check-in link'}</DialogTitle>
-          <DialogDescription>
-            Clients book or check in on their own phone without ever touching your logged-in device or seeing your business account.
-          </DialogDescription>
+          <DialogTitle>{bookingUrl ? t('Share client booking & check-in links') : t('Share client check-in link')}</DialogTitle>
+          <DialogDescription>{t('Clients book or check in on their own phone without ever touching your logged-in device or seeing your business account.')}</DialogDescription>
         </DialogHeader>
 
         {bookingUrl ? (
@@ -101,35 +103,32 @@ export function ShareCheckinDialog({
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 tab === 'checkin' ? 'bg-background shadow-xs' : 'text-muted-foreground hover:text-foreground'
               }`}
-            >
-              Arrival check-in
-            </button>
+            >{t('Arrival check-in')}</button>
             <button
               type="button"
               onClick={() => setTab('booking')}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 tab === 'booking' ? 'bg-background shadow-xs' : 'text-muted-foreground hover:text-foreground'
               }`}
-            >
-              Online booking
-            </button>
+            >{t('Online booking')}</button>
           </div>
         ) : null}
 
         {!activeEnabled ? (
           <Alert variant="destructive">
             <ShieldAlertIcon />
-            <AlertTitle>{tab === 'booking' ? 'Online booking page is off' : 'Public check-in is paused'}</AlertTitle>
+            <AlertTitle>{tab === 'booking' ? t('Online booking page is off') : t('Public check-in is paused')}</AlertTitle>
             <AlertDescription>
-              Enable it in{' '}
-              <Link
-                href={tab === 'booking' ? '/appointments/availability' : '/settings'}
-                className="underline underline-offset-4"
-                onClick={() => setOpen(false)}
-              >
-                {tab === 'booking' ? 'Appointments → Availability' : 'Settings'}
-              </Link>{' '}
-              so clients can open this link.
+              <Rich
+                text="Enable it in {where} so clients can open this link."
+                parts={{
+                  where: (
+                    <Link href={tab === 'booking' ? '/appointments/availability' : '/settings'} className="underline underline-offset-4" onClick={() => setOpen(false)}>
+                      {tab === 'booking' ? t('Appointments → Availability') : t('Settings')}
+                    </Link>
+                  ),
+                }}
+              />
             </AlertDescription>
           </Alert>
         ) : null}
@@ -140,12 +139,12 @@ export function ShareCheckinDialog({
             <QrCode
               value={activeUrl}
               size={192}
-              alt={`${tab === 'booking' ? 'Online booking' : 'Check-in'} QR code for ${businessName}`}
+              alt={tab === 'booking' ? t('Online booking QR code for {businessName}', { businessName }) : t('Check-in QR code for {businessName}', { businessName })}
             />
             <p className="text-xs text-muted-foreground">
               {tab === 'booking'
-                ? 'Share this link on Instagram, TikTok, Google Maps or print the QR so clients can book future slots 24/7.'
-                : 'Have arriving clients scan this with their own phone camera to open the arrival check-in form securely.'}
+                ? t('Share this link on Instagram, TikTok, Google Maps or print the QR so clients can book future slots 24/7.')
+                : t('Have arriving clients scan this with their own phone camera to open the arrival check-in form securely.')}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               <Button
@@ -156,27 +155,21 @@ export function ShareCheckinDialog({
                   void downloadQrCodePng(activeUrl, tab === 'booking' ? 'client-booking-qr.png' : 'client-checkin-qr.png')
                 }
               >
-                <DownloadIcon />
-                Download QR
-              </Button>
-              <CopyButton value={activeUrl} label="Copy link" />
+                <DownloadIcon />{t('Download QR')}</Button>
+              <CopyButton value={activeUrl} label={t('Copy link')} />
               <Button type="button" size="sm" onClick={() => void shareNative()}>
-                <Share2Icon />
-                Share link
-              </Button>
+                <Share2Icon />{t('Share link')}</Button>
             </div>
           </div>
 
           {/* Option 2: Direct WhatsApp link to client */}
           <div className="flex flex-col gap-3 rounded-xl border p-4">
             <div>
-              <h3 className="text-sm font-semibold">Send via WhatsApp</h3>
-              <p className="text-xs text-muted-foreground">
-                Pick an existing client (or enter a phone number) to open WhatsApp with the check-in link ready to send.
-              </p>
+              <h3 className="text-sm font-semibold">{t('Send via WhatsApp')}</h3>
+              <p className="text-xs text-muted-foreground">{t('Pick an existing client (or enter a phone number) to open WhatsApp with the check-in link ready to send.')}</p>
             </div>
             <Field>
-              <FieldLabel htmlFor="share-checkin-contact">Client (optional)</FieldLabel>
+              <FieldLabel htmlFor="share-checkin-contact">{t('Client (optional)')}</FieldLabel>
               <ContactPicker
                 id="share-checkin-contact"
                 value={contact}
@@ -188,7 +181,7 @@ export function ShareCheckinDialog({
             </Field>
             {!contact ? (
               <Field>
-                <FieldLabel htmlFor="share-checkin-phone">Or phone number with country code</FieldLabel>
+                <FieldLabel htmlFor="share-checkin-phone">{t('Or phone number with country code')}</FieldLabel>
                 <Input
                   id="share-checkin-phone"
                   type="tel"
@@ -199,11 +192,9 @@ export function ShareCheckinDialog({
               </Field>
             ) : null}
             <div className="flex flex-wrap justify-end gap-2">
-              <CopyButton value={inviteText} label="Copy invite text" />
+              <CopyButton value={inviteText} label={t('Copy invite text')} />
               <Button nativeButton={false} size="sm" render={<a href={whatsappUrl()} target="_blank" rel="noreferrer" />}>
-                <MessageCircleIcon />
-                Open in WhatsApp
-              </Button>
+                <MessageCircleIcon />{t('Open in WhatsApp')}</Button>
             </div>
           </div>
 
@@ -215,16 +206,18 @@ export function ShareCheckinDialog({
                 onClick={() => setShowKiosk((v) => !v)}
                 className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
               >
-                {showKiosk ? 'Hide reception kiosk option' : 'Using a dedicated reception tablet (Kiosk mode)?'}
+                {showKiosk ? t('Hide reception kiosk option') : t('Using a dedicated reception tablet (Kiosk mode)?')}
               </button>
               {showKiosk ? (
                 <Alert className="mt-3">
                   <ShieldAlertIcon />
-                  <AlertTitle>Reception tablet only</AlertTitle>
+                  <AlertTitle>{t('Reception tablet only')}</AlertTitle>
                   <AlertDescription className="flex flex-col gap-2 text-xs">
                     <p>
-                      Only open Kiosk mode on a dedicated front-desk device that is <strong>signed out</strong> of your account (or in a
-                      Private/Incognito window). Never hand a phone logged into your account to a client—share the link or QR code above instead.
+                      <Rich
+                        text="Only open Kiosk mode on a dedicated front-desk device that is {signedOut} of your account (or in a Private/Incognito window). Never hand a phone logged into your account to a client—share the link or QR code above instead."
+                        parts={{ signedOut: <strong>{t('signed out')}</strong> }}
+                      />
                     </p>
                     <div>
                       <Button
@@ -233,9 +226,7 @@ export function ShareCheckinDialog({
                         nativeButton={false}
                         render={<Link href={`${checkinUrl}?mode=kiosk`} target="_blank" />}
                       >
-                        <ExternalLinkIcon />
-                        Open Kiosk mode
-                      </Button>
+                        <ExternalLinkIcon />{t('Open Kiosk mode')}</Button>
                     </div>
                   </AlertDescription>
                 </Alert>

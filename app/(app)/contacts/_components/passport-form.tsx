@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 
 import { saveClientPassport } from '../actions'
+import { useT } from '@/components/lang-provider'
 
 /** Care notes (allergies, sensitivities) and who usually serves the customer: for the team only. */
 export function PassportForm({
@@ -23,6 +24,8 @@ export function PassportForm({
   preferredMemberId: string | null
   team: { id: string; name: string }[]
 }) {
+  const { t } = useT()
+
   const [notes, setNotes] = useState(careNotes ?? '')
   const [preferred, setPreferred] = useState(preferredMemberId ?? '')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -50,28 +53,25 @@ export function PassportForm({
   return (
     <div className="flex flex-col gap-4">
       <Field data-invalid={Boolean(errors.careNotes)}>
-        <FieldLabel htmlFor={`care-notes-${contactId}`}>Care notes</FieldLabel>
+        <FieldLabel htmlFor={`care-notes-${contactId}`}>{t('Care notes')}</FieldLabel>
         <Textarea
           id={`care-notes-${contactId}`}
           rows={3}
           maxLength={1000}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          placeholder="Allergic to PPD hair dye. Sensitive scalp: no tight edges."
+          placeholder={t('Allergic to PPD hair dye. Sensitive scalp: no tight edges.')}
         />
         {errors.careNotes ? (
           <FieldError>{errors.careNotes}</FieldError>
         ) : (
-          <FieldDescription>
-            Allergies, sensitivities, what to avoid. Shown to the team at check-in; never sent to the AI assistant or used in posts.
-            Write them only with the customer&rsquo;s agreement.
-          </FieldDescription>
+          <FieldDescription>{t('Allergies, sensitivities, what to avoid. Shown to the team at check-in; never sent to the AI assistant or used in posts. Write them only with the customer’s agreement.')}</FieldDescription>
         )}
       </Field>
       <Field data-invalid={Boolean(errors.preferredMemberId)} className="max-w-xs">
-        <FieldLabel htmlFor={`preferred-${contactId}`}>Usually served by</FieldLabel>
+        <FieldLabel htmlFor={`preferred-${contactId}`}>{t('Usually served by')}</FieldLabel>
         <NativeSelect id={`preferred-${contactId}`} value={preferred} onChange={(e) => setPreferred(e.target.value)}>
-          <NativeSelectOption value="">Anyone</NativeSelectOption>
+          <NativeSelectOption value="">{t('Anyone')}</NativeSelectOption>
           {team.map((member) => (
             <NativeSelectOption key={member.id} value={member.id}>
               {member.name}
@@ -82,9 +82,7 @@ export function PassportForm({
       </Field>
       <div>
         <Button type="button" onClick={save} disabled={pending || !changed}>
-          {pending ? <Spinner /> : null}
-          Save passport
-        </Button>
+          {pending ? <Spinner /> : null}{t('Save passport')}</Button>
       </div>
     </div>
   )

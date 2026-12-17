@@ -9,6 +9,7 @@ import { getBusinessTimeZone } from '@/lib/data/campaigns'
 import { fail, invalid, ok, type ActionResult } from '@/lib/forms'
 import { supabaseUrl } from '@/lib/server/env'
 import { commentRepliesProblems, toCommentReplyRule, type CommentRepliesValue } from '@/lib/social/comment-replies'
+import { KIT_PROBLEMS, unfilledMessage, unfilledPart } from '@/lib/social/kit'
 import { EDITABLE_STATUSES, SOCIAL_BUCKET, socialObjectFromUrl, visitOfCopy } from '@/lib/social/format'
 import { CAPTION_LIMIT, CAPTION_PLATFORMS, captionLength, MEDIA_LIMIT, PLATFORMS, type Platform, type PostCaptions } from '@/lib/social/rules'
 import { connectionProblem, publishProblem } from '@/lib/server/social-checks'
@@ -20,8 +21,8 @@ const uuid = z.uuid()
 const BUSY = 'This post is being published right now. Wait until it has finished.'
 const FINAL = 'This post is published and can no longer change. Duplicate it to post it again.'
 const UNIT_SOLD = 'The unit this post offers was sold: it is not published. Keep it as a draft, or delete it.'
-/** A write refused by the database, in words (a post of a unit sold is never scheduled). */
-const refused = (error: { message: string; hint?: string | null }) => (error.hint === 'unit_sold' ? UNIT_SOLD : error.message)
+/** A write refused by the database, in words (a post of a unit sold is never scheduled, nor one a manager has to approve first). */
+const refused = (error: { message: string; hint?: string | null }) => (error.hint === 'unit_sold' ? UNIT_SOLD : error.hint === 'approval_needed' ? KIT_PROBLEMS.approval_needed : error.message)
 
 /** Deletes uploaded files that no post uses any more (best effort). */
 async function removeUnusedFiles(supabase: BusinessClient, urls: string[]) {
@@ -55,6 +56,8 @@ const postSchema = z.object({
   blogBody: z.string().max(100_000, 'Blog article body is too long').optional(),
   /** draft: save only (with an optional planned time); now: publish within a minute; schedule: at scheduledLocal. */
   mode: z.enum(['draft', 'now', 'schedule']),
+  /** With mode draft: once saved, the post waits for the owner or a manager to check it. */
+  askApproval: z.boolean().optional(),
   /** Business-local "YYYY-MM-DDTHH:mm". */
   scheduledLocal: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Choose the date and time').nullable().optional(),
   /** Replies to comments: the words, the message and what goes with it. */
@@ -80,16 +83,18 @@ const repliesErrors = (problems: Record<string, string>) => Object.fromEntries(O
 async function saveCommentReplyRule(supabase: ServerClient, postId: string, value: CommentRepliesValue): Promise<string | null> {
   const { data: existing, error: loadError } = await supabase.from('comment_reply_rules').select('post_id').eq('post_id', postId).maybeSingle()
   if (loadError) return loadError.message
+  const why = (error: { message: string; hint?: string | null } | null) =>
+    error ? (error.hint === 'approval_needed' ? 'while posts are checked first, the owner or a manager writes them' : error.message) : null
   if (!value.enabled) {
     if (!existing) return null
     const { error } = await supabase.from('comment_reply_rules').update({ enabled: false }).eq('post_id', postId)
-    return error?.message ?? null
+    return why(error)
   }
   const rule = toCommentReplyRule(value)
   const { error } = existing
     ? await supabase.from('comment_reply_rules').update(rule).eq('post_id', postId)
     : await supabase.from('comment_reply_rules').insert({ post_id: postId, ...rule })
-  return error?.message ?? null
+  return why(error)
 }
 
 export type PostInput = z.input<typeof postSchema>
@@ -138,6 +143,8 @@ export async function savePost(input: PostInput): Promise<ActionResult<{ id: str
   if (mode !== 'draft') {
     const problem = publishProblem({ platforms, caption, captions, media_urls: mediaUrls, blog_title: blogTitle, blog_body: blogBody })
     if (problem) return fail(problem)
+    const gap = unfilledPart(caption, ...Object.values(captions), blogTitle, blogExcerpt, blogBody)
+    if (gap) return fail(unfilledMessage(gap), { caption: 'Fill this in first' })
     const connection = await connectionProblem(supabase, platforms)
     if (connection) return fail(connection, { platforms: 'Not connected yet' })
     if (mode === 'now') {
@@ -195,7 +202,19 @@ export async function savePost(input: PostInput): Promise<ActionResult<{ id: str
   }
   const ruleError = commentReplies && postId ? await saveCommentReplyRule(supabase, postId, commentReplies) : null
   if (ruleError) console.error('[social] could not save the replies to comments', { postId, error: ruleError })
-  redirect(`/social/${postId}${ruleError ? '?replies=failed' : ''}`)
+  let notAsked = false
+  if (parsed.data.askApproval && mode === 'draft' && postId) {
+    const { error } = await supabase.rpc('ask_post_approval', { p_post_id: postId })
+    if (error) {
+      // The post is saved: its page says it did not reach a manager, and offers to send it again.
+      console.warn('[social] could not send the post to a manager', { postId, error: error.message })
+      notAsked = true
+    }
+  }
+  const notes = new URLSearchParams()
+  if (ruleError) notes.set('replies', 'failed')
+  if (notAsked) notes.set('ask', 'failed')
+  redirect(`/social/${postId}${notes.size ? `?${notes}` : ''}`)
 }
 
 /** The words and message a post answers comments with: at any time, also once it is published. */
@@ -229,6 +248,8 @@ export async function publishPostNow(postId: string): Promise<ActionResult> {
 
   const problem = publishProblem(post)
   if (problem) return fail(`Edit the post first: ${problem}`)
+  const gap = unfilledPart(post.caption, ...Object.values(post.captions && typeof post.captions === 'object' && !Array.isArray(post.captions) ? post.captions : {}).map((text) => (typeof text === 'string' ? text : null)), post.blog_title, post.blog_excerpt, post.blog_body)
+  if (gap) return fail(unfilledMessage(gap))
   const connection = await connectionProblem(supabase, post.platforms)
   if (connection) return fail(connection)
 

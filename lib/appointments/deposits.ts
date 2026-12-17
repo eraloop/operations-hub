@@ -3,6 +3,7 @@
  * customer reads (English or French) and the states the team sees. Client-safe.
  */
 import { formatXaf } from '@/lib/plans'
+import { msg } from '@/lib/i18n'
 
 export type DepositStatus = 'pending' | 'paid' | 'unpaid' | 'released' | 'cancelled' | 'late' | 'failed' | 'refunded'
 
@@ -22,22 +23,22 @@ export interface DepositView {
 
 /** Time to pay, in minutes (business_settings.deposit_pay_minutes, at most 12 hours). */
 export const DEPOSIT_PAY_CHOICES = [
-  { minutes: 30, label: '30 minutes' },
-  { minutes: 60, label: '1 hour' },
-  { minutes: 120, label: '2 hours' },
-  { minutes: 240, label: '4 hours' },
-  { minutes: 720, label: '12 hours' },
+  { minutes: 30, label: msg('30 minutes') },
+  { minutes: 60, label: msg('1 hour') },
+  { minutes: 120, label: msg('2 hours') },
+  { minutes: 240, label: msg('4 hours') },
+  { minutes: 720, label: msg('12 hours') },
 ] as const
 
 const TEAM_LABELS: Record<DepositStatus, string> = {
-  pending: 'Waiting for payment',
-  paid: 'Paid online',
-  unpaid: 'Not paid in time (booking kept)',
-  released: 'Not paid in time: booking released',
-  cancelled: 'Link closed',
-  late: 'Paid after the deadline: refund or rebook',
-  failed: 'Fapshi gave no payment link',
-  refunded: 'Refunded',
+  pending: msg('Waiting for payment'),
+  paid: msg('Paid online'),
+  unpaid: msg('Not paid in time (booking kept)'),
+  released: msg('Not paid in time: booking released'),
+  cancelled: msg('Link closed'),
+  late: msg('Paid after the deadline: refund or rebook'),
+  failed: msg('Fapshi gave no payment link'),
+  refunded: msg('Refunded'),
 }
 
 export const depositLabel = (status: DepositStatus) => TEAM_LABELS[status]
@@ -46,8 +47,8 @@ export const depositLabel = (status: DepositStatus) => TEAM_LABELS[status]
 export function mediumLabel(medium: string | null): string | null {
   if (!medium) return null
   const m = medium.toLowerCase()
-  if (m.includes('orange')) return 'Orange Money'
-  if (m.includes('mobile')) return 'MTN MoMo'
+  if (m.includes('orange')) return msg('Orange Money')
+  if (m.includes('mobile')) return msg('MTN MoMo')
   return medium
 }
 

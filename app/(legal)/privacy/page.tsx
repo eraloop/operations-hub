@@ -70,7 +70,7 @@ async function PrivacyPolicy({ searchParams }: Pick<PageProps<'/privacy'>, 'sear
           <li>
             <strong>Sign-in accounts:</strong> email address, password (our sign-in provider keeps only a one-way hash of it, which nobody can
             read back), the businesses a person belongs to and their role, and when they signed in. Cookies keep people signed in, remember which
-            business they work in and whether the side menu is open. The app uses no advertising or tracking cookies.
+            business they work in, the language of the screens (English or French) and whether the side menu is open. The app uses no advertising or tracking cookies.
           </li>
           <li>
             <strong>Businesses:</strong> name, time zone, opening hours, services and settings; how their WhatsApp number, Facebook Page and
@@ -100,6 +100,46 @@ async function PrivacyPolicy({ searchParams }: Pick<PageProps<'/privacy'>, 'sear
             deleted 30 days later. To stop guessing of codes we count wrong tries, using a keyed one-way fingerprint of the network of the
             internet address (never the address itself), and delete these counts after one day. The cookie only keeps the customer signed in;
             there are no advertising or tracking cookies.
+          </li>
+          <li>
+            <strong>Invite links</strong> (on the business’s behalf): a customer of a business can have a personal invite link (a code in an
+            address of the business’s app, also usable as “JOIN” followed by the code in a WhatsApp message). When someone new arrives
+            through it, the business records who brought them (the inviting customer, the new customer, how they arrived, and when) and
+            whether they have since had a first visit. The browser of the person who opens the link keeps the code in a cookie for 30 days, so
+            that a booking or check-in they make can be linked; the cookie holds nothing else and is deleted once it has been used. The
+            inviting customer sees how many people came through their link and how many have visited, never who; the business’s team sees who.
+            The business can correct or remove the record. A business may give a reward for bringing friends: it waits for the approval of the owner or a manager,
+            who sees which friends it was earned with, how they came, their phone numbers and what they paid at their first visit.
+          </li>
+          <li>
+            <strong>Morning summary</strong> (to the business’s owners): each morning the business’s owners can get an email with yesterday’s and
+            today’s figures (visits, what was paid, bookings, what needs them). An owner can also give their own WhatsApp number: it is kept with the
+            business’s settings, proved by a message sent from that phone to the business’s WhatsApp number, and the same summary is then sent to
+            it by WhatsApp from the business’s own number (a WhatsApp message template, so Meta processes it as it does any WhatsApp message; the
+            business pays Meta for it). It is sent to nobody else, and is not kept in the business’s inbox. An owner can remove the number or
+            switch either channel off in Settings at any time.
+          </li>
+          <li>
+            <strong>Activity record</strong> (on the business’s behalf): when a signed-in member of a business’s team adds, changes or removes
+            something that matters (the catalog and its prices, reward rules, events, settings, the team and their roles, a customer’s name,
+            consent or reseller switch, a visit that is cancelled or discounted, an appointment that is cancelled or moved), the business keeps
+            a line saying who (their sign-in email at the time), when, and what changed. A customer’s phone number and email are never written
+            into it, only that they changed. Only the business’s owner can read it. It is kept for 180 days and then deleted, and it is
+            deleted with the business.
+          </li>
+          <li>
+            <strong>Events and webinars</strong> (on the business’s behalf): a business can announce an event, and people sign up on a page of
+            the business’s app with their name and phone number (or, for a customer who is signed in, in one tap). The business keeps the
+            sign-up (who, when, how), whether the team ticked the person as having come, and a customer record made from the name and number
+            if there was none. The meeting link of an online event is shown only to people who signed up. A customer can share an event with
+            their own invite link: a new person who signs up through it is recorded as brought by them, as above, and counts when they come.
+            The business’s team sees the list; a customer sees only their own sign-ups.
+          </li>
+          <li>
+            <strong>Resellers</strong> (on the business’s behalf): a business that works with resellers marks them as such on their customer
+            record, and records at checkout which reseller sold a visit’s items. We keep that link (the reseller, the visit, who recorded it
+            and when). It is used for the business’s own monthly list of each reseller’s sales and for the business’s reward rules for
+            resellers; it is never shown to the customer who bought.
           </li>
           <li>
             <strong>Notifications on a phone</strong> (on the business’s behalf): a customer who is signed in to a business’s app can switch
@@ -254,7 +294,8 @@ async function PrivacyPolicy({ searchParams }: Pick<PageProps<'/privacy'>, 'sear
             .
           </li>
           <li>
-            <strong>Anthropic</strong>, only for a business that turns on its WhatsApp assistant or asks for AI-written posts: to write an
+            <strong>Anthropic</strong>, only for a business that turns on its WhatsApp assistant, asks for AI-written posts or has a photo of its price
+            list read (the photo the owner chooses is sent once to be read and is not kept by us): to write an
             answer, the customer’s recent messages in that chat (text and photos), their name, visits, bookings, prepaid packages and products
             set aside with the business, and the business’s catalog and notes go to Anthropic’s Claude API; to write a post, the post’s photos (the business’s own, or a
             customer’s visit photos they agreed to share) and the business’s words, catalog and notes. Anthropic handles them for us as a service provider; under its commercial terms it does not use them

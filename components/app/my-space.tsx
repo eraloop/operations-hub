@@ -83,6 +83,15 @@ export function MySpace({ home, language, news = [] }: { home: CustomerHome; lan
                   </span>
                   {card.state === 'idle' ? (
                     <span className="text-xs text-muted-foreground">{t.rewardIdle}</span>
+                  ) : card.state === 'pending' ? (
+                    <>
+                      <div className="flex gap-1.5" aria-hidden>
+                        {Array.from({ length: Math.min(card.needed, 12) }, (_, i) => (
+                          <span key={i} className="h-2.5 flex-1 rounded-full bg-primary" />
+                        ))}
+                      </div>
+                      <span className="text-xs text-muted-foreground">{t.rewardPending}</span>
+                    </>
                   ) : (
                     <>
                       {card.needed <= 12 ? (

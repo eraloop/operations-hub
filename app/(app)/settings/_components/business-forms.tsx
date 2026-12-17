@@ -26,6 +26,7 @@ export function BusinessProfileForm({
   timezones,
   countries,
   disabled,
+  owner,
 }: {
   initial: {
     business_name: string
@@ -38,6 +39,8 @@ export function BusinessProfileForm({
   timezones: string[]
   countries: { value: string; label: string }[]
   disabled: boolean
+  /** Whether the person looking is the business's owner: the time zone is theirs to change. */
+  owner: boolean
 }) {
   const [state, action] = useActionState(saveBusinessProfile, null)
   useActionToast(state)
@@ -64,13 +67,13 @@ export function BusinessProfileForm({
               <div className="grid gap-6 sm:grid-cols-2">
                 <Field data-invalid={Boolean(errors.timezone)}>
                   <FieldLabel htmlFor="timezone">Time zone</FieldLabel>
-                  <Input id="timezone" name="timezone" list="timezones" defaultValue={initial.timezone} autoComplete="off" />
+                  <Input id="timezone" name="timezone" list={owner ? 'timezones' : undefined} defaultValue={initial.timezone} readOnly={!owner} autoComplete="off" />
                   <datalist id="timezones">
                     {timezones.map((tz) => (
                       <option key={tz} value={tz} />
                     ))}
                   </datalist>
-                  <FieldDescription>Opening hours, birthdays and reminders follow this zone.</FieldDescription>
+                  <FieldDescription>Opening hours, reminders, and where each day and month of your books begins follow this zone.{owner ? '' : ' Only the owner can change it.'}</FieldDescription>
                   {errors.timezone ? <FieldError>{errors.timezone}</FieldError> : null}
                 </Field>
                 <Field data-invalid={Boolean(errors.default_phone_region)}>

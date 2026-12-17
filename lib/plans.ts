@@ -93,9 +93,11 @@ export function teamFullMessage(overview: PlanOverview): string | null {
 }
 
 const NUMBER = new Intl.NumberFormat('en-US')
+const NUMBER_FR = new Intl.NumberFormat('fr-FR')
 
 /** 9900 -> "9,900 XAF". */
-export const formatXaf = (amount: number): string => `${NUMBER.format(amount)} XAF`
+/** `lang`: the language of the screen (French groups thousands with a space: "12 000 XAF"). */
+export const formatXaf = (amount: number, lang: 'en' | 'fr' = 'en'): string => `${(lang === 'fr' ? NUMBER_FR : NUMBER).format(amount)} XAF`
 
 export const formatCount = (count: number): string => NUMBER.format(count)
 

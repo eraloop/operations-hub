@@ -12,6 +12,7 @@ type RawCalendarAppointment = Database['public']['Functions']['appointments_in_r
 export interface CalendarAppointment extends RawCalendarAppointment {
   catalog_item_id: string | null
   assigned_to: string | null
+  stylist_id: string | null
   quoted_price: number | null
   deposit_amount: number | null
   deposit_paid: boolean
@@ -39,7 +40,7 @@ export async function appointmentsInRange(supabase: ServerClient, from: Date, to
 
   const ids = rows.map((r) => r.id)
   const [{ data: extras }, { data: deposits }] = await Promise.all([
-    supabase.from('appointments').select('id, catalog_item_id, assigned_to, quoted_price, deposit_amount, deposit_paid, acquisition_source').in('id', ids),
+    supabase.from('appointments').select('id, catalog_item_id, assigned_to, stylist_id, quoted_price, deposit_amount, deposit_paid, acquisition_source').in('id', ids),
     supabase
       .from('appointment_deposits')
       .select('id, appointment_id, status, mode, amount, link, due_at, paid_at, medium, last_error, created_at')
@@ -68,6 +69,7 @@ export async function appointmentsInRange(supabase: ServerClient, from: Date, to
       ...row,
       catalog_item_id: extra?.catalog_item_id ?? null,
       assigned_to: extra?.assigned_to ?? null,
+      stylist_id: extra?.stylist_id ?? null,
       quoted_price: extra?.quoted_price ?? null,
       deposit_amount: extra?.deposit_amount ?? null,
       deposit_paid: extra?.deposit_paid ?? false,

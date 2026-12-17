@@ -4,6 +4,8 @@
  * Contacts export them). The owner then chooses which to import. Pure and
  * client-safe: the import screen and the tests use it.
  */
+import { msg } from '@/lib/i18n'
+
 import { normalizePhone } from '../phone'
 import { EMAIL_PATTERN, type ImportRow } from './csv'
 import { MAX_TAGS_PER_CONTACT, splitTags, TAG_MAX_LENGTH, TAG_SEPARATORS } from './tags'
@@ -350,9 +352,9 @@ export function toCandidates(contacts: PhoneContact[], region: string): Candidat
       }
     }
     let problem: string | null = null
-    if (!contact.phones.length) problem = 'No phone number'
-    else if (!phone) problem = 'No valid phone number'
-    else if (seen.has(phone)) problem = 'Same number as a contact above'
+    if (!contact.phones.length) problem = msg('No phone number')
+    else if (!phone) problem = msg('No valid phone number')
+    else if (seen.has(phone)) problem = msg('Same number as a contact above')
     if (phone && !problem) seen.add(phone)
     return {
       key: `${index}`,

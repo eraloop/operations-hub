@@ -3,7 +3,8 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
-import { APPOINTMENT_TABS, SectionTabs } from '@/components/section-tabs'
+import { SectionTabs } from '@/components/section-tabs'
+import { APPOINTMENT_TABS } from '@/lib/section-tabs'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { addDays, calendarRange, CALENDAR_VIEWS, isDate, localTime, type CalendarView } from '@/lib/appointments/calendar'
@@ -12,6 +13,7 @@ import { contactDisplayName } from '@/lib/data/contacts'
 import { appointmentsInRange, depositsToSortOut, getAppointmentSettings, listAvailability, listWaitlist, pendingRequests } from '@/lib/data/appointments'
 import { getCheckinSettings, listCatalog } from '@/lib/data/catalog'
 import { getTeam } from '@/lib/data/platform'
+import { listStylists } from '@/lib/data/stylists'
 import { renderTime } from '@/lib/server/clock'
 import { requestOrigin } from '@/lib/server/origin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -21,6 +23,8 @@ import { ShareCheckinDialog } from '../visits/_components/share-checkin-dialog'
 import { AppointmentsCalendar } from './_components/calendar'
 import { DepositsToSortOut } from './_components/deposits-to-sort-out'
 import { WaitlistCard } from './_components/waitlist-card'
+import { msg } from '@/lib/i18n'
+import { T } from '@/components/lang-provider'
 
 export const metadata: Metadata = { title: 'Appointments' }
 
@@ -28,22 +32,21 @@ export default function AppointmentsPage({ searchParams }: PageProps<'/appointme
   return (
     <>
       <PageHeader
+        translated
         title="Appointments"
         description="Bookings from staff, WhatsApp and your online booking link."
         actions={
           <Suspense
             fallback={
               <Button variant="outline" size="sm" disabled>
-                <QrCodeIcon />
-                Booking & check-in links
-              </Button>
+                <QrCodeIcon /><T>{'Booking & check-in links'}</T></Button>
             }
           >
             <ShareCheckinAction />
           </Suspense>
         }
       />
-      <SectionTabs label="Appointments" tabs={APPOINTMENT_TABS} active="/appointments" />
+      <SectionTabs label={msg('Appointments')} tabs={APPOINTMENT_TABS} active="/appointments" />
       <PageBody>
         <Suspense fallback={null}>
           <SortOutDeposits />
@@ -71,7 +74,7 @@ async function ShareCheckinAction() {
       checkinEnabled={checkin.enabled}
       webBookingEnabled={checkin.webBookingEnabled}
       defaultTab="booking"
-      label="Booking & check-in links"
+      label={msg('Booking & check-in links')}
     />
   )
 }
@@ -124,17 +127,20 @@ async function Calendar({ searchParams }: { searchParams: PageProps<'/appointmen
   const to = zonedLocalToUtc(`${range.end}T00:00`, timeZone)!
 
   const newFor = typeof params.new === 'string' && /^[0-9a-f-]{36}$/i.test(params.new) ? params.new : null
-  const [appointments, pending, availability, catalog, team, contact, depositAccount] = await Promise.all([
+  const askedStylist = typeof params.stylist === 'string' && /^[0-9a-f-]{36}$/i.test(params.stylist) ? params.stylist : null
+  const [appointments, pending, availability, catalog, team, stylists, contact, depositAccount] = await Promise.all([
     appointmentsInRange(supabase, from, to),
     pendingRequests(supabase),
     listAvailability(supabase, timeZone),
     listCatalog(supabase, { includeArchived: false }),
     getTeam(supabase, user.business.id),
+    listStylists(supabase, now.date, { includeArchived: true, includeRates: false }),
     newFor
       ? supabase.from('contacts').select('id, full_name, whatsapp_profile_name, phone_e164, whatsapp_username').eq('id', newFor).maybeSingle()
       : Promise.resolve({ data: null }),
     supabase.from('deposit_accounts').select('disconnected_at').maybeSingle(),
   ])
+  const selectedStylistId = askedStylist && stylists.some((s) => !s.archived && s.id === askedStylist) ? askedStylist : null
 
   const catalogServices = catalog.items
     .filter((item) => item.item_type === 'service' && item.is_active)
@@ -161,6 +167,8 @@ async function Calendar({ searchParams }: { searchParams: PageProps<'/appointmen
       services={settings.service_names}
       catalogServices={catalogServices}
       teamMembers={team.map((m) => ({ id: m.user_id, email: m.email }))}
+      stylists={stylists}
+      selectedStylistId={selectedStylistId}
       showCancelled={params.cancelled === '1'}
       depositsConnected={Boolean(depositAccount.data) && depositAccount.data?.disconnected_at === null}
       initialContact={contact.data ? { id: contact.data.id, name: contactDisplayName(contact.data), detail: contact.data.phone_e164 } : null}

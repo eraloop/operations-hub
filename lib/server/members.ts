@@ -9,7 +9,7 @@ import type { ServerClient } from '@/lib/supabase/session'
 
 import { supabaseAdmin } from './supabase-admin'
 
-const ROLES = ['owner', 'staff'] as const
+const ROLES = ['owner', 'manager', 'staff'] as const
 const inviteSchema = z.object({
   email: z.email('Enter a valid email address').max(254),
   role: z.enum(ROLES),
@@ -30,7 +30,7 @@ export async function setMemberRole(supabase: ServerClient, businessId: string, 
   const parsed = z.object({ userId: z.uuid(), role: z.enum(ROLES) }).safeParse({ userId, role })
   if (!parsed.success) return fail(NOT_ON_TEAM)
   const { error } = await supabase.rpc('set_member_role', { p_business_id: businessId, p_user_id: parsed.data.userId, p_role: parsed.data.role })
-  return error ? refused(error) : ok(parsed.data.role === 'owner' ? 'They are an owner now.' : 'They are staff now.')
+  return error ? refused(error) : ok(parsed.data.role === 'owner' ? 'They are an owner now.' : parsed.data.role === 'manager' ? 'They are a manager now.' : 'They are staff now.')
 }
 
 export async function removeMember(supabase: ServerClient, businessId: string, userId: unknown): Promise<ActionResult> {

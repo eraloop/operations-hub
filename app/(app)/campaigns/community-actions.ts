@@ -29,7 +29,7 @@ export type CommunitySettingsInput = z.input<typeof settingsSchema>
 
 /** The owner turns the community on or off, names it, and adds their own words to the welcome. */
 export async function saveCommunitySettings(input: CommunitySettingsInput): Promise<ActionResult> {
-  const user = await authorize('owner')
+  const user = await authorize('manager')
   if (isActionResult(user)) return user
   const parsed = settingsSchema.safeParse(input)
   if (!parsed.success) return invalid(parsed.error)
@@ -42,7 +42,7 @@ export async function saveCommunitySettings(input: CommunitySettingsInput): Prom
     .eq('business_id', businessId)
     .select('business_id')
   if (error) return fail(error.message)
-  if (!data?.length) return fail('Only the business owner can change this.')
+  if (!data?.length) return fail('Only the business owner or a manager can change this.')
   if (v.enabled) {
     // The template that carries updates to members, for a business connected before it existed.
     const { data: template } = await supabase.from('whatsapp_templates').select('id').eq('name', COMMUNITY_TEMPLATE).neq('status', 'deleted').limit(1)
@@ -222,9 +222,15 @@ export async function sendCommunityUpdate(input: CommunityUpdateInput): Promise<
     campaignId = data.id
   }
   let postProblem: string | null = null
+  // Posts are checked first here: the post for the pages goes to a manager instead.
+  let postWaits = false
   if (postId) {
     const { error } = await supabase.from('social_posts').update({ status: 'scheduled' }).eq('id', postId).eq('status', 'draft')
-    if (error) postProblem = error.message
+    if (error?.hint === 'approval_needed') {
+      const { error: notAsked } = await supabase.rpc('ask_post_approval', { p_post_id: postId })
+      if (notAsked) postProblem = 'a manager has to approve it first'
+      else postWaits = true
+    } else if (error) postProblem = error.message
   }
   // The update is written once: to the app through its own function (it checks the limits again and queues the
   // notifications), otherwise as before.
@@ -262,18 +268,19 @@ export async function sendCommunityUpdate(input: CommunityUpdateInput): Promise<
   refresh()
   const where = [
     campaign ? `${members === 1 ? '1 member' : `${members.toLocaleString('en-GB')} members`}` : null,
-    platforms.length ? platforms.map((p) => PAGE_NAMES[p]).join(', ') : null,
+    platforms.length && !postProblem && !postWaits ? platforms.map((p) => PAGE_NAMES[p]).join(', ') : null,
     appPlan ? `the app (${appPlan.recipients === 1 ? '1 customer' : `${appPlan.recipients.toLocaleString('en-GB')} customers`} notified, News for everyone signed in)` : null,
   ]
     .filter(Boolean)
     .join(' and ')
-  const said = v.mode === 'now' ? `On its way to ${where} (within a minute).` : `Scheduled for ${where}.`
+  const said = !where ? 'Saved.' : v.mode === 'now' ? `On its way to ${where} (within a minute).` : `Scheduled for ${where}.`
   // Notifications go out between 08:00 and 20:00: an update written at night waits for the morning.
   const waits = appPlan && new Date(appPlan.sendAt).getTime() - Date.now() > 5 * 60_000 && v.mode === 'now'
   const hours = waits && appPlan ? ` The app notification goes out ${formatDateTime(appPlan.sendAt, timeZone)} (notifications are sent between 08:00 and 20:00).` : ''
   const warnings = [
     // The members' messages go; the post stays a draft to publish from Social posts.
     postProblem ? ` The post could not be scheduled (${postProblem}): open it in Social posts to publish it.` : '',
+    postWaits ? ` The post for ${platforms.map((p) => PAGE_NAMES[p]).join(', ')} waits for the owner or a manager. Once they have approved it, open it in Social posts to publish it.` : '',
     appProblem ? ` It did not go to the app: ${appProblem}` : '',
   ].join('')
   return ok(`${said}${hours}${warnings}`, { id: updateId })

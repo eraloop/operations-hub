@@ -36,6 +36,7 @@ import {
 import { splitTags } from '@/lib/contacts/tags'
 
 import { finishImport, findExistingPhones, importContactsBatch, type ImportCounts } from '../actions'
+import { Rich, useT } from '@/components/lang-provider'
 
 /** The browser's contact picker (Chrome/Edge/Samsung on Android, or Safari with Feature Flag enabled): only chosen people reach the page. */
 interface ContactsManager {
@@ -137,6 +138,8 @@ export function PhoneImport({
   onImported?: () => void
   onClose?: () => void
 }) {
+  const { t, tn } = useT()
+
   const phoneEnv = useSyncExternalStore(noSubscription, getPhoneEnv, (): PhoneEnv => 'loading')
   const [canPickRaw, isSecureRaw, osRaw] = phoneEnv === 'loading' ? ['0', '1', 'other'] : phoneEnv.split(':')
   const canPick = canPickRaw === '1'
@@ -177,7 +180,7 @@ export function PhoneImport({
   const checkExisting = async (list: Candidate[]): Promise<Set<string> | null> => {
     const found = await findExistingPhones(list.flatMap((candidate) => (candidate.phone ? [candidate.phone] : [])))
     if (!found.ok) {
-      setError(found.message)
+      setError(t(found.message))
       return null
     }
     return new Set(found.data ?? [])
@@ -185,11 +188,11 @@ export function PhoneImport({
 
   const open = async (list: PhoneContact[], preselect: boolean) => {
     if (list.length === 0) {
-      setError('No contacts were found.')
+      setError(t('No contacts were found.'))
       return
     }
     if (list.length > MAX_CONTACTS) {
-      setError(`That is ${list.length} contacts: import at most ${MAX_CONTACTS} at a time, for example one list or group.`)
+      setError(t('That is {count} contacts: import at most {max} at a time, for example one list or group.', { count: list.length, max: MAX_CONTACTS }))
       return
     }
     setBusy(true)
@@ -228,7 +231,7 @@ export function PhoneImport({
       if (Array.isArray(picked) && picked.length > 0) await open(fromPicker(picked), true)
     } catch (pickError) {
       if (pickError instanceof DOMException && pickError.name === 'AbortError') return
-      setError(`The phone did not share its contacts (${pickError instanceof Error ? pickError.message : String(pickError)}). Use a contacts file (.vcf/.csv) or paste below.`)
+      setError(t('The phone did not share its contacts ({reason}). Use a contacts file (.vcf/.csv) or paste below.', { reason: pickError instanceof Error ? pickError.message : String(pickError) }))
     }
   }
 
@@ -238,7 +241,7 @@ export function PhoneImport({
     if (!files.length) return
     const totalBytes = files.reduce((sum, f) => sum + f.size, 0)
     if (totalBytes > MAX_FILE_BYTES) {
-      setError('These files exceed 50 MB total. Export a smaller list or group of contacts.')
+      setError(t('These files exceed 50 MB total. Export a smaller list or group of contacts.'))
       return
     }
     try {
@@ -255,12 +258,12 @@ export function PhoneImport({
         }
       }
       if (combined.length === 0) {
-        setError('No contacts were found in the selected file(s). Choose a .vcf or .csv file exported from Contacts.')
+        setError(t('No contacts were found in the selected file(s). Choose a .vcf or .csv file exported from Contacts.'))
         return
       }
       await open(combined, false)
     } catch {
-      setError('Could not read the selected file(s). Export as .vcf or .csv and try again.')
+      setError(t('Could not read the selected file(s). Export as .vcf or .csv and try again.'))
     }
   }
 
@@ -268,7 +271,7 @@ export function PhoneImport({
     setError(null)
     const parsed = parsePastedContacts(pastedText)
     if (parsed.length === 0) {
-      setError('No phone numbers found in the pasted text. Paste copied vCards or lines like "Name, +237 671 23 45 67".')
+      setError(t('No phone numbers found in the pasted text. Paste copied vCards or lines like "Name, +237 671 23 45 67".'))
       return
     }
     await open(parsed, true)
@@ -309,7 +312,7 @@ export function PhoneImport({
     for (let i = 0; i < rows.length; i += IMPORT_BATCH_SIZE) {
       const batch = await importContactsBatch(rows.slice(i, i + IMPORT_BATCH_SIZE), updateExisting)
       if (!batch.ok || !batch.data) {
-        setError(`Stopped after ${i} contacts: ${batch.ok ? 'no result' : batch.message}`)
+        setError(t('Stopped after {i} contacts: {reason}', { i, reason: batch.ok ? t('no result') : t(batch.message) }))
         break
       }
       totals.inserted += batch.data.inserted
@@ -336,7 +339,7 @@ export function PhoneImport({
       {error ? (
         <Alert variant="destructive">
           <TriangleAlertIcon />
-          <AlertTitle>Import problem</AlertTitle>
+          <AlertTitle>{t('Import problem')}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
@@ -344,40 +347,44 @@ export function PhoneImport({
       {step === 'choose' ? (
         <Card>
           <CardHeader>
-            <CardTitle>Contacts from your phone</CardTitle>
-            <CardDescription>Pull contacts on any phone (iPhone, Android, or computer) and check off who you want to add.</CardDescription>
+            <CardTitle>{t('Contacts from your phone')}</CardTitle>
+            <CardDescription>{t('Pull contacts on any phone (iPhone, Android, or computer) and check off who you want to add.')}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {canPick ? (
               <Button size="lg" className="w-full" disabled={busy} onClick={pick}>
-                {busy ? <Spinner /> : <BookUserIcon />}
-                Choose directly from this phone’s contacts
-              </Button>
+                {busy ? <Spinner /> : <BookUserIcon />}{t('Choose directly from this phone’s contacts')}</Button>
             ) : phoneEnv !== 'loading' ? (
               <Alert>
                 <InfoIcon />
                 <AlertTitle>
                   {!isSecure
-                    ? 'Direct browser picker needs HTTPS'
+                    ? t('Direct browser picker needs HTTPS')
                     : os === 'ios'
-                      ? 'iPhone / iPad contact import'
-                      : 'Direct browser picker not available here'}
+                      ? t('iPhone / iPad contact import')
+                      : t('Direct browser picker not available here')}
                 </AlertTitle>
                 <AlertDescription className="text-xs">
                   {!isSecure ? (
                     <p>
-                      Browsers block direct address-book access on <code>http://</code> links. Use your live <code>https://</code> site for
-                      1-tap picking, or load an exported <code>.vcf</code> / <code>.csv</code> file or paste contacts below.
+                      <Rich
+                        text="Browsers block direct address-book access on {http} links. Use your live {https} site for 1-tap picking, or load an exported {vcf} or {csv} file or paste contacts below."
+                        parts={{ http: <code>http://</code>, https: <code>https://</code>, vcf: <code>.vcf</code>, csv: <code>.csv</code> }}
+                      />
                     </p>
                   ) : os === 'ios' ? (
                     <p>
-                      Safari on iOS blocks direct contact picking by default. Tap <strong>Contacts → Lists → touch &amp; hold All Contacts → Export → Save to Files</strong>,
-                      then choose the saved file below (or copy &amp; paste contacts directly).
+                      <Rich
+                        text="Safari on iOS blocks direct contact picking by default. Tap {path}, then choose the saved file below (or copy & paste contacts directly)."
+                        parts={{ path: <strong>{t('Contacts → Lists → touch & hold All Contacts → Export → Save to Files')}</strong> }}
+                      />
                     </p>
                   ) : (
                     <p>
-                      Direct picking works in Chrome, Edge, or Samsung Internet on Android. On this browser, export a <code>.vcf</code> or{' '}
-                      <code>.csv</code> file from Contacts and choose it below, or paste contacts directly.
+                      <Rich
+                        text="Direct picking works in Chrome, Edge, or Samsung Internet on Android. On this browser, export a {vcf} or {csv} file from Contacts and choose it below, or paste contacts directly."
+                        parts={{ vcf: <code>.vcf</code>, csv: <code>.csv</code> }}
+                      />
                     </p>
                   )}
                 </AlertDescription>
@@ -386,8 +393,8 @@ export function PhoneImport({
 
             <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground hover:bg-muted/50">
               {busy ? <Spinner /> : <FileUpIcon className="size-6" />}
-              <span className="font-medium text-foreground">Open contacts file (.vcf or .csv)</span>
-              <span>Choose an exported contact list or select multiple contact cards</span>
+              <span className="font-medium text-foreground">{t('Open contacts file (.vcf or .csv)')}</span>
+              <span>{t('Choose an exported contact list or select multiple contact cards')}</span>
               <input
                 type="file"
                 multiple
@@ -402,9 +409,7 @@ export function PhoneImport({
             </label>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <label className="cursor-pointer underline underline-offset-4 hover:text-foreground">
-                File greyed out on iPhone or Android? Browse all files
-                <input
+              <label className="cursor-pointer underline underline-offset-4 hover:text-foreground">{t('File greyed out on iPhone or Android? Browse all files')}<input
                   type="file"
                   multiple
                   className="sr-only"
@@ -421,43 +426,57 @@ export function PhoneImport({
                 className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
               >
                 <ClipboardPasteIcon className="size-3.5" />
-                {showPaste ? 'Hide paste box' : 'Or paste contacts / numbers'}
+                {showPaste ? t('Hide paste box') : t('Or paste contacts / numbers')}
               </button>
             </div>
 
             {showPaste ? (
               <div className="flex flex-col gap-2 rounded-lg border bg-muted/20 p-3">
                 <Field>
-                  <FieldLabel htmlFor="paste-contacts">Paste copied contacts, vCards, or numbers</FieldLabel>
+                  <FieldLabel htmlFor="paste-contacts">{t('Paste copied contacts, vCards, or numbers')}</FieldLabel>
                   <Textarea
                     id="paste-contacts"
                     rows={4}
-                    placeholder={'Adaeze Okafor, +237 671 23 45 67\nChidi Obi - +237 699 11 22 33\nor paste a copied vCard from iPhone Share Contact → Copy'}
+                    placeholder={`Adaeze Okafor, +237 671 23 45 67\nChidi Obi - +237 699 11 22 33\n${t('or paste a copied vCard from iPhone Share Contact → Copy')}`}
                     value={pastedText}
                     onChange={(event) => setPastedText(event.target.value)}
                   />
                 </Field>
                 <div className="flex justify-end">
-                  <Button type="button" size="sm" disabled={busy || !pastedText.trim()} onClick={loadPasted}>
-                    Load into selector
-                  </Button>
+                  <Button type="button" size="sm" disabled={busy || !pastedText.trim()} onClick={loadPasted}>{t('Load into selector')}</Button>
                 </div>
               </div>
             ) : null}
 
             <div className="grid gap-3 border-t pt-3 text-xs text-muted-foreground sm:grid-cols-2">
               <div>
-                <p className="font-medium text-foreground">iPhone / iPad</p>
+                <p className="font-medium text-foreground">{t('iPhone / iPad')}</p>
                 <p>
-                  Contacts → <strong>Lists</strong> → touch and hold <strong>All Contacts</strong> (or one list) → <strong>Export</strong> →{' '}
-                  <strong>Save to Files</strong>, then open it above.
+                  <Rich
+                    text="Contacts → {lists} → touch and hold {all} (or one list) → {export} → {save}, then open it above."
+                    parts={{
+                      lists: <strong>{t('Lists')}</strong>,
+                      all: <strong>{t('All Contacts')}</strong>,
+                      export: <strong>{t('Export')}</strong>,
+                      save: <strong>{t('Save to Files')}</strong>,
+                    }}
+                  />
                 </p>
               </div>
               <div>
-                <p className="font-medium text-foreground">Android</p>
+                <p className="font-medium text-foreground">{t('Android')}</p>
                 <p>
-                  {canPick ? 'Use the big button above in Chrome/Edge, or open ' : 'Open '}
-                  <strong>Contacts → Fix &amp; manage → Export to file (.vcf)</strong> (or Google Contacts CSV) and select it above.
+                  {canPick ? (
+                    <Rich
+                      text="Use the big button above in Chrome/Edge, or open {path} (or Google Contacts CSV) and select it above."
+                      parts={{ path: <strong>{t('Contacts → Fix & manage → Export to file (.vcf)')}</strong> }}
+                    />
+                  ) : (
+                    <Rich
+                      text="Open {path} (or Google Contacts CSV) and select it above."
+                      parts={{ path: <strong>{t('Contacts → Fix & manage → Export to file (.vcf)')}</strong> }}
+                    />
+                  )}
                 </p>
               </div>
             </div>
@@ -469,20 +488,19 @@ export function PhoneImport({
         <>
           <Card>
             <CardHeader>
-              <CardTitle>Choose who to import</CardTitle>
+              <CardTitle>{t('Choose who to import')}</CardTitle>
               <CardDescription>
-                {candidates.length} contact{candidates.length === 1 ? '' : 's'} · {chosen.length} selected
-                {existingCount ? ` · ${existingCount} already saved` : ''}
-              </CardDescription>
+                {tn(candidates.length, '{n} contact', '{n} contacts')} · {t('{selected} selected', { selected: chosen.length })}
+                {existingCount ? ` · ${t('{existing} already saved', { existing: existingCount })}` : ''}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <div className="flex flex-col gap-3 sm:flex-row">
                 <div className="relative flex-1">
                   <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
-                    aria-label="Search the contacts"
+                    aria-label={t('Search the contacts')}
                     className="pl-8"
-                    placeholder="Search, e.g. a word they share"
+                    placeholder={t('Search, e.g. a word they share')}
                     value={query}
                     onChange={(event) => {
                       setQuery(event.target.value)
@@ -492,14 +510,14 @@ export function PhoneImport({
                 </div>
                 {groups.length ? (
                   <NativeSelect
-                    aria-label="Group"
+                    aria-label={t('Group')}
                     value={group}
                     onChange={(event) => {
                       setGroup(event.target.value)
                       setShown(PAGE)
                     }}
                   >
-                    <NativeSelectOption value="">All groups</NativeSelectOption>
+                    <NativeSelectOption value="">{t('All groups')}</NativeSelectOption>
                     {groups.map((item) => (
                       <NativeSelectOption key={item.name} value={item.name}>
                         {item.name} ({item.count})
@@ -509,12 +527,8 @@ export function PhoneImport({
                 ) : null}
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" disabled={visibleSelectable.length === 0} onClick={() => setShownSelected(true)}>
-                  Select {query || group ? 'these' : 'all'} {visibleSelectable.length}
-                </Button>
-                <Button variant="ghost" size="sm" disabled={!visible.some((candidate) => selected.has(candidate.key))} onClick={() => setShownSelected(false)}>
-                  Unselect {query || group ? 'these' : 'all'}
-                </Button>
+                <Button variant="outline" size="sm" disabled={visibleSelectable.length === 0} onClick={() => setShownSelected(true)}>{query || group ? t('Select these {length}', { length: visibleSelectable.length }) : t('Select all {length}', { length: visibleSelectable.length })}</Button>
+                <Button variant="ghost" size="sm" disabled={!visible.some((candidate) => selected.has(candidate.key))} onClick={() => setShownSelected(false)}>{query || group ? t('Unselect these') : t('Unselect all')}</Button>
               </div>
 
               <ul className="divide-y rounded-lg border">
@@ -531,11 +545,11 @@ export function PhoneImport({
                           onCheckedChange={(checked) => toggle(candidate.key, checked === true)}
                         />
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="truncate font-medium">{candidate.name ?? 'No name'}</span>
+                          <span className="truncate font-medium">{candidate.name ?? t('No name')}</span>
                           <span className="truncate text-sm text-muted-foreground tabular-nums">{candidate.display || '—'}</span>
                           <span className="flex flex-wrap gap-1">
-                            {candidate.problem ? <Badge variant="destructive">{candidate.problem}</Badge> : null}
-                            {saved ? <Badge variant="secondary">Already a contact</Badge> : null}
+                            {candidate.problem ? <Badge variant="destructive">{t(candidate.problem)}</Badge> : null}
+                            {saved ? <Badge variant="secondary">{t('Already a contact')}</Badge> : null}
                             {candidate.groups.slice(0, 3).map((name) => (
                               <Badge key={name} variant="outline">
                                 {name}
@@ -547,24 +561,22 @@ export function PhoneImport({
                     </li>
                   )
                 })}
-                {visible.length === 0 ? <li className="px-3 py-6 text-center text-sm text-muted-foreground">No contact matches.</li> : null}
+                {visible.length === 0 ? <li className="px-3 py-6 text-center text-sm text-muted-foreground">{t('No contact matches.')}</li> : null}
               </ul>
               {visible.length > shown ? (
-                <Button variant="ghost" onClick={() => setShown((count) => count + PAGE)}>
-                  Show more ({visible.length - shown})
-                </Button>
+                <Button variant="ghost" onClick={() => setShown((count) => count + PAGE)}>{t('Show more ({length})', { length: visible.length - shown })}</Button>
               ) : null}
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle>Options</CardTitle>
-              <CardDescription>Imported contacts get no marketing consent: ask them before sending offers on WhatsApp.</CardDescription>
+              <CardTitle>{t('Options')}</CardTitle>
+              <CardDescription>{t('Imported contacts get no marketing consent: ask them before sending offers on WhatsApp.')}</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-6 sm:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor="phone-region">Country for local numbers</FieldLabel>
+                <FieldLabel htmlFor="phone-region">{t('Country for local numbers')}</FieldLabel>
                 <NativeSelect id="phone-region" value={region} onChange={(event) => void changeRegion(event.target.value)}>
                   {countries.map((country) => (
                     <NativeSelectOption key={country.value} value={country.value}>
@@ -572,25 +584,25 @@ export function PhoneImport({
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
-                <FieldDescription>Numbers saved without a country code are read as this country.</FieldDescription>
+                <FieldDescription>{t('Numbers saved without a country code are read as this country.')}</FieldDescription>
               </Field>
               <Field>
-                <FieldLabel htmlFor="phone-tag">Tag every imported contact</FieldLabel>
+                <FieldLabel htmlFor="phone-tag">{t('Tag every imported contact')}</FieldLabel>
                 <Input id="phone-tag" value={tag} maxLength={50} onChange={(event) => setTag(event.target.value)} />
-                <FieldDescription>Makes this import easy to find or target. Leave empty for none.</FieldDescription>
+                <FieldDescription>{t('Makes this import easy to find or target. Leave empty for none.')}</FieldDescription>
               </Field>
               {groups.length ? (
                 <Field orientation="horizontal">
                   <Switch id="groups-as-tags" checked={groupsAsTags} onCheckedChange={setGroupsAsTags} />
-                  <FieldLabel htmlFor="groups-as-tags">Add each contact’s group as a tag</FieldLabel>
+                  <FieldLabel htmlFor="groups-as-tags">{t('Add each contact’s group as a tag')}</FieldLabel>
                 </Field>
               ) : null}
               {existingCount ? (
                 <Field orientation="horizontal">
                   <Switch id="update-saved" checked={updateExisting} onCheckedChange={setUpdateExisting} />
                   <div>
-                    <FieldLabel htmlFor="update-saved">Update the {existingCount} already saved</FieldLabel>
-                    <FieldDescription>Their name and email from the phone replace the saved ones; tags are added.</FieldDescription>
+                    <FieldLabel htmlFor="update-saved">{t('Update the {existingCount} already saved', { existingCount })}</FieldLabel>
+                    <FieldDescription>{t('Their name and email from the phone replace the saved ones; tags are added.')}</FieldDescription>
                   </div>
                 </Field>
               ) : null}
@@ -598,12 +610,8 @@ export function PhoneImport({
           </Card>
 
           <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
-            <Button variant="ghost" onClick={reset}>
-              Start again
-            </Button>
-            <Button disabled={chosen.length === 0} onClick={runImport}>
-              Import {chosen.length} contact{chosen.length === 1 ? '' : 's'}
-            </Button>
+            <Button variant="ghost" onClick={reset}>{t('Start again')}</Button>
+            <Button disabled={chosen.length === 0} onClick={runImport}>{tn(chosen.length, 'Import {n} contact', 'Import {n} contacts')}</Button>
           </div>
         </>
       ) : null}
@@ -611,10 +619,9 @@ export function PhoneImport({
       {step === 'importing' ? (
         <Card>
           <CardHeader>
-            <CardTitle>Importing…</CardTitle>
+            <CardTitle>{t('Importing…')}</CardTitle>
             <CardDescription>
-              {progress} of {total}. Keep this page open.
-            </CardDescription>
+              {t('{progress} of {total}. Keep this page open.', { progress, total })}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -628,24 +635,17 @@ export function PhoneImport({
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <CheckCircle2Icon className="size-5 text-emerald-600" />
-              Import finished
-            </CardTitle>
+              <CheckCircle2Icon className="size-5 text-emerald-600" />{t('Import finished')}</CardTitle>
             <CardDescription>
-              {result.inserted} added, {result.updated} updated, {result.skipped} skipped (already in your contacts).
-            </CardDescription>
+              {t('{inserted} added, {updated} updated, {skipped} skipped (already in your contacts).', { inserted: result.inserted, updated: result.updated, skipped: result.skipped })}</CardDescription>
           </CardHeader>
           <CardFooter className="gap-2">
             {onClose ? (
-              <Button onClick={onClose}>Done</Button>
+              <Button onClick={onClose}>{t('Done')}</Button>
             ) : (
-              <Button nativeButton={false} render={<Link href="/contacts" />}>
-                View contacts
-              </Button>
+              <Button nativeButton={false} render={<Link href="/contacts" />}>{t('View contacts')}</Button>
             )}
-            <Button variant="ghost" onClick={reset}>
-              Import more
-            </Button>
+            <Button variant="ghost" onClick={reset}>{t('Import more')}</Button>
           </CardFooter>
         </Card>
       ) : null}

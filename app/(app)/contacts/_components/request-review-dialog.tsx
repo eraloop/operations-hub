@@ -13,6 +13,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import type { ReviewRequestPlan } from '@/lib/server/review-request'
+import { useT } from '@/components/lang-provider'
 
 export interface ReviewableVisit {
   id: string
@@ -21,6 +22,8 @@ export interface ReviewableVisit {
 
 /** "Ask for a review" on a contact's page: a 1–5 star request on WhatsApp, optionally about one visit. */
 export function RequestReviewDialog({ contactId, plan, visits }: { contactId: string; plan: ReviewRequestPlan; visits: ReviewableVisit[] }) {
+  const { t } = useT()
+
   const [open, setOpen] = useState(false)
   // The most recent unreviewed visit is the usual subject.
   const [visitId, setVisitId] = useState(visits[0]?.id ?? '')
@@ -41,56 +44,48 @@ export function RequestReviewDialog({ contactId, plan, visits }: { contactId: st
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" size="sm" />}>
-        <StarIcon />
-        Ask for a review
-      </DialogTrigger>
+        <StarIcon />{t('Ask for a review')}</DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Ask for a review</DialogTitle>
-          <DialogDescription>The customer rates you from 1 to 5 stars on WhatsApp, then can add a comment.</DialogDescription>
+          <DialogTitle>{t('Ask for a review')}</DialogTitle>
+          <DialogDescription>{t('The customer rates you from 1 to 5 stars on WhatsApp, then can add a comment.')}</DialogDescription>
         </DialogHeader>
 
         {plan.via === null ? (
           <Alert variant="destructive">
-            <AlertTitle>Can’t send a review request now</AlertTitle>
+            <AlertTitle>{t('Can’t send a review request now')}</AlertTitle>
             <AlertDescription>
-              <p>Because {plan.reason}.</p>
-              <Link href="/campaigns/automations" className="underline underline-offset-4">
-                Open Automations
-              </Link>
+              <p>{t('Because {reason}.', { reason: plan.reason })}</p>
+              <Link href="/campaigns/automations" className="underline underline-offset-4">{t('Open Automations')}</Link>
             </AlertDescription>
           </Alert>
         ) : (
           <>
             {visits.length > 0 ? (
               <Field>
-                <FieldLabel htmlFor="review-request-visit">About</FieldLabel>
+                <FieldLabel htmlFor="review-request-visit">{t('About')}</FieldLabel>
                 <NativeSelect id="review-request-visit" value={visitId} onChange={(event) => setVisitId(event.target.value)}>
                   {visits.map((visit) => (
                     <NativeSelectOption key={visit.id} value={visit.id}>
                       {visit.label}
                     </NativeSelectOption>
                   ))}
-                  <NativeSelectOption value="">Their experience in general</NativeSelectOption>
+                  <NativeSelectOption value="">{t('Their experience in general')}</NativeSelectOption>
                 </NativeSelect>
-                <FieldDescription>The rating is saved with the visit, and the automatic request for it is not sent.</FieldDescription>
+                <FieldDescription>{t('The rating is saved with the visit, and the automatic request for it is not sent.')}</FieldDescription>
               </Field>
             ) : null}
             <p className="text-sm text-muted-foreground">
               {plan.via === 'template'
-                ? `Sent with your review template “${plan.templateName}” (the one chosen for the Review request automation).`
-                : `Sent as a WhatsApp list with five ratings: the customer wrote in the last 24 hours, so no template is needed.${
-                    plan.templateProblem ? ` Your review template can’t be used because ${plan.templateProblem}.` : ''
-                  }`}
+                ? t('Sent with your review template “{templateName}” (the one chosen for the Review request automation).', { templateName: plan.templateName })
+                : `${t('Sent as a WhatsApp list with five ratings: the customer wrote in the last 24 hours, so no template is needed.')}${plan.templateProblem ? ` ${t('Your review template can’t be used because {problem}.', { problem: plan.templateProblem })}` : ''}`}
             </p>
           </>
         )}
 
         <DialogFooter>
           <Button onClick={send} disabled={pending || plan.via === null}>
-            {pending ? <Spinner /> : null}
-            Send request
-          </Button>
+            {pending ? <Spinner /> : null}{t('Send request')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

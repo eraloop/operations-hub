@@ -22,9 +22,12 @@ import { formatDate } from '@/lib/format'
 import type { ActionResult } from '@/lib/forms'
 import { formatXaf } from '@/lib/plans'
 import { utcToZonedLocal } from '@/lib/time'
-import { GRADE_LABELS, UNIT_GRADES, UNIT_STATUS_LABELS, underWarranty, unitSummary, type ProductUnit, type UnitGrade, type UnitStatus } from '@/lib/units/format'
+import { gradeLabel, UNIT_GRADES, UNIT_STATUS_LABELS, underWarranty, unitSummary, type ProductUnit, type UnitGrade, type UnitStatus } from '@/lib/units/format'
 
 import { deleteUnitAction, holdUnitAction, makePostFromUnitAction, saveUnitAction, setUnitWithdrawnAction } from '../unit-actions'
+import { useT } from '@/components/lang-provider'
+import { mediaErrorText } from '@/lib/social/browser-media'
+import { shownName } from '@/lib/i18n'
 
 /** A product tracked by unit, to add units to. */
 export interface UnitProduct {
@@ -56,6 +59,8 @@ export function UnitsManager({
   /** The owner deletes a unit added by mistake, and corrects one sold. */
   isOwner: boolean
 }) {
+  const { t, lang } = useT()
+
   const [productFilter, setProductFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState<UnitStatus | 'all'>('available')
   const [search, setSearch] = useState('')
@@ -92,7 +97,7 @@ export function UnitsManager({
     setBusy(id)
     startTransition(async () => {
       const result = await action()
-      if (result.ok) toast.success(result.message ?? 'Done.')
+      if (result.ok) toast.success(result.message ?? t('Done.'))
       else toast.error(result.message)
       setBusy(null)
     })
@@ -107,43 +112,38 @@ export function UnitsManager({
           {(['available', 'withdrawn', 'sold', 'all'] as const).map((status) => (
             <Button key={status} size="sm" variant={statusFilter === status ? 'default' : 'outline'} onClick={() => setStatusFilter(status)}>
               {status === 'all'
-                ? 'All'
+                ? t('All')
                 : status === 'sold' && units.filter((u) => u.status === 'sold').length >= soldShown
-                  ? `${UNIT_STATUS_LABELS.sold} (latest ${soldShown})`
-                  : `${UNIT_STATUS_LABELS[status]} (${count(status)})`}
+                  ? t('{sold} (latest {soldShown})', { sold: t(UNIT_STATUS_LABELS.sold), soldShown })
+                  : `${t(UNIT_STATUS_LABELS[status])} (${count(status)})`}
             </Button>
           ))}
         </div>
         <Button size="sm" disabled={products.length === 0} onClick={() => setEditing({ unit: null })}>
-          <PlusIcon />
-          Add unit
-        </Button>
+          <PlusIcon />{t('Add unit')}</Button>
       </div>
       <div className="flex flex-wrap gap-2">
-        <NativeSelect aria-label="Product" className="w-64" value={productFilter} onChange={(e) => setProductFilter(e.target.value)}>
-          <NativeSelectOption value="all">All products</NativeSelectOption>
+        <NativeSelect aria-label={t('Product')} className="w-64" value={productFilter} onChange={(e) => setProductFilter(e.target.value)}>
+          <NativeSelectOption value="all">{t('All products')}</NativeSelectOption>
           {products.map((p) => (
             <NativeSelectOption key={p.id} value={p.id}>
               {p.name}
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <Input aria-label="Search" placeholder="Serial number or specs…" className="w-64" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input aria-label={t('Search')} placeholder={t('Serial number or specs…')} className="w-64" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
       {products.length === 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Track stock item by item</CardTitle>
-            <CardDescription>
-              For laptops, phones and other items where each one is different: open a product under Services & products, tick “Track stock by
-              unit”, then add each unit here with its serial number, grade, battery and price.
-            </CardDescription>
+            <CardTitle>{t('Track stock item by item')}</CardTitle>
+            <CardDescription>{t('For laptops, phones and other items where each one is different: open a product under Services & products, tick “Track stock by unit”, then add each unit here with its serial number, grade, battery and price.')}</CardDescription>
           </CardHeader>
         </Card>
       ) : shown.length === 0 ? (
         <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">No units match.</CardContent>
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">{t('No units match.')}</CardContent>
         </Card>
       ) : (
         <ul className="flex flex-col divide-y rounded-xl border">
@@ -160,37 +160,34 @@ export function UnitsManager({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{u.productName}</span>
-                  <Badge variant={u.status === 'available' ? 'outline' : 'secondary'}>{UNIT_STATUS_LABELS[u.status]}</Badge>
+                  <Badge variant={u.status === 'available' ? 'outline' : 'secondary'}>{t(UNIT_STATUS_LABELS[u.status])}</Badge>
                   {u.status !== 'sold' && !products.some((p) => p.id === u.productId) ? (
-                    <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-400">
-                      Product archived: not offered
-                    </Badge>
+                    <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-400">{t('Product archived: not offered')}</Badge>
                   ) : null}
-                  {u.price !== null && u.status !== 'sold' ? <span className="tabular-nums">{formatXaf(u.price)}</span> : null}
+                  {u.price !== null && u.status !== 'sold' ? <span className="tabular-nums">{formatXaf(u.price, lang)}</span> : null}
                 </div>
-                <p className="text-xs text-muted-foreground">{unitSummary(u)}</p>
+                <p className="text-xs text-muted-foreground">{unitSummary(u, { t })}</p>
                 <p className="text-xs text-muted-foreground">
                   {u.status === 'sold' && u.soldAt
-                    ? `Sold ${formatDate(utcToZonedLocal(u.soldAt, timeZone).slice(0, 10))}${u.soldPrice !== null ? ` for ${formatXaf(u.soldPrice)}` : ''}${
-                        u.warrantyUntil ? ` · ${underWarranty(u.warrantyUntil, today) ? 'warranty until' : 'warranty ended'} ${formatDate(u.warrantyUntil)}` : ''
-                      }`
-                    : `In stock since ${formatDate(u.receivedOn)}`}
+                    ? [
+                        t('Sold {date}', { date: formatDate(utcToZonedLocal(u.soldAt, timeZone).slice(0, 10), lang) }) + (u.soldPrice !== null ? ` ${t('for {amount}', { amount: formatXaf(u.soldPrice, lang) })}` : ''),
+                        u.warrantyUntil ? (underWarranty(u.warrantyUntil, today) ? t('warranty until {date}', { date: formatDate(u.warrantyUntil, lang) }) : t('warranty ended {date}', { date: formatDate(u.warrantyUntil, lang) })) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : t('In stock since {date}', { date: formatDate(u.receivedOn, lang) })}
                   {u.notes ? ` · ${u.notes}` : ''}
                 </p>
                 {u.hold ? (
                   <p className="flex flex-wrap items-center gap-2 text-xs">
-                    <Badge variant="outline" className="border-sky-500/40 text-sky-700 dark:text-sky-400">
-                      Held for {u.hold.customer} until {formatDate(u.hold.until)}
-                    </Badge>
+                    <Badge variant="outline" className="border-sky-500/40 text-sky-700 dark:text-sky-400">{t('Held for {customer} until {date}', { customer: shownName(u.hold.customer, t), date: formatDate(u.hold.until, lang) })}</Badge>
                     <Button
                       variant="link"
                       size="sm"
                       className="h-auto p-0 text-xs"
                       disabled={pending && busy === u.id}
                       onClick={() => run(u.id, () => cancelReservationAction(u.hold!.reservationId))}
-                    >
-                      End hold
-                    </Button>
+                    >{t('End hold')}</Button>
                   </p>
                 ) : null}
               </div>
@@ -198,15 +195,11 @@ export function UnitsManager({
                 {/* For sale, its product still sold (not archived). */}
                 {u.status === 'available' && !u.hold && products.some((p) => p.id === u.productId) ? (
                   <Button size="sm" variant="ghost" onClick={() => setHolding(u)}>
-                    <HandIcon />
-                    Hold for…
-                  </Button>
+                    <HandIcon />{t('Hold for…')}</Button>
                 ) : null}
                 {u.status === 'available' && products.some((p) => p.id === u.productId) ? (
                   <Button size="sm" variant="ghost" disabled={pending && busy === u.id} onClick={() => makePost(u)}>
-                    <MegaphoneIcon />
-                    Make a post
-                  </Button>
+                    <MegaphoneIcon />{t('Make a post')}</Button>
                 ) : null}
                 {u.status !== 'sold' ? (
                   <Button
@@ -216,10 +209,10 @@ export function UnitsManager({
                     onClick={() => run(u.id, () => setUnitWithdrawnAction(u.id, !u.withdrawn))}
                   >
                     {pending && busy === u.id ? <Spinner /> : null}
-                    {u.withdrawn ? 'Put on sale' : 'Keep back'}
+                    {u.withdrawn ? t('Put on sale') : t('Keep back')}
                   </Button>
                 ) : null}
-                <Button variant="ghost" size="icon-sm" aria-label={`Edit ${u.productName} ${u.serial ?? ''}`} onClick={() => setEditing({ unit: u })}>
+                <Button variant="ghost" size="icon-sm" aria-label={t('Edit {productName} {serial}', { productName: u.productName, serial: u.serial ?? '' })} onClick={() => setEditing({ unit: u })}>
                   <PencilIcon />
                 </Button>
                 {isOwner && u.status !== 'sold' ? (
@@ -227,10 +220,10 @@ export function UnitsManager({
                     variant="ghost"
                     size="icon-sm"
                     className="text-destructive"
-                    aria-label={`Delete ${u.productName} ${u.serial ?? ''}`}
+                    aria-label={t('Delete {productName} {serial}', { productName: u.productName, serial: u.serial ?? '' })}
                     disabled={pending && busy === u.id}
                     onClick={() => {
-                      if (window.confirm('Delete this unit? Only for one added by mistake: a unit sold or on a visit stays.')) run(u.id, () => deleteUnitAction(u.id))
+                      if (window.confirm(t('Delete this unit? Only for one added by mistake: a unit sold or on a visit stays.'))) run(u.id, () => deleteUnitAction(u.id))
                     }}
                   >
                     <Trash2Icon />
@@ -274,6 +267,8 @@ function UnitDialog({
   today: string
   onClose: () => void
 }) {
+  const { t } = useT()
+
   const sold = unit?.status === 'sold'
   // What a unit was sold as is kept: only the owner corrects it (a typo in a serial number).
   const locked = sold && !isOwner
@@ -301,7 +296,7 @@ function UnitDialog({
         setImageUrls((prev) => [...prev, url].slice(0, MAX_PHOTOS))
       }
     } catch (error) {
-      toast.error(error instanceof MediaError ? error.message : 'The photo could not be added.')
+      toast.error(error instanceof MediaError ? mediaErrorText(error, t) : t('The photo could not be added.'))
     } finally {
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -345,20 +340,20 @@ function UnitDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{unit ? 'Unit' : 'Add a unit to stock'}</DialogTitle>
+          <DialogTitle>{unit ? t('Unit') : t('Add a unit to stock')}</DialogTitle>
           <DialogDescription>
             {sold
               ? locked
-                ? 'Sold: what it was sold as is kept (the owner can correct it). Notes and photos can change.'
-                : 'Sold: correct it only if it was entered wrong; the customer’s warranty refers to it.'
-              : 'One item in stock, as the customer will get it.'}
+                ? t('Sold: what it was sold as is kept (the owner or a manager can correct it). Notes and photos can change.')
+                : t('Sold: correct it only if it was entered wrong; the customer’s warranty refers to it.')
+              : t('One item in stock, as the customer will get it.')}
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
           <Field data-invalid={Boolean(errors.productId)}>
-            <FieldLabel htmlFor="unit-product">Product</FieldLabel>
+            <FieldLabel htmlFor="unit-product">{t('Product')}</FieldLabel>
             <NativeSelect id="unit-product" value={productId} disabled={sold} onChange={(e) => setProductId(e.target.value)}>
-              {!product ? <NativeSelectOption value="">Choose…</NativeSelectOption> : null}
+              {!product ? <NativeSelectOption value="">{t('Choose…')}</NativeSelectOption> : null}
               {products.map((p) => (
                 <NativeSelectOption key={p.id} value={p.id}>
                   {p.name}
@@ -369,55 +364,55 @@ function UnitDialog({
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field data-invalid={Boolean(errors.serial)}>
-              <FieldLabel htmlFor="unit-serial">Serial number</FieldLabel>
+              <FieldLabel htmlFor="unit-serial">{t('Serial number')}</FieldLabel>
               <Input id="unit-serial" maxLength={60} value={serial} disabled={locked} onChange={(e) => setSerial(e.target.value)} />
-              {errors.serial ? <FieldError>{errors.serial}</FieldError> : <FieldDescription>For warranty and returns.</FieldDescription>}
+              {errors.serial ? <FieldError>{errors.serial}</FieldError> : <FieldDescription>{t('For warranty and returns.')}</FieldDescription>}
             </Field>
             <Field>
-              <FieldLabel htmlFor="unit-grade">Grade</FieldLabel>
+              <FieldLabel htmlFor="unit-grade">{t('Grade')}</FieldLabel>
               <NativeSelect id="unit-grade" value={grade} disabled={locked} onChange={(e) => setGrade(e.target.value as UnitGrade)}>
                 {UNIT_GRADES.map((g) => (
                   <NativeSelectOption key={g} value={g}>
-                    {GRADE_LABELS[g]}
+                    {gradeLabel(g, t)}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
             </Field>
             <Field data-invalid={Boolean(errors.batteryHealth)}>
-              <FieldLabel htmlFor="unit-battery">Battery health (%)</FieldLabel>
+              <FieldLabel htmlFor="unit-battery">{t('Battery health (%)')}</FieldLabel>
               <Input id="unit-battery" type="number" inputMode="numeric" min={0} max={100} value={battery} disabled={locked} onChange={(e) => setBattery(e.target.value)} />
               {errors.batteryHealth ? <FieldError>{errors.batteryHealth}</FieldError> : null}
             </Field>
             <Field data-invalid={Boolean(errors.priceAmount)}>
-              <FieldLabel htmlFor="unit-price">Price (XAF)</FieldLabel>
+              <FieldLabel htmlFor="unit-price">{t('Price (XAF)')}</FieldLabel>
               <Input
                 id="unit-price"
                 type="number"
                 inputMode="numeric"
                 min={0}
                 step={500}
-                placeholder={product?.priceAmount !== null && product?.priceAmount !== undefined ? String(product.priceAmount) : 'The product’s'}
+                placeholder={product?.priceAmount !== null && product?.priceAmount !== undefined ? String(product.priceAmount) : t('The product’s')}
                 disabled={locked}
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
               />
-              {errors.priceAmount ? <FieldError>{errors.priceAmount}</FieldError> : <FieldDescription>Blank: the product’s price.</FieldDescription>}
+              {errors.priceAmount ? <FieldError>{errors.priceAmount}</FieldError> : <FieldDescription>{t('Blank: the product’s price.')}</FieldDescription>}
             </Field>
           </div>
           <Field data-invalid={Boolean(errors.specs)}>
-            <FieldLabel htmlFor="unit-specs">Specs</FieldLabel>
+            <FieldLabel htmlFor="unit-specs">{t('Specs')}</FieldLabel>
             <Input
               id="unit-specs"
               maxLength={200}
-              placeholder="i7-8650U · 16 GB · 512 GB SSD · 14″ FHD"
+              placeholder={t('i7-8650U · 16 GB · 512 GB SSD · 14″ FHD')}
               value={specs}
               disabled={locked}
               onChange={(e) => setSpecs(e.target.value)}
             />
-            {errors.specs ? <FieldError>{errors.specs}</FieldError> : <FieldDescription>One line, as customers will read it.</FieldDescription>}
+            {errors.specs ? <FieldError>{errors.specs}</FieldError> : <FieldDescription>{t('One line, as customers will read it.')}</FieldDescription>}
           </Field>
           <Field>
-            <FieldLabel>Photos of this unit</FieldLabel>
+            <FieldLabel>{t('Photos of this unit')}</FieldLabel>
             <div className="flex flex-wrap gap-2">
               {imageUrls.map((url) => (
                 <div key={url} className="relative">
@@ -425,7 +420,7 @@ function UnitDialog({
                   <img src={url} alt="" className="size-20 rounded-md object-cover" />
                   <button
                     type="button"
-                    aria-label="Remove photo"
+                    aria-label={t('Remove photo')}
                     className="absolute -top-1.5 -right-1.5 rounded-full bg-background p-0.5 shadow"
                     onClick={() => setImageUrls((prev) => prev.filter((u) => u !== url))}
                   >
@@ -440,30 +435,28 @@ function UnitDialog({
               ) : null}
             </div>
             <input ref={fileInputRef} type="file" accept={ACCEPT_CATALOG_IMAGES} multiple hidden onChange={(e) => void addPhotos(e.target.files)} />
-            <FieldDescription>Up to {MAX_PHOTOS}: the real item, for posts and for customers who ask.</FieldDescription>
+            <FieldDescription>{t('Up to {MAX_PHOTOS}: the real item, for posts and for customers who ask.', { MAX_PHOTOS })}</FieldDescription>
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field data-invalid={Boolean(errors.receivedOn)}>
-              <FieldLabel htmlFor="unit-received">In stock since</FieldLabel>
+              <FieldLabel htmlFor="unit-received">{t('In stock since')}</FieldLabel>
               <Input id="unit-received" type="date" value={receivedOn} max={today} disabled={locked} onChange={(e) => setReceivedOn(e.target.value)} />
               {errors.receivedOn ? <FieldError>{errors.receivedOn}</FieldError> : null}
             </Field>
           </div>
           <Field data-invalid={Boolean(errors.notes)}>
-            <FieldLabel htmlFor="unit-notes">Notes for the team</FieldLabel>
-            <Textarea id="unit-notes" rows={2} maxLength={1000} placeholder="Charger included, small scratch on the lid…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <FieldLabel htmlFor="unit-notes">{t('Notes for the team')}</FieldLabel>
+            <Textarea id="unit-notes" rows={2} maxLength={1000} placeholder={t('Charger included, small scratch on the lid…')} value={notes} onChange={(e) => setNotes(e.target.value)} />
             {errors.notes ? <FieldError>{errors.notes}</FieldError> : null}
           </Field>
         </FieldGroup>
         <DialogFooter>
           {!unit ? (
-            <Button variant="outline" onClick={() => save(true)} disabled={pending || uploading || !productId}>
-              Save and add another
-            </Button>
+            <Button variant="outline" onClick={() => save(true)} disabled={pending || uploading || !productId}>{t('Save and add another')}</Button>
           ) : null}
           <Button onClick={() => save(false)} disabled={pending || uploading || !productId}>
             {pending ? <Spinner /> : null}
-            {unit ? 'Save' : 'Add to stock'}
+            {unit ? t('Save') : t('Add to stock')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -473,6 +466,8 @@ function UnitDialog({
 
 /** Holding one unit for a customer (that one: 3 days, paid when picked up). */
 function HoldDialog({ unit, onClose }: { unit: ProductUnit; onClose: () => void }) {
+  const { t } = useT()
+
   const [contact, setContact] = useState<PickedContact | null>(null)
   const [pending, startTransition] = useTransition()
 
@@ -493,23 +488,18 @@ function HoldDialog({ unit, onClose }: { unit: ProductUnit; onClose: () => void 
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Hold for a customer</DialogTitle>
+          <DialogTitle>{t('Hold for a customer')}</DialogTitle>
           <DialogDescription>
-            {unit.productName} · {unitSummary(unit)}. Kept for them for 3 days, paid when they pick it up; selling it to them marks it picked up.
-          </DialogDescription>
+            {t('{productName} · {unitSummary}. Kept for them for 3 days, paid when they pick it up; selling it to them marks it picked up.', { productName: unit.productName, unitSummary: unitSummary(unit, { t }) })}</DialogDescription>
         </DialogHeader>
         <Field>
-          <FieldLabel htmlFor={`hold-contact-${unit.id}`}>Customer</FieldLabel>
+          <FieldLabel htmlFor={`hold-contact-${unit.id}`}>{t('Customer')}</FieldLabel>
           <ContactPicker id={`hold-contact-${unit.id}`} value={contact} onChange={setContact} />
         </Field>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <Button variant="outline" onClick={onClose}>{t('Cancel')}</Button>
           <Button onClick={hold} disabled={pending || !contact}>
-            {pending ? <Spinner /> : null}
-            Hold it
-          </Button>
+            {pending ? <Spinner /> : null}{t('Hold it')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

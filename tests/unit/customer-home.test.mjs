@@ -85,6 +85,21 @@ describe('the words and the dates', () => {
   })
 })
 
+describe('a reseller’s card in their own app', () => {
+  test('sales read as sales, with how many they have made', () => {
+    const rewards = parseRewards({
+      cards: [{ state: 'counting', counted: 3, needed: 5, window_end: '2026-12-31', kind: 'sales', target: 'Laptops', window_kind: 'calendar', window_months: null, calendar_period: 'year', reward: { kind: 'percent', percent: 10, amount: null, item: null, text: null } }],
+      available: [],
+    })
+    assert.equal(rewards.cards[0].goal.kind, 'sales')
+    const html = renderToStaticMarkup(h(MySpace, { home: { ...parseHome(FULL), rewards }, language: 'en' }))
+    assert.match(html, /5 sales of Laptops in one calendar year/)
+    assert.match(html, /3 of 5/)
+    const fr = renderToStaticMarkup(h(MySpace, { home: { ...parseHome(FULL), rewards }, language: 'fr' }))
+    assert.match(fr, /5 ventes de Laptops dans la même année/)
+  })
+})
+
 describe('the news card', () => {
   const news = (over = {}) => ({ id: 'n1', body: 'Half price on braids\n\nThis Friday only', photoUrl: 'https://proj.supabase.co/storage/v1/object/public/social-media/a.jpg', at: '2026-12-14T09:00:00+00:00', ...over })
   const view = (items, language = 'en') => renderToStaticMarkup(h(MySpace, { home: parseHome(FULL), language, news: items }))
@@ -185,7 +200,7 @@ describe('the reward rules in their space', () => {
   test('read as the page uses it; odd pieces left out', () => {
     const r = parseRewards(REWARDS)
     assert.deepEqual(r.cards.map((c) => [c.state, c.counted, c.needed]), [['counting', 2, 3], ['waiting', 5, 5], ['idle', 0, 4]])
-    assert.deepEqual(r.cards[0].goal, { kind: 'visits', target: 'Hair', needed: 3, windowKind: 'from_first', windowMonths: 3, calendarPeriod: null })
+    assert.deepEqual(r.cards[0].goal, { kind: 'visits', target: 'Hair', needed: 3, windowKind: 'from_first', windowMonths: 3, calendarPeriod: null, minSpend: null })
     assert.deepEqual(r.cards[0].reward, { kind: 'free_item', percent: null, amount: null, item: 'Nails', text: null })
     assert.deepEqual(r.available, [{ code: 'RW1A2B3C', validUntil: '2027-02-10', reward: { kind: 'percent', percent: 10, amount: null, item: null, text: null } }])
     for (const bad of [null, undefined, 'x', [], {}, { cards: 'no', available: 5 }]) assert.deepEqual(parseRewards(bad), { cards: [], available: [] }, JSON.stringify(bad))

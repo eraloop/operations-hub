@@ -2,7 +2,11 @@ import 'server-only'
 
 import type { Reservation, ReservationSource, ReservationStatus } from '@/lib/aftercare/format'
 import { contactDisplayName } from '@/lib/data/contacts'
+import { makeTranslator, type Translator } from '@/lib/i18n'
 import { unitSummary } from '@/lib/units/format'
+
+/** The words of the screen (English when none is given). */
+const ENGLISH = makeTranslator('en', null)
 import type { ServerClient } from '@/lib/supabase/server'
 
 /** What goes well with each service: its products' ids, best first. */
@@ -32,7 +36,7 @@ type Row = {
   unit?: { grade: string; battery_health: number | null; specs: string | null; serial: string | null } | null
 }
 
-const toReservation = (row: Row): Reservation => ({
+const toReservation = (row: Row, words: Pick<Translator, 't'>): Reservation => ({
   id: row.id,
   contactId: row.contact_id,
   customer: row.contact ? contactDisplayName(row.contact) : null,
@@ -44,7 +48,7 @@ const toReservation = (row: Row): Reservation => ({
   reservedUntil: row.reserved_until,
   createdAt: row.created_at,
   unitId: row.product_unit_id ?? null,
-  unit: row.unit ? unitSummary({ grade: row.unit.grade as 'a', batteryHealth: row.unit.battery_health, specs: row.unit.specs, serial: row.unit.serial }) : null,
+  unit: row.unit ? unitSummary({ grade: row.unit.grade as 'a', batteryHealth: row.unit.battery_health, specs: row.unit.specs, serial: row.unit.serial }, words) : null,
 })
 
 /**
@@ -53,17 +57,17 @@ const toReservation = (row: Row): Reservation => ({
  * shelf for them). Some customers only, or the whole business (the 200 latest
  * last days: holds long past theirs go first when there are more).
  */
-export async function openReservations(supabase: ServerClient, contactIds?: string[]): Promise<Reservation[]> {
+export async function openReservations(supabase: ServerClient, contactIds?: string[], words: Pick<Translator, 't'> = ENGLISH): Promise<Reservation[]> {
   if (contactIds && contactIds.length === 0) return []
   let query = supabase.from('product_reservations').select(COLUMNS).eq('status', 'reserved')
   if (contactIds) query = query.in('contact_id', [...new Set(contactIds)])
   const { data, error } = await query.order('reserved_until', { ascending: false }).order('created_at', { ascending: false }).limit(200)
   if (error) throw new Error(`Could not load the products set aside: ${error.message}`)
-  return (data as Row[]).map(toReservation).reverse()
+  return (data as Row[]).map((row) => toReservation(row, words)).reverse()
 }
 
 /** A customer's products set aside: every open one, then the last ones collected or cancelled. */
-export async function contactReservations(supabase: ServerClient, contactId: string): Promise<Reservation[]> {
+export async function contactReservations(supabase: ServerClient, contactId: string, words: Pick<Translator, 't'> = ENGLISH): Promise<Reservation[]> {
   const [open, closed] = await Promise.all([
     supabase.from('product_reservations').select(COLUMNS).eq('contact_id', contactId).eq('status', 'reserved').order('reserved_until').limit(100),
     supabase
@@ -75,5 +79,5 @@ export async function contactReservations(supabase: ServerClient, contactId: str
       .limit(10),
   ])
   for (const result of [open, closed]) if (result.error) throw new Error(`Could not load the products set aside: ${result.error.message}`)
-  return [...(open.data as Row[]), ...(closed.data as Row[])].map(toReservation)
+  return [...(open.data as Row[]), ...(closed.data as Row[])].map((row) => toReservation(row, words))
 }

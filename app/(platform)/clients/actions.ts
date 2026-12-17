@@ -116,7 +116,7 @@ export async function inviteToClient(clientId: string, _previous: ActionResult |
   return result
 }
 
-export async function changeClientRole(clientId: string, userId: string, role: 'owner' | 'staff'): Promise<ActionResult> {
+export async function changeClientRole(clientId: string, userId: string, role: 'owner' | 'manager' | 'staff'): Promise<ActionResult> {
   const found = await adminFor(clientId)
   if ('ok' in found) return found
   const result = await setMemberRole(found.supabase, found.client.id, userId, role)

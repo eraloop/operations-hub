@@ -34,6 +34,8 @@ export interface SocialSettings {
   businessName: string | null
   tiktokUsername: string | null
   websiteUrl: string | null
+  /** A manager checks posts by staff before they go out. */
+  postApproval: boolean
   accounts: Record<Platform, SocialAccount>
   commentReplies: CommentReplySettings
 }
@@ -47,7 +49,7 @@ export async function getSocialSettings(supabase: ServerClient): Promise<SocialS
   const { data, error } = await supabase
     .from('business_settings')
     .select(
-      `timezone, business_name, health_check_result, token_scopes, whatsapp_display_phone_number, whatsapp_phone_number_id, customer_language, tiktok_open_id, tiktok_username, tiktok_display_name, tiktok_token_vault_id, tiktok_access_ends_at, tiktok_notice, linkedin_author_urn, linkedin_author_name, linkedin_token_vault_id, linkedin_access_ends_at, linkedin_notice, website_provider, website_name, website_url, website_secret_vault_id, website_notice, ${SOCIAL_COLUMNS}`,
+      `timezone, business_name, post_approval, health_check_result, token_scopes, whatsapp_display_phone_number, whatsapp_phone_number_id, customer_language, tiktok_open_id, tiktok_username, tiktok_display_name, tiktok_token_vault_id, tiktok_access_ends_at, tiktok_notice, linkedin_author_urn, linkedin_author_name, linkedin_token_vault_id, linkedin_access_ends_at, linkedin_notice, website_provider, website_name, website_url, website_secret_vault_id, website_notice, ${SOCIAL_COLUMNS}`,
     )
     .single()
   if (error) throw new Error(`Could not load settings: ${error.message}`)
@@ -85,6 +87,7 @@ export async function getSocialSettings(supabase: ServerClient): Promise<SocialS
     businessName: data.business_name,
     tiktokUsername: data.tiktok_username,
     websiteUrl: data.website_url,
+    postApproval: data.post_approval === true,
     commentReplies: {
       whatsappNumber: data.whatsapp_phone_number_id ? data.whatsapp_display_phone_number : null,
       language: data.customer_language,

@@ -1,4 +1,5 @@
 import type { Database } from '@/lib/supabase/database.types'
+import { msg, type Translator } from '@/lib/i18n'
 import { formatXaf } from '@/lib/plans'
 
 export type CatalogCategory = Database['public']['Tables']['catalog_categories']['Row']
@@ -14,14 +15,14 @@ export interface CheckinQuestion {
 }
 
 export const CATALOG_KIND_LABELS: Record<CatalogKind, string> = {
-  service: 'Services',
-  product: 'Products',
-  mixed: 'Services & products',
+  service: msg('Services'),
+  product: msg('Products'),
+  mixed: msg('Services & products'),
 }
 
 export const ITEM_TYPE_LABELS: Record<CatalogItemType, string> = {
-  service: 'Service',
-  product: 'Product',
+  service: msg('Service'),
+  product: msg('Product'),
 }
 
 export function formatCatalogPrice(
@@ -33,6 +34,13 @@ export function formatCatalogPrice(
   const formatted = formatXaf(priceAmount)
   if (priceDisplay === 'from') return language === 'fr' ? `Dès ${formatted}` : `From ${formatted}`
   return formatted
+}
+
+/** The price as the screen of the team says it, in its language ("From 12,000 XAF" / "Dès 12 000 XAF"); null when it is hidden or not set. */
+export function catalogPriceText(priceDisplay: PriceDisplay, priceAmount: number | null, { t, lang }: Pick<Translator, 't' | 'lang'>): string | null {
+  if (priceDisplay === 'hidden' || priceAmount === null) return null
+  const formatted = formatXaf(priceAmount, lang)
+  return priceDisplay === 'from' ? t('From {amount}', { amount: formatted }) : formatted
 }
 
 export function formatDuration(mins: number | null | undefined): string | null {

@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { SESSION_COOKIE, sessionCookie } from '@/lib/customers/session'
+import { inviteCookieToSet } from '@/lib/invites/format'
 
 /** Reachable without signing in: sign-in, email links, and the legal pages (Meta's crawlers read them too). */
 const PUBLIC_PREFIXES = [
@@ -14,6 +15,11 @@ const PUBLIC_PREFIXES = [
   '/book',
   '/check-in',
   '/deposit',
+  // Where Fapshi sends a customer back after they paid at the counter (the payment's own id, nothing else).
+  '/pay',
+  // A receipt and a quote, opened by the customer from WhatsApp (the address holds the page's own random key).
+  '/receipt',
+  '/quote',
   // Each business's customer app, and the one worker file the apps share.
   '/c',
   '/sw.js',
@@ -34,6 +40,18 @@ function keepCustomerSignedIn(request: NextRequest, response: NextResponse) {
   const value = request.cookies.get(SESSION_COOKIE)?.value
   if (!key || !value || request.method !== 'GET') return
   const { name, ...options } = sessionCookie(key, value)
+  response.cookies.set(name, options.value, options)
+}
+
+/**
+ * A friend opening someone's invite link (/c/<app>/join/<code>): the browser remembers the code for a month, so that the
+ * booking or check-in that makes them a customer can say who brought them. Only the code's shape is checked here: whether
+ * it is a real code, and whether the person counts, is the database's to say when they book.
+ */
+function rememberInvite(request: NextRequest, response: NextResponse) {
+  const cookie = inviteCookieToSet(request.method, request.nextUrl.pathname, (name) => request.cookies.has(name))
+  if (!cookie) return
+  const { name, ...options } = cookie
   response.cookies.set(name, options.value, options)
 }
 
@@ -82,6 +100,7 @@ export async function proxy(request: NextRequest) {
 
   if (matches(path, PUBLIC_PREFIXES)) {
     keepCustomerSignedIn(request, response)
+    rememberInvite(request, response)
     return claims && path === '/login' ? redirectTo(request, response, '/') : response
   }
   if (!claims) {

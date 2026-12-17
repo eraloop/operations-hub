@@ -7,6 +7,7 @@ export const resetJar = () => {
 export async function cookies() {
   return {
     get: (name) => (jar.values.has(name) ? { name, value: jar.values.get(name) } : undefined),
+    getAll: () => [...jar.values].map(([name, value]) => ({ name, value })),
     set: (name, value, options) => void jar.set.push([name, value, options]),
   }
 }

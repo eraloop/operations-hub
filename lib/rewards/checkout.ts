@@ -4,6 +4,7 @@
  * private.reward_value (which has the last word: it refuses more than this).
  */
 import type { RewardTerms } from './sentence'
+import { msg } from '@/lib/i18n'
 
 /** A reward a customer can use on a visit (or has used on it). */
 export interface CheckoutReward {
@@ -59,11 +60,11 @@ export function rewardToTick(
 
 /** What the team is told when the database refuses to use a reward (by its hint). */
 export const REWARD_REFUSALS: Record<string, string> = {
-  reward_gone: 'This reward is not there any more. Close this window and open it again.',
-  reward_not_theirs: 'This reward belongs to another customer.',
-  reward_unavailable: 'This reward was used or has run out in the meantime. Close this window and open it again.',
-  one_benefit: 'A visit has one reward or one offer, not both or two. Cancel or reopen the visit to give its reward back.',
-  reward_later: 'This reward was earned after this visit, so it cannot be used on it.',
-  reward_worth_nothing: 'This reward would take nothing off this visit (for a free item, add it to the visit). It is kept for another time.',
-  reward_discount_too_high: 'The discount is more than this reward gives. Lower it, or leave it empty to give what the reward gives.',
+  reward_gone: msg('This reward is not there any more. Close this window and open it again.'),
+  reward_not_theirs: msg('This reward belongs to another customer.'),
+  reward_unavailable: msg('This reward was used or has run out in the meantime. Close this window and open it again.'),
+  one_benefit: msg('A visit has one reward or one offer, not both or two. Cancel or reopen the visit to give its reward back.'),
+  reward_later: msg('This reward was earned after this visit, so it cannot be used on it.'),
+  reward_worth_nothing: msg('This reward would take nothing off this visit (for a free item, add it to the visit). It is kept for another time.'),
+  reward_discount_too_high: msg('The discount is more than this reward gives. Lower it, or leave it empty to give what the reward gives.'),
 }

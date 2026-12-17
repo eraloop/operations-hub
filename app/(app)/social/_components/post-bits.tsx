@@ -38,10 +38,10 @@ export function PlatformMarks({ platforms, className }: { platforms: string[]; c
   )
 }
 
-export function StatusBadge({ status, className }: { status: SocialPostStatus; className?: string }) {
+export function StatusBadge({ status, byHand = false, className }: { status: SocialPostStatus; /** Published by somebody themselves, from their phone. */ byHand?: boolean; className?: string }) {
   return (
     <Badge variant="outline" className={cn(POST_STATUS[status].style, className)}>
-      {POST_STATUS[status].label}
+      {status === 'published' && byHand ? 'Posted by hand' : POST_STATUS[status].label}
     </Badge>
   )
 }

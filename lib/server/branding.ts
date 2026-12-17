@@ -84,7 +84,7 @@ export async function applyBranding(supabase: ServerClient, businessId: string, 
     p_change_assets: changeAssets,
   })
   if (error) {
-    if (error.code === '42501') return fail('Only the business owner can change how it looks.')
+    if (error.code === '42501') return fail('Only the business owner or a manager can change how it looks.')
     if (error.code === '23514') return fail('One of the colours is not accepted.')
     return fail(`Could not save: ${error.message}`)
   }

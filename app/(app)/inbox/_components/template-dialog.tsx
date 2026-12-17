@@ -19,11 +19,13 @@ import { renderTemplateText, type TemplateValues, type TemplateVariable } from '
 import { supabaseBrowser } from '@/lib/supabase/client'
 
 import { sendTemplate, syncTemplates } from '../actions'
+import { useT } from '@/components/lang-provider'
+import { msg } from '@/lib/i18n'
 
 const CATEGORY_LABELS: Record<InboxTemplate['category'], string> = {
-  marketing: 'Marketing',
-  utility: 'Utility',
-  authentication: 'Authentication',
+  marketing: msg('Marketing'),
+  utility: msg('Utility'),
+  authentication: msg('Authentication'),
 }
 
 const humanize = (name: string) => name.replaceAll('_', ' ')
@@ -40,6 +42,8 @@ export function TemplateDialog({
   conversation: InboxConversation
   onSent: () => void
 }) {
+  const { t } = useT()
+
   const [templates, setTemplates] = useState<InboxTemplate[] | null>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<InboxTemplate | null>(null)
@@ -51,11 +55,11 @@ export function TemplateDialog({
     let cancelled = false
     fetchApprovedTemplates(supabaseBrowser())
       .then((rows) => !cancelled && setTemplates(rows))
-      .catch((error: unknown) => !cancelled && toast.error(error instanceof Error ? error.message : 'Could not load templates'))
+      .catch((error: unknown) => !cancelled && toast.error(error instanceof Error ? error.message : t('Could not load templates')))
     return () => {
       cancelled = true
     }
-  }, [open, version])
+  }, [open, version, t])
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -93,23 +97,18 @@ export function TemplateDialog({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Send a template</DialogTitle>
-              <DialogDescription>
-                Approved templates can be sent at any time. Marketing templates need {conversation.display_name}&apos;s marketing
-                consent.
-              </DialogDescription>
+              <DialogTitle>{t('Send a template')}</DialogTitle>
+              <DialogDescription>{t('Approved templates can be sent at any time. Marketing templates need {display_name}’s marketing consent.', { display_name: conversation.display_name })}</DialogDescription>
             </DialogHeader>
             <div className="flex gap-2">
               <InputGroup className="flex-1">
                 <InputGroupAddon>
                   <SearchIcon />
                 </InputGroupAddon>
-                <InputGroupInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search templates" aria-label="Search templates" />
+                <InputGroupInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('Search templates')} aria-label={t('Search templates')} />
               </InputGroup>
-              <Button variant="outline" onClick={() => void sync()} disabled={syncing} title="Fetch the latest templates from Meta">
-                {syncing ? <Spinner /> : <RefreshCwIcon />}
-                Sync
-              </Button>
+              <Button variant="outline" onClick={() => void sync()} disabled={syncing} title={t('Fetch the latest templates from Meta')}>
+                {syncing ? <Spinner /> : <RefreshCwIcon />}{t('Sync')}</Button>
             </div>
             {templates === null ? (
               <div className="flex justify-center p-6">
@@ -118,8 +117,8 @@ export function TemplateDialog({
             ) : visible.length === 0 ? (
               <p className="p-4 text-center text-sm text-muted-foreground">
                 {templates.length === 0
-                  ? 'No approved templates yet. Create templates in WhatsApp Manager, wait for approval, then Sync.'
-                  : 'No template matches.'}
+                  ? t('No approved templates yet. Create templates in WhatsApp Manager, wait for approval, then Sync.')
+                  : t('No template matches.')}
               </p>
             ) : (
               <ul className="flex flex-col gap-2">
@@ -136,11 +135,11 @@ export function TemplateDialog({
                       >
                         <span className="flex items-center gap-2">
                           <span className="font-medium">{humanize(template.name)}</span>
-                          <Badge variant="secondary">{CATEGORY_LABELS[template.category]}</Badge>
+                          <Badge variant="secondary">{t(CATEGORY_LABELS[template.category])}</Badge>
                           <span className="ml-auto text-xs text-muted-foreground">{template.language}</span>
                         </span>
                         <span className="line-clamp-2 text-sm text-muted-foreground">{body}</span>
-                        {blocked ? <span className="text-xs text-destructive">No marketing consent from this contact</span> : null}
+                        {blocked ? <span className="text-xs text-destructive">{t('No marketing consent from this contact')}</span> : null}
                       </button>
                     </li>
                   )
@@ -180,6 +179,8 @@ function TemplateForm({
   onBack: () => void
   onSent: () => void
 }) {
+  const { t } = useT()
+
   // Quick-reply payloads are optional and filled by the system when needed.
   const fields = template.variables.filter((v) => v.kind !== 'payload')
   const mediaVariable = fields.find((v) => v.key === 'media' && v.component === 'header')
@@ -199,7 +200,7 @@ function TemplateForm({
       let headerMediaPath: string | undefined
       if (mediaVariable) {
         if (!headerFile) {
-          setErrors({ 'header.media': 'Choose a file' })
+          setErrors({ 'header.media': t('Choose a file') })
           return
         }
         const type = mimeTypeOf(headerFile)
@@ -217,14 +218,14 @@ function TemplateForm({
       }
       const result = await sendTemplate(conversation.id, { templateId: template.id, values, headerMediaPath })
       if (result.ok) {
-        toast.success(`Template sent to ${conversation.display_name}`)
+        toast.success(t('Template sent to {display_name}', { display_name: conversation.display_name }))
         onSent()
       } else {
         setErrors(result.fieldErrors ?? {})
         toast.error(result.message)
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'The template could not be sent')
+      toast.error(error instanceof Error ? error.message : t('The template could not be sent'))
     } finally {
       setSending(false)
     }
@@ -234,18 +235,17 @@ function TemplateForm({
     <>
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
-          <Button variant="ghost" size="icon-sm" onClick={onBack} aria-label="Back to templates">
+          <Button variant="ghost" size="icon-sm" onClick={onBack} aria-label={t('Back to templates')}>
             <ArrowLeftIcon />
           </Button>
           {humanize(template.name)}
         </DialogTitle>
         <DialogDescription>
-          {CATEGORY_LABELS[template.category]} template · {template.language}
-        </DialogDescription>
+          {t('{category} template · {language}', { category: t(CATEGORY_LABELS[template.category]), language: template.language })}</DialogDescription>
       </DialogHeader>
 
       <FieldGroup>
-        {fields.length === 0 ? <p className="text-sm text-muted-foreground">This template has no values to fill in.</p> : null}
+        {fields.length === 0 ? <p className="text-sm text-muted-foreground">{t('This template has no values to fill in.')}</p> : null}
         {fields.map((variable) => {
           const id = `tpl-${variable.component}-${variable.key}`
           const error = errors[`${variable.component}.${variable.key}`]
@@ -277,15 +277,13 @@ function TemplateForm({
       </FieldGroup>
 
       <div className="rounded-lg border bg-muted/40 p-3">
-        <p className="mb-1 text-xs font-medium text-muted-foreground">Preview</p>
+        <p className="mb-1 text-xs font-medium text-muted-foreground">{t('Preview')}</p>
         <p className="text-sm break-words whitespace-pre-wrap">{preview}</p>
       </div>
 
       <DialogFooter>
         <Button onClick={() => void send()} disabled={sending}>
-          {sending ? <Spinner /> : null}
-          Send template
-        </Button>
+          {sending ? <Spinner /> : null}{t('Send template')}</Button>
       </DialogFooter>
     </>
   )

@@ -1,5 +1,6 @@
 import type { CustomerLanguage } from '@/lib/customer-language.mjs'
 import { fold, isJoinWord } from '@/lib/community/format'
+import { isSummaryWord } from '@/lib/summary/whatsapp'
 
 /** What a customer sends, on its own, to get the link to their card. */
 export const CARD_WORDS = ['MY CARD', 'MYCARD', 'MA CARTE', 'MACARTE'] as const
@@ -23,4 +24,4 @@ export const cardWord = (language: CustomerLanguage) => (language === 'fr' ? 'MA
  * A whole message the app answers by itself (the community's join word, the card word): it is never a booking
  * keyword, a review's comment or a question for the assistant. One place for all of them.
  */
-export const isCommandWord = (text: string | null | undefined): boolean => isJoinWord(text) || isCardWord(text)
+export const isCommandWord = (text: string | null | undefined): boolean => isJoinWord(text) || isCardWord(text) || isSummaryWord(text)

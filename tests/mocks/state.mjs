@@ -11,6 +11,10 @@ export const state = {
   markedRead: [],
   /** Storage files by path: { type, bytes }. */
   files: new Map(),
+  /** What was sent straight through the WhatsApp API (not recorded in a chat): { to, message }. */
+  apiSends: [],
+  /** A message the API double refuses with (for a test of a failed send). */
+  apiSendError: null,
 }
 
 export function reset() {
@@ -23,6 +27,8 @@ export function reset() {
   state.images = new Map()
   state.markedRead = []
   state.files = new Map()
+  state.apiSends = []
+  state.apiSendError = null
 }
 
 /** A thenable PostgREST-like builder: records the chain, answers from state. */
@@ -55,6 +61,7 @@ function builder(table, action, values) {
     or: (v) => (op.filters.push(['or', v]), chain),
     order: () => chain,
     limit: () => chain,
+    range: (from, to) => ((op.range = [from, to]), chain),
     single: () => ((op.mode = 'single'), chain),
     maybeSingle: () => ((op.mode = 'maybeSingle'), chain),
     then: (resolve, reject) => Promise.resolve().then(run).then(resolve, reject),

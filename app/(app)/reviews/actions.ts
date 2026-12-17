@@ -5,6 +5,8 @@ import { z } from 'zod'
 
 import { authorize, isActionResult } from '@/lib/auth'
 import { fail, invalid, ok, type ActionResult } from '@/lib/forms'
+import { msg } from '@/lib/i18n'
+import { getT } from '@/lib/i18n/server'
 import { sendReviewRequest } from '@/lib/server/review-request'
 import { createSupabaseServerClient, staffClient } from '@/lib/supabase/server'
 
@@ -16,12 +18,14 @@ export async function requestReview(contactId: string, appointmentId: string | n
   if (isActionResult(user)) return user
   const contact = uuid.safeParse(contactId)
   const visit = appointmentId === null ? null : uuid.safeParse(appointmentId)
-  if (!contact.success || (visit && !visit.success)) return fail('Contact or visit not found.')
+  if (!contact.success || (visit && !visit.success)) return fail(msg('Contact or visit not found.'))
 
-  const result = await sendReviewRequest(user.business.id, contact.data, visit?.data ?? null)
-  if (!result.sent) return fail(`Review request not sent: ${result.reason}.`)
+  const words = await getT()
+  const { t } = words
+  const result = await sendReviewRequest(user.business.id, contact.data, visit?.data ?? null, words)
+  if (!result.sent) return fail(t('Review request not sent: {reason}.', { reason: result.reason }))
   refresh()
-  return ok(result.via === 'template' ? 'Review request sent with your review template.' : 'Review request sent as a WhatsApp list.')
+  return ok(result.via === 'template' ? msg('Review request sent with your review template.') : msg('Review request sent as a WhatsApp list.'))
 }
 
 /** Marks feedback as dealt with (or opens it again). */
@@ -75,9 +79,9 @@ export async function addReview(input: ReviewInput): Promise<ActionResult> {
   return ok('Review added.')
 }
 
-/** Owner only: removes a review (e.g. entered for the wrong customer). */
+/** Owner or manager: removes a review (e.g. entered for the wrong customer). */
 export async function deleteReview(reviewId: string): Promise<ActionResult> {
-  const user = await authorize('owner')
+  const user = await authorize('manager')
   if (isActionResult(user)) return user
   const id = uuid.safeParse(reviewId)
   if (!id.success) return fail('Review not found.')

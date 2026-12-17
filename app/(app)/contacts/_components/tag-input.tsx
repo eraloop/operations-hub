@@ -5,6 +5,7 @@ import { useId, useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { splitTags, TAG_SEPARATORS } from '@/lib/contacts/tags'
+import { useT } from '@/components/lang-provider'
 
 /**
  * Chips editor; submits the tags as a JSON array in a hidden input named `name`.
@@ -21,6 +22,8 @@ export function TagInput({
   suggestions?: string[]
   disabled?: boolean
 }) {
+  const { t } = useT()
+
   const id = useId()
   const [tags, setTags] = useState(defaultValue)
   const [draft, setDraft] = useState('')
@@ -39,7 +42,7 @@ export function TagInput({
         <Badge key={tag} variant="secondary" className="gap-1">
           {tag}
           {!disabled ? (
-            <button type="button" onClick={() => remove(tag)} aria-label={`Remove ${tag}`} className="rounded-sm hover:text-foreground">
+            <button type="button" onClick={() => remove(tag)} aria-label={t('Remove {tag}', { tag })} className="rounded-sm hover:text-foreground">
               <XIcon className="size-3" />
             </button>
           ) : null}
@@ -59,8 +62,8 @@ export function TagInput({
           }
         }}
         onBlur={() => add(draft)}
-        placeholder={tags.length ? '' : 'Add a tag (Enter to confirm)'}
-        aria-label="Add tag"
+        placeholder={tags.length ? '' : t('Add a tag (Enter to confirm)')}
+        aria-label={t('Add tag')}
         className="min-w-28 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
       />
       <datalist id={`${id}-tags`}>

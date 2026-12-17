@@ -27,6 +27,27 @@ describe('the rule for the team', () => {
     assert.equal(ruleSentence(rule({ audience: 'resellers', kind: 'items', target: null, needed: 1, windowKind: 'none', windowMonths: null, reward: free('Laptop bag') })), 'A reseller who buys 1 item earns a free Laptop bag.')
   })
 
+  test('resellers making sales for the shop', () => {
+    const sales = (extra = {}) => rule({ audience: 'resellers', kind: 'sales', target: 'Laptops', needed: 5, windowKind: 'calendar', windowMonths: null, calendarPeriod: 'year', reward: percent(10), ...extra })
+    assert.equal(ruleSentence(sales()), 'A reseller who makes 5 sales of Laptops in one calendar year earns 10% off their next visit.')
+    assert.equal(ruleSentence(sales({ target: null, needed: 1, windowKind: 'none', windowMonths: null, calendarPeriod: null })), 'A reseller who makes 1 sale earns 10% off their next visit.')
+    assert.equal(goalText(sales(), 'fr'), '5 ventes de Laptops dans la même année')
+    assert.equal(goalText(sales({ target: 'Ordinateurs' }), 'fr'), '5 ventes d’Ordinateurs dans la même année', 'before a vowel')
+    assert.equal(goalText(sales({ target: 'Hauts' }), 'fr'), '5 ventes de Hauts dans la même année', 'an h is left alone (it is aspirated as often as not)')
+    assert.equal(goalText(sales({ target: null, needed: 1, windowKind: 'none', calendarPeriod: null }), 'fr'), '1 vente')
+  })
+
+  test('friends: the number, a minimum spend when one is asked, the window', () => {
+    const friends = (extra = {}) => rule({ kind: 'friends', target: null, needed: 3, windowKind: 'calendar', windowMonths: null, calendarPeriod: 'month', reward: percent(10), ...extra })
+    assert.equal(ruleSentence(friends()), 'A customer who brings 3 friends in one calendar month earns 10% off their next visit.')
+    assert.equal(ruleSentence(friends({ needed: 1, windowKind: 'none', calendarPeriod: null })), 'A customer who brings 1 friend earns 10% off their next visit.')
+    assert.equal(ruleSentence(friends({ minSpend: 20000 })), 'A customer who brings 3 friends (paying at least 20,000 XAF) in one calendar month earns 10% off their next visit.')
+    assert.equal(ruleSentence(friends({ audience: 'resellers' })), 'A reseller who brings 3 friends in one calendar month earns 10% off their next visit.')
+    assert.equal(goalText(friends(), 'fr'), '3 amis amenés dans le même mois')
+    assert.equal(goalText(friends({ needed: 1, windowKind: 'none', calendarPeriod: null }), 'fr'), '1 ami amené')
+    assert.match(goalText(friends({ minSpend: 20000 }), 'fr'), /^3 amis amenés \(dépensant au moins 20 000 FCFA\)/)
+  })
+
   test('something handed over by hand is in the business’s own words', () => {
     assert.equal(ruleSentence(rule({ reward: { kind: 'other', percent: null, amount: null, item: null, text: 'Lunch for two' } })), 'A customer who has 3 Hair visits within 3 months of the first earns Lunch for two.')
   })

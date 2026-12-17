@@ -19,6 +19,8 @@ import { STUDIO_LANGUAGE_LABELS, STUDIO_LANGUAGES, STUDIO_TONE_LABELS, STUDIO_TO
 import { planWeekWithAi } from '../studio-actions'
 
 const COUNTS = [3, 4, 5, 6, 7]
+/** Where a business with nothing connected posts by hand. */
+const BY_HAND: Platform[] = ['facebook', 'instagram', 'tiktok']
 
 /** "Plan my week": drafts for the coming days on the calendar, each with the photo to take. */
 export function WeekPlanner({ setup, platforms: connected }: { setup: StudioSetup; platforms: Platform[] }) {
@@ -27,7 +29,7 @@ export function WeekPlanner({ setup, platforms: connected }: { setup: StudioSetu
   const [count, setCount] = useState(5)
   const [language, setLanguage] = useState<StudioLanguage>(setup.language)
   const [tone, setTone] = useState<StudioTone>('warm')
-  const [platforms, setPlatforms] = useState<Platform[]>(connected)
+  const [platforms, setPlatforms] = useState<Platform[]>(connected.length ? connected : ['facebook'])
   const [left, setLeft] = useState(setup.left)
   const [pending, start] = useTransition()
 
@@ -113,25 +115,24 @@ export function WeekPlanner({ setup, platforms: connected }: { setup: StudioSetu
             <legend className="mb-1 text-sm font-medium">For</legend>
             {connected.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Connect a social account or your website in{' '}
+                Nothing is connected, so you will share these from your phone: each one is on Today on its day. To have the app publish for you, connect an account in{' '}
                 <Link href="/settings?tab=connection" className="underline underline-offset-4">
                   Settings
-                </Link>{' '}
-                first.
+                </Link>
+                .
               </p>
-            ) : (
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                {connected.map((platform) => (
-                  <label key={platform} className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      checked={platforms.includes(platform)}
-                      onCheckedChange={(checked) => setPlatforms((current) => (checked ? [...current, platform] : current.filter((p) => p !== platform)))}
-                    />
-                    {PLATFORM_LABELS[platform]}
-                  </label>
-                ))}
-              </div>
-            )}
+            ) : null}
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {(connected.length ? connected : BY_HAND).map((platform) => (
+                <label key={platform} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={platforms.includes(platform)}
+                    onCheckedChange={(checked) => setPlatforms((current) => (checked ? [...current, platform] : current.filter((p) => p !== platform)))}
+                  />
+                  {PLATFORM_LABELS[platform]}
+                </label>
+              ))}
+            </div>
           </fieldset>
           <FieldDescription>
             {left === null ? 'No limit on your plan.' : `${left} AI-written post${left === 1 ? '' : 's'} left this month; this uses one per draft.`}

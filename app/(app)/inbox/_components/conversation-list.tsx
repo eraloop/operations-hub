@@ -21,6 +21,7 @@ import { initials, listTime } from '@/lib/inbox/messages'
 import { CONVERSATIONS_PAGE_SIZE, fetchConversations } from '@/lib/inbox/queries'
 import type { InboxConversation, InboxFilters, InboxView } from '@/lib/inbox/types'
 import { supabaseBrowser } from '@/lib/supabase/client'
+import { useT } from '@/components/lang-provider'
 
 const VIEWS: { value: InboxView; label: string }[] = [
   { value: 'active', label: 'Inbox' },
@@ -43,6 +44,8 @@ export function ConversationList({
   timeZone: string
   renderedAt: number
 }) {
+  const { t } = useT()
+
   const selectedId = useSelectedLayoutSegment()
   const now = useNow(renderedAt, 60_000)
   const [filters, setFilters] = useState<InboxFilters>({ view: 'active', search: '', tag: '' })
@@ -70,9 +73,9 @@ export function ConversationList({
       setConversations(rows)
       setHasMore(rows.length === limit)
     } catch (error) {
-      if (request === latestRequest.current) toast.error(error instanceof Error ? error.message : 'Could not load conversations')
+      if (request === latestRequest.current) toast.error(error instanceof Error ? error.message : t('Could not load conversations'))
     }
-  }, [])
+  }, [t])
 
   // Filters: the search box waits until typing pauses.
   useEffect(() => {
@@ -111,7 +114,7 @@ export function ConversationList({
       setConversations((current) => [...current, ...rows.filter((row) => !current.some((c) => c.id === row.id))])
       setHasMore(rows.length === CONVERSATIONS_PAGE_SIZE)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not load more conversations')
+      toast.error(error instanceof Error ? error.message : t('Could not load more conversations'))
     } finally {
       setLoadingMore(false)
     }
@@ -130,12 +133,12 @@ export function ConversationList({
         <div className="flex items-center gap-2">
           <SidebarTrigger className="-ml-1 md:hidden" />
           <Separator orientation="vertical" className="h-5 md:hidden" />
-          <h1 className="text-lg font-semibold tracking-tight">Inbox</h1>
+          <h1 className="text-lg font-semibold tracking-tight">{t('Inbox')}</h1>
           <span
             className={cn('ml-auto size-2 rounded-full', status === 'live' ? 'bg-emerald-500' : 'animate-pulse bg-amber-500')}
-            title={status === 'live' ? 'Live: new messages appear automatically' : 'Connecting to live updates…'}
+            title={status === 'live' ? t('Live: new messages appear automatically') : t('Connecting to live updates…')}
           />
-          <span className="sr-only">{status === 'live' ? 'Live updates on' : 'Connecting to live updates'}</span>
+          <span className="sr-only">{status === 'live' ? t('Live updates on') : t('Connecting to live updates')}</span>
         </div>
         <Tabs value={filters.view} onValueChange={(view) => setFilters((current) => ({ ...current, view: view as InboxView }))}>
           <TabsList className="w-full">
@@ -154,18 +157,18 @@ export function ConversationList({
             <InputGroupInput
               value={searchText}
               onChange={(event) => setSearchText(event.target.value)}
-              placeholder="Name, phone or email"
-              aria-label="Search conversations"
+              placeholder={t('Name, phone or email')}
+              aria-label={t('Search conversations')}
               type="search"
             />
           </InputGroup>
           <NativeSelect
             value={filters.tag}
             onChange={(event) => setFilters((current) => ({ ...current, tag: event.target.value }))}
-            aria-label="Filter by tag"
+            aria-label={t('Filter by tag')}
             className="w-28"
           >
-            <NativeSelectOption value="">All tags</NativeSelectOption>
+            <NativeSelectOption value="">{t('All tags')}</NativeSelectOption>
             {tags.map((tag) => (
               <NativeSelectOption key={tag} value={tag}>
                 {tag}
@@ -184,22 +187,22 @@ export function ConversationList({
                 assigneeFilter === opt ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground',
               )}
             >
-              {opt === 'all' ? 'All staff' : opt === 'mine' ? 'Mine' : 'Unassigned'}
+              {opt === 'all' ? t('All staff') : opt === 'mine' ? t('Mine') : t('Unassigned')}
             </button>
           ))}
         </div>
       </header>
 
-      <nav className="min-h-0 flex-1 overflow-y-auto" aria-label="Conversations">
+      <nav className="min-h-0 flex-1 overflow-y-auto" aria-label={t('Conversations')}>
         {displayed.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">
             {filtered
-              ? 'No conversations match.'
+              ? t('No conversations match.')
               : filters.view === 'archived'
-                ? 'No archived conversations.'
+                ? t('No archived conversations.')
                 : filters.view === 'unread'
-                  ? 'All caught up.'
-                  : 'No conversations yet. They start when a customer messages your WhatsApp number.'}
+                  ? t('All caught up.')
+                  : t('No conversations yet. They start when a customer messages your WhatsApp number.')}
           </p>
         ) : (
           <ul>
@@ -219,7 +222,7 @@ export function ConversationList({
         {hasMore ? (
           <div className="p-3">
             <Button variant="ghost" className="w-full" onClick={loadMore} disabled={loadingMore}>
-              {loadingMore ? 'Loading…' : 'Load more'}
+              {loadingMore ? t('Loading…') : t('Load more')}
             </Button>
           </div>
         ) : null}
@@ -241,14 +244,16 @@ function ConversationRow({
   now: number
   timeZone: string
 }) {
+  const { t } = useT()
+
   const replyWindow = serviceWindow(conversation.last_customer_message_at, now)
   const windowLabel = replyWindow.open
-    ? `Reply window open: ${formatDuration(replyWindow.closesAt! - now)} left`
-    : 'Reply window expired: only templates can be sent'
+    ? t('Reply window open: {duration} left', { duration: formatDuration(replyWindow.closesAt! - now, t) })
+    : t('Reply window expired: only templates can be sent')
   const unread = conversation.unread_count > 0
   const preview = conversation.last_message_preview
-    ? `${conversation.last_message_direction === 'outbound' ? 'You: ' : ''}${conversation.last_message_preview}`
-    : 'No messages yet'
+    ? `${conversation.last_message_direction === 'outbound' ? `${t('You:')} ` : ''}${conversation.last_message_preview}`
+    : t('No messages yet')
 
   return (
     <Link
@@ -281,9 +286,7 @@ function ConversationRow({
         <div className="mt-0.5 flex items-center gap-2">
           <span className={cn('truncate text-sm', unread ? 'text-foreground' : 'text-muted-foreground')}>{preview}</span>
           {conversation.assistant_handover_at ? (
-            <Badge variant="outline" className={cn('h-4 shrink-0 border-amber-500/50 px-1.5 text-[10px] text-amber-700 dark:text-amber-400', 'ml-auto')} title="The assistant is stopped in this chat: it handed it over, or someone stopped it">
-              Needs you
-            </Badge>
+            <Badge variant="outline" className={cn('h-4 shrink-0 border-amber-500/50 px-1.5 text-[10px] text-amber-700 dark:text-amber-400', 'ml-auto')} title={t('The assistant is stopped in this chat: it handed it over, or someone stopped it')}>{t('Needs you')}</Badge>
           ) : null}
           {assigneeLabel ? (
             <Badge variant="outline" className={cn('h-4 shrink-0 px-1.5 text-[10px] text-muted-foreground', !conversation.assistant_handover_at && 'ml-auto')}>

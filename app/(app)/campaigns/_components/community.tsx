@@ -67,7 +67,7 @@ export function CommunitySettings({
             <div className="flex flex-col gap-0.5">
               <FieldLabel htmlFor="community-enabled">Let people join</FieldLabel>
               <FieldDescription>
-                Off: nobody can join; members stay listed and can still get your updates.{isOwner ? '' : ' Only the owner changes these settings.'}
+                Off: nobody can join; members stay listed and can still get your updates.{isOwner ? '' : ' Only the owner or a manager changes these settings.'}
               </FieldDescription>
             </div>
           </Field>

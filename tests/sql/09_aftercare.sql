@@ -371,8 +371,10 @@ begin
   set local role authenticated;
   set constraints all immediate;
   set constraints all deferred;
-  -- Saved again today (a note fixed): today's hold stays.
+  -- Saved again today (by the owner: a sale from an earlier day is theirs to change): today's hold stays.
+  perform t.as_user('0c', t.ee());
   perform t.visit(t.e('01'), 'completed', jsonb_build_array(t.line(t.e('a1')), t.line(t.e('b2'))), v_old);
+  perform t.as_user('0b', t.ee());
   set constraints all immediate;
   assert (select status from public.product_reservations where id = current_setting('t.r1')::uuid) = 'reserved', 'an older visit never takes a newer hold';
   set constraints all deferred;

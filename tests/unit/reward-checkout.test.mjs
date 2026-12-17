@@ -155,6 +155,72 @@ describe('the checkout action', () => {
     assert.deepEqual(lookup.filters, [['eq', 'used_visit_id', VISIT], ['eq', 'status', 'used']])
   })
 
+  describe('and who sold it', () => {
+    const RESELLER = 'c7c00000-0000-4000-8000-0000000000e1'
+    let sold
+    beforeEach(() => {
+      sold = []
+      state.rpc.save_staff_visit = () => ({ data: VISIT, error: null })
+      state.tables.contacts = () => ({ data: [{ is_reseller: true }], error: null })
+      state.rpc.set_visit_sold_by = (args) => (sold.push(args), { data: true, error: null })
+    })
+
+    test('a completed visit recorded under a reseller: saved first, then the sale is recorded under their name by its own function', async () => {
+      const result = await visits.saveVisit(input({ discountAmount: 0, soldBy: RESELLER }))
+      assert.equal(result.ok, true, result.message)
+      assert.equal(result.message, 'Visit completed & checked out.')
+      assert.deepEqual(sold, [{ p_visit_id: VISIT, p_reseller_id: RESELLER }])
+      const order = state.calls.filter((call) => call.rpc).map((call) => call.rpc)
+      assert.deepEqual(order, ['save_staff_visit', 'set_visit_sold_by'])
+    })
+
+    test('null takes it away; left out, nothing is asked (the visit is edited as before)', async () => {
+      await visits.saveVisit(input({ discountAmount: 0, soldBy: null }))
+      assert.deepEqual(sold, [{ p_visit_id: VISIT, p_reseller_id: null }])
+      sold.length = 0
+      await visits.saveVisit(input({ discountAmount: 0 }))
+      assert.deepEqual(sold, [])
+    })
+
+    test('a reseller cannot sell to themselves, and only a reseller can sell: refused before anything is saved', async () => {
+      state.rpc.save_staff_visit = () => assert.fail('saved')
+      let result = await visits.saveVisit(input({ contactId: RESELLER, soldBy: RESELLER }))
+      assert.deepEqual([result.ok, result.fieldErrors], [false, { soldBy: 'Not the buyer' }])
+      assert.match(result.message, /cannot sell to themselves/)
+      state.tables.contacts = () => ({ data: [{ is_reseller: false }], error: null })
+      result = await visits.saveVisit(input({ soldBy: RESELLER }))
+      assert.deepEqual([result.ok, result.fieldErrors], [false, { soldBy: 'Not a reseller' }])
+      state.tables.contacts = () => ({ data: [], error: null })
+      assert.equal((await visits.saveVisit(input({ soldBy: RESELLER }))).ok, false, 'a customer that is not there')
+      assert.deepEqual(sold, [])
+    })
+
+    test('a visit that is not completed records no sale', async () => {
+      await visits.saveVisit(input({ status: 'in_progress', soldBy: RESELLER }))
+      assert.deepEqual(sold, [])
+    })
+
+    test('the visit is saved even when the sale cannot be recorded: the window still closes (saving again could make a second visit), and the screen is told to say so loudly, in words', async () => {
+      state.rpc.set_visit_sold_by = () => ({ data: null, error: { code: '23514', hint: 'not_reseller', message: 'raw' } })
+      const result = await visits.saveVisit(input({ discountAmount: 0, soldBy: RESELLER }))
+      assert.equal(result.ok, true)
+      assert.equal(result.message, 'Visit completed & checked out.')
+      assert.match(result.data.warning, /^The visit was saved, but who sold it could not be recorded: Only a reseller can have sales under their name.*Open the visit from the list to try again\.$/)
+      state.rpc.set_visit_sold_by = () => ({ data: null, error: { message: 'down' } })
+      assert.match((await visits.saveVisit(input({ discountAmount: 0, soldBy: RESELLER }))).data.warning, /recorded: down Open the visit/)
+      state.rpc.set_visit_sold_by = () => ({ data: true, error: null })
+      assert.equal((await visits.saveVisit(input({ discountAmount: 0, soldBy: RESELLER }))).data.warning, null, 'nothing to warn of')
+    })
+
+    test('the reasons the database gives for a refused sale are the ones that have words', () => {
+      const sql = readFileSync(new URL('../../supabase/migrations/20261214150000_reseller_sales.sql', import.meta.url), 'utf8')
+      const hints = [...sql.matchAll(/hint = '([a-z_]+)'/g)].map((m) => m[1]).sort()
+      assert.deepEqual(hints, ['not_reseller', 'self_sale'])
+      const action = readFileSync(new URL('../../app/(app)/visits/actions.ts', import.meta.url), 'utf8')
+      for (const hint of hints) assert.match(action, new RegExp(`${hint}:`), hint)
+    })
+  })
+
   test('each refusal comes back in its words', async () => {
     for (const hint of Object.keys(REWARD_REFUSALS)) {
       state.rpc.save_visit_with_reward = () => ({ data: null, error: { code: '23514', hint, message: 'raw' } })

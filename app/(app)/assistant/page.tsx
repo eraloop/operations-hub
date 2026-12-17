@@ -16,6 +16,7 @@ import { createSessionClient } from '@/lib/supabase/session'
 import { formatDateTime } from '@/lib/time'
 
 import { AssistantForm } from './_components/assistant-form'
+import { isManager } from '@/lib/roles'
 
 export const metadata: Metadata = { title: 'Assistant' }
 
@@ -43,7 +44,7 @@ const OUTCOMES: Record<string, { label: string; variant: 'secondary' | 'outline'
 
 async function AssistantContent() {
   const user = await requireStaff()
-  const owner = user.role === 'owner'
+  const owner = isManager(user.role)
   const supabase = await createSessionClient(user.business.id)
   const [settings, overview, turnsResult] = await Promise.all([
     getBusinessSettings(supabase),

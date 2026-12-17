@@ -10,6 +10,7 @@ import { fail, invalid, ok, type ActionResult } from '@/lib/forms'
 import { normalizePhone } from '@/lib/phone'
 import { notifyAppointment } from '@/lib/server/appointment-notify'
 import { requestDeposit, siteOrigin } from '@/lib/server/deposits'
+import { captureInviteFromCookie, contactIdOfAppointment } from '@/lib/server/invites'
 import { requestOrigin } from '@/lib/server/origin'
 import { supabaseAdmin } from '@/lib/server/supabase-admin'
 
@@ -40,6 +41,7 @@ export interface PublicBookingCatalog {
   whatsappNumber: string | null
   categories: { id: string; name: string; description: string | null }[]
   services: PublicBookingService[]
+  stylists: { id: string; name: string }[]
 }
 
 export interface PublicSlot {
@@ -58,9 +60,17 @@ const cleanSlug = (slug: string) => {
 export async function loadPublicBookingCatalog(slug: string): Promise<PublicBookingCatalog | null> {
   const clean = cleanSlug(slug)
   if (!clean) return null
-  const { data, error } = await supabaseAdmin().rpc('public_booking_catalog', { p_slug: clean })
+  const [{ data, error }, stylistsRes] = await Promise.all([
+    supabaseAdmin().rpc('public_booking_catalog', { p_slug: clean }),
+    supabaseAdmin().rpc('public_booking_stylists', { p_slug: clean }),
+  ])
   if (error || !data || typeof data !== 'object' || Array.isArray(data)) return null
   const o = data as Record<string, unknown>
+  const stylists = Array.isArray(stylistsRes.data)
+    ? (stylistsRes.data as { id?: unknown; name?: unknown }[]).flatMap((s) =>
+        typeof s?.id === 'string' && typeof s?.name === 'string' ? [{ id: s.id, name: s.name }] : [],
+      )
+    : []
   return {
     businessId: String(o.business_id ?? ''),
     businessName: String(o.business_name ?? 'Business'),
@@ -76,6 +86,7 @@ export async function loadPublicBookingCatalog(slug: string): Promise<PublicBook
     services: Array.isArray(o.services)
       ? (o.services as PublicBookingService[]).map((s) => ({ ...s, image_urls: Array.isArray(s.image_urls) ? s.image_urls : [] }))
       : [],
+    stylists,
   }
 }
 
@@ -84,6 +95,7 @@ const slotsSchema = z.object({
   from: z.iso.date(),
   days: z.number().int().min(1).max(31),
   durationMins: z.number().int().min(5).max(480).nullable(),
+  stylistId: z.uuid().nullable().optional(),
 })
 
 export async function loadPublicBookingSlotsAction(input: z.input<typeof slotsSchema>): Promise<PublicSlot[]> {
@@ -95,7 +107,8 @@ export async function loadPublicBookingSlotsAction(input: z.input<typeof slotsSc
     p_slug: slug,
     p_from: parsed.data.from,
     p_days: parsed.data.days,
-    p_duration_mins: parsed.data.durationMins,
+    p_duration_mins: parsed.data.durationMins ?? undefined,
+    p_stylist_id: parsed.data.stylistId ?? undefined,
   })
   if (error) {
     console.error('[book] could not load slots', { slug, error })
@@ -107,6 +120,7 @@ export async function loadPublicBookingSlotsAction(input: z.input<typeof slotsSc
 const bookingSchema = z.object({
   slug: z.string().trim().min(2).max(64),
   serviceId: z.uuid().nullable(),
+  stylistId: z.uuid().nullable().optional(),
   slotStart: z.iso.datetime({ offset: true }),
   fullName: z.string().trim().min(1, 'Enter your name').max(160, 'At most 160 characters'),
   phone: z.string().trim().min(1, 'Enter your phone / WhatsApp number').max(40),
@@ -127,6 +141,7 @@ export interface PublicBookingResult {
   startTime: string
   endTime: string
   serviceName: string | null
+  stylist: string | null
   quotedPrice: number | null
   depositAmount: number | null
   depositInstructions: string | null
@@ -164,11 +179,12 @@ export async function submitPublicBookingAction(input: PublicBookingInput): Prom
     p_full_name: parsed.data.fullName,
     p_phone_e164: phone.e164,
     p_slot_start: parsed.data.slotStart,
-    p_service_id: parsed.data.serviceId,
-    p_email: parsed.data.email || null,
-    p_notes: parsed.data.notes || null,
+    p_service_id: parsed.data.serviceId ?? undefined,
+    p_email: parsed.data.email || undefined,
+    p_notes: parsed.data.notes || undefined,
     p_marketing_opt_in: parsed.data.marketingOptIn,
-    p_source: parsed.data.source || null,
+    p_source: parsed.data.source || undefined,
+    p_stylist_id: parsed.data.stylistId ?? undefined,
   })
 
   if (error) {
@@ -191,6 +207,12 @@ export async function submitPublicBookingAction(input: PublicBookingInput): Prom
   const out = typeof data === 'object' && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : {}
   const appointmentId = String(out.appointment_id ?? '')
   const status = out.status === 'confirmed' ? 'confirmed' : 'pending'
+
+  // Who brought them, when they came through a friend's link (a new person only; never blocks the booking).
+  if (appointmentId) {
+    const contactId = await contactIdOfAppointment(appointmentId).catch(() => null)
+    if (contactId) await captureInviteFromCookie(catalog.businessId, contactId, 'booking')
+  }
 
   // WhatsApp confirmation (template outside the 24h window, short text inside). Never throws.
   if (appointmentId && status === 'confirmed') {
@@ -215,6 +237,7 @@ export async function submitPublicBookingAction(input: PublicBookingInput): Prom
     startTime: String(out.start_time ?? parsed.data.slotStart),
     endTime: String(out.end_time ?? parsed.data.slotStart),
     serviceName: typeof out.service_name === 'string' ? out.service_name : null,
+    stylist: typeof out.stylist === 'string' ? out.stylist : null,
     quotedPrice: typeof out.quoted_price === 'number' ? out.quoted_price : null,
     depositAmount,
     depositInstructions: typeof out.deposit_instructions === 'string' ? out.deposit_instructions : null,

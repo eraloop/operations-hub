@@ -11,16 +11,18 @@ import { Spinner } from '@/components/ui/spinner'
 import { formatTimeOfDay } from '@/lib/time'
 
 import { saveAvailability, type RuleInput } from '../actions'
+import { useT } from '@/components/lang-provider'
+import { msg } from '@/lib/i18n'
 
 /** Display order: Monday first; values are availability_rules.day_of_week (0 = Sunday). */
 const DAYS: { value: number; label: string; hoursKey: string }[] = [
-  { value: 1, label: 'Monday', hoursKey: 'mon' },
-  { value: 2, label: 'Tuesday', hoursKey: 'tue' },
-  { value: 3, label: 'Wednesday', hoursKey: 'wed' },
-  { value: 4, label: 'Thursday', hoursKey: 'thu' },
-  { value: 5, label: 'Friday', hoursKey: 'fri' },
-  { value: 6, label: 'Saturday', hoursKey: 'sat' },
-  { value: 0, label: 'Sunday', hoursKey: 'sun' },
+  { value: 1, label: msg('Monday'), hoursKey: 'mon' },
+  { value: 2, label: msg('Tuesday'), hoursKey: 'tue' },
+  { value: 3, label: msg('Wednesday'), hoursKey: 'wed' },
+  { value: 4, label: msg('Thursday'), hoursKey: 'thu' },
+  { value: 5, label: msg('Friday'), hoursKey: 'fri' },
+  { value: 6, label: msg('Saturday'), hoursKey: 'sat' },
+  { value: 0, label: msg('Sunday'), hoursKey: 'sun' },
 ]
 const SLOTS = [15, 20, 30, 45, 60, 90, 120]
 const BUFFERS = [0, 5, 10, 15, 20, 30]
@@ -40,6 +42,8 @@ export function AvailabilityEditor({
   /** business_settings.business_hours (Settings): { mon: [{ open, close }], … } */
   openingHours: Record<string, { open: string; close: string }[] | undefined>
 }) {
+  const { t } = useT()
+
   const [windows, setWindows] = useState<Window[]>(() =>
     rules.map((r) => keyed({ dayOfWeek: r.day_of_week, start: formatTimeOfDay(r.start_time), end: formatTimeOfDay(r.end_time), slotMins: r.slot_duration_mins, bufferMins: r.buffer_mins })),
   )
@@ -56,11 +60,11 @@ export function AvailabilityEditor({
     const bufferMins = windows[0]?.bufferMins ?? 0
     const copied = DAYS.flatMap((day) => (openingHours[day.hoursKey] ?? []).map((range) => keyed({ dayOfWeek: day.value, start: range.open, end: range.close, slotMins, bufferMins })))
     if (copied.length === 0) {
-      toast.error('No opening hours yet: set them in Settings → Business.')
+      toast.error(t('No opening hours yet: set them in Settings → Business.'))
       return
     }
     setWindows(copied)
-    toast.success('Opening hours copied. Check slot lengths, then save.')
+    toast.success(t('Opening hours copied. Check slot lengths, then save.'))
   }
 
   function save() {
@@ -85,30 +89,29 @@ export function AvailabilityEditor({
           const dayWindows = windows.filter((w) => w.dayOfWeek === day.value)
           return (
             <div key={day.value} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-start">
-              <div className="w-28 shrink-0 pt-1.5 text-sm font-medium">{day.label}</div>
+              <div className="w-28 shrink-0 pt-1.5 text-sm font-medium">{t(day.label)}</div>
               <div className="flex flex-1 flex-col gap-2">
-                {dayWindows.length === 0 ? <p className="pt-1.5 text-sm text-muted-foreground">No bookings</p> : null}
+                {dayWindows.length === 0 ? <p className="pt-1.5 text-sm text-muted-foreground">{t('No bookings')}</p> : null}
                 {dayWindows.map((w) => (
                   <div key={w.key} className="flex flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Input type="time" value={w.start} onChange={(e) => update(w.key, { start: e.target.value })} aria-label={`${day.label} from`} className="w-28" />
-                      <span className="text-sm text-muted-foreground">to</span>
-                      <Input type="time" value={w.end} onChange={(e) => update(w.key, { end: e.target.value })} aria-label={`${day.label} until`} className="w-28" />
-                      <NativeSelect value={String(w.slotMins)} onChange={(e) => update(w.key, { slotMins: Number(e.target.value) })} aria-label={`${day.label} slot length`} className="w-32">
+                      <Input type="time" value={w.start} onChange={(e) => update(w.key, { start: e.target.value })} aria-label={t('{label} from', { label: t(day.label) })} className="w-28" />
+                      <span className="text-sm text-muted-foreground">{t('to')}</span>
+                      <Input type="time" value={w.end} onChange={(e) => update(w.key, { end: e.target.value })} aria-label={t('{label} until', { label: t(day.label) })} className="w-28" />
+                      <NativeSelect value={String(w.slotMins)} onChange={(e) => update(w.key, { slotMins: Number(e.target.value) })} aria-label={t('{label} slot length', { label: t(day.label) })} className="w-32">
                         {(SLOTS.includes(w.slotMins) ? SLOTS : [...SLOTS, w.slotMins].sort((a, b) => a - b)).map((minutes) => (
                           <NativeSelectOption key={minutes} value={String(minutes)}>
-                            {minutes} min slots
-                          </NativeSelectOption>
+                            {t('{minutes} min slots', { minutes })}</NativeSelectOption>
                         ))}
                       </NativeSelect>
-                      <NativeSelect value={String(w.bufferMins)} onChange={(e) => update(w.key, { bufferMins: Number(e.target.value) })} aria-label={`${day.label} buffer`} className="w-32">
+                      <NativeSelect value={String(w.bufferMins)} onChange={(e) => update(w.key, { bufferMins: Number(e.target.value) })} aria-label={t('{label} buffer', { label: t(day.label) })} className="w-32">
                         {(BUFFERS.includes(w.bufferMins) ? BUFFERS : [...BUFFERS, w.bufferMins].sort((a, b) => a - b)).map((minutes) => (
                           <NativeSelectOption key={minutes} value={String(minutes)}>
-                            {minutes ? `${minutes} min gap` : 'No gap'}
+                            {minutes ? t('{minutes} min gap', { minutes }) : t('No gap')}
                           </NativeSelectOption>
                         ))}
                       </NativeSelect>
-                      <Button variant="ghost" size="icon-sm" onClick={() => setWindows((current) => current.filter((x) => x.key !== w.key))} aria-label={`Remove ${day.label} ${w.start}–${w.end}`}>
+                      <Button variant="ghost" size="icon-sm" onClick={() => setWindows((current) => current.filter((x) => x.key !== w.key))} aria-label={t('Remove {label} {start}–{end}', { label: t(day.label), start: w.start, end: w.end })}>
                         <Trash2Icon />
                       </Button>
                     </div>
@@ -117,22 +120,16 @@ export function AvailabilityEditor({
                 ))}
               </div>
               <Button variant="ghost" size="sm" onClick={() => add(day.value)} className="self-start">
-                <PlusIcon />
-                Add hours
-              </Button>
+                <PlusIcon />{t('Add hours')}</Button>
             </div>
           )
         })}
       </div>
       <div className="flex flex-wrap justify-between gap-2">
         <Button variant="outline" onClick={copyOpeningHours} disabled={pending}>
-          <CopyIcon />
-          Copy opening hours
-        </Button>
+          <CopyIcon />{t('Copy opening hours')}</Button>
         <Button onClick={save} disabled={pending}>
-          {pending ? <Spinner /> : null}
-          Save booking hours
-        </Button>
+          {pending ? <Spinner /> : null}{t('Save booking hours')}</Button>
       </div>
     </div>
   )

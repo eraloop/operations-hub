@@ -4,15 +4,16 @@
  * what the team sees. Client-safe.
  */
 import type { CustomerLanguage } from '@/lib/customer-language.mjs'
+import { msg } from '@/lib/i18n'
 
 export const PARTS_OF_DAY = ['any', 'morning', 'afternoon', 'evening'] as const
 export type PartOfDay = (typeof PARTS_OF_DAY)[number]
 
 export const PART_LABELS: Record<PartOfDay, string> = {
-  any: 'Any time',
-  morning: 'Morning (before 12:00)',
-  afternoon: 'Afternoon (12:00 to 17:00)',
-  evening: 'Evening (from 17:00)',
+  any: msg('Any time'),
+  morning: msg('Morning (before 12:00)'),
+  afternoon: msg('Afternoon (12:00 to 17:00)'),
+  evening: msg('Evening (from 17:00)'),
 }
 
 /** Whether a local time ("HH:MM" or minutes after midnight) is in the part of the day. */

@@ -13,6 +13,7 @@ import { getTagCounts } from '@/lib/data/contacts'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { TagActions } from './tag-actions'
+import { T } from '@/components/lang-provider'
 
 export const metadata: Metadata = { title: 'Tags' }
 
@@ -20,13 +21,12 @@ export default function TagsPage() {
   return (
     <>
       <PageHeader
+        translated
         title="Tags"
         description="Segments used to target campaigns. Renaming onto an existing tag merges the two."
         actions={
           <Button variant="ghost" nativeButton={false} render={<Link href="/contacts" />}>
-            <ArrowLeftIcon />
-            Contacts
-          </Button>
+            <ArrowLeftIcon /><T>Contacts</T></Button>
         }
       />
       <PageBody>
@@ -48,8 +48,8 @@ async function TagsTable() {
           <EmptyMedia variant="icon">
             <TagsIcon />
           </EmptyMedia>
-          <EmptyTitle>No tags yet</EmptyTitle>
-          <EmptyDescription>Add tags such as VIP or Regular to contacts, or import them from a CSV.</EmptyDescription>
+          <EmptyTitle><T>No tags yet</T></EmptyTitle>
+          <EmptyDescription><T>Add tags such as VIP or Regular to contacts, or import them from a CSV.</T></EmptyDescription>
         </EmptyHeader>
       </Empty>
     )
@@ -59,8 +59,8 @@ async function TagsTable() {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Tag</TableHead>
-            <TableHead className="text-right">Contacts</TableHead>
+            <TableHead><T>Tag</T></TableHead>
+            <TableHead className="text-right"><T>Contacts</T></TableHead>
             <TableHead className="w-48" />
           </TableRow>
         </TableHeader>

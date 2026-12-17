@@ -4,6 +4,8 @@ import { Suspense } from 'react'
 
 import { ConnectionCheckCard } from '@/components/connection-check'
 import { CustomerAppCard } from '@/components/customer-app-card'
+import { BusinessKindCard } from '@/components/business-kind-card'
+import { DailySummaryCard, type SummaryWhatsapp } from '@/components/daily-summary-card'
 import { BrandingForm } from '@/components/branding-form'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { SocialCard } from '@/components/social-card'
@@ -19,6 +21,8 @@ import { customerLanguage } from '@/lib/customer-language.mjs'
 import { parseNumbers } from '@/lib/customers/numbers'
 import { acceptedTerms } from '@/lib/legal/version'
 import { getBusinessSettings } from '@/lib/data/settings'
+import { summaryWord } from '@/lib/summary/whatsapp'
+import { readKind } from '@/lib/business/kind'
 import type { ConnectionReport } from '@/lib/meta/health'
 import { readBranding } from '@/lib/server/branding'
 import { getChannelOAuthAvailability } from '@/lib/server/channel-credentials'
@@ -44,8 +48,12 @@ import {
   runConnectionCheck,
   saveBranding,
   saveCustomerApp,
+  saveBusinessKind,
+  saveDailySummary,
+  saveSummaryWhatsapp,
 } from './actions'
 import { readBusinessHours } from './hours'
+import { isManager } from '@/lib/roles'
 
 export const metadata: Metadata = { title: 'Settings' }
 
@@ -71,8 +79,10 @@ export default function SettingsPage({ searchParams }: PageProps<'/settings'>) {
 async function SettingsContent({ searchParams }: { searchParams: PageProps<'/settings'>['searchParams'] }) {
   const user = await requireStaff()
   const isOwner = user.role === 'owner'
+  // A manager changes how the business runs; the connections, the morning summary and the terms are the owner's.
+  const canManage = isManager(user.role)
   const supabase = await createSupabaseServerClient()
-  const [settings, logins, oauthApps, params, origin, branding, numbers] = await Promise.all([
+  const [settings, logins, oauthApps, params, origin, branding, numbers, summaryTemplates, summaryNumber] = await Promise.all([
     getBusinessSettings(supabase),
     isOwner ? getLoginConfigs() : null,
     isOwner ? getChannelOAuthAvailability() : Promise.resolve({ tiktok: false, linkedin: false, instagram: false }),
@@ -81,8 +91,31 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
     readBranding(user.business.id),
     // How customers take up their app: a failed count shows nothing (it is only a count).
     supabase.rpc('customer_app_numbers').then(({ data }) => parseNumbers(data), () => null),
+    // The morning summary's WhatsApp message at Meta (only the owner sees anything of it).
+    supabase.from('whatsapp_templates').select('status, language').eq('name', 'hub_owner_summary').neq('status', 'deleted').limit(10),
+    // (only the owner can read it: for the team there is nothing here)
+    isOwner ? supabase.from('owner_summary_whatsapp').select('phone_e164, enabled, verified_at').maybeSingle() : Promise.resolve({ data: null }),
   ])
   const whatsapp = toConnection(settings)
+  // (the message in the language the business writes to its customers in: that is the one that is sent)
+  const summaryStatuses = (summaryTemplates.data ?? []).filter((t) => t.language === settings.customer_language).map((t) => t.status)
+  const summaryWhatsapp: SummaryWhatsapp = {
+    number: summaryNumber.data?.phone_e164 ?? null,
+    on: summaryNumber.data?.enabled ?? false,
+    verified: summaryNumber.data?.verified_at != null,
+    // (the business's number is also used in the WhatsApp Business app: that chat shows there too)
+    mirrored: settings.whatsapp_on_business_app === true,
+    connected: Boolean(settings.whatsapp_phone_number_id),
+    businessNumber: settings.whatsapp_phone_number_id ? settings.whatsapp_display_phone_number : null,
+    template: summaryStatuses.includes('approved')
+      ? 'approved'
+      : summaryStatuses.some((s) => s === 'pending' || s === 'in_appeal')
+        ? 'pending'
+        : summaryStatuses.length > 0
+          ? 'rejected'
+          : 'none',
+    word: summaryWord(customerLanguage(settings.customer_language)),
+  }
   const connected = toSocialConnection(settings)
   const social = isOwner && (connected.toChoose || connected.pages.length > 1) ? connected : withoutIds(connected)
   const signup = logins?.whatsapp ?? null
@@ -120,16 +153,22 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
         </Alert>
       ) : null}
 
-      {!isOwner ? (
+      {!canManage ? (
         <Alert>
           <AlertTitle>Read-only</AlertTitle>
-          <AlertDescription>Only the business owner can change these settings.</AlertDescription>
+          <AlertDescription>Only the business owner or a manager can change these settings.</AlertDescription>
+        </Alert>
+      ) : !isOwner ? (
+        <Alert>
+          <AlertTitle>As a manager</AlertTitle>
+          <AlertDescription>You can change how the business runs. The connections, the morning summary and the terms are the owner&apos;s.</AlertDescription>
         </Alert>
       ) : null}
 
       <TabsContent keepMounted value="business" className="grid max-w-3xl gap-6">
         <BusinessProfileForm
-          disabled={!isOwner}
+          disabled={!canManage}
+          owner={isOwner}
           timezones={Intl.supportedValuesOf('timeZone')}
           countries={countryOptions()}
           initial={{
@@ -145,7 +184,7 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
           <BrandingForm
             businessId={user.business.id}
             initial={branding.branding ?? { primary: null, accent: null, logoUrl: null }}
-            canEdit={isOwner}
+            canEdit={canManage}
             save={saveBranding}
           />
         ) : (
@@ -154,10 +193,12 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
             <AlertDescription>They are kept, but they cannot be changed from this page right now. Reload the page in a minute.</AlertDescription>
           </Alert>
         )}
-        <CustomerAppCard url={`${origin}/c/${settings.app_key}`} enabled={settings.customer_app_enabled} canEdit={isOwner} save={saveCustomerApp} numbers={numbers} />
-        <BusinessHoursForm disabled={!isOwner} initial={readBusinessHours(settings.business_hours)} />
+        <CustomerAppCard url={`${origin}/c/${settings.app_key}`} enabled={settings.customer_app_enabled} canEdit={canManage} save={saveCustomerApp} numbers={numbers} />
+        <BusinessKindCard kind={readKind(settings.business_kind)} canEdit={canManage} save={saveBusinessKind} onlineBooking={settings.web_booking_enabled} />
+        <DailySummaryCard enabled={settings.daily_summary_enabled} canEdit={isOwner} save={saveDailySummary} whatsapp={summaryWhatsapp} saveWhatsapp={saveSummaryWhatsapp} />
+        <BusinessHoursForm disabled={!canManage} initial={readBusinessHours(settings.business_hours)} />
         <WelcomeFlowForm
-          disabled={!isOwner}
+          disabled={!canManage}
           initial={{
             enabled: settings.welcome_flow_enabled,
             message: settings.welcome_message ?? '',
@@ -180,7 +221,7 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
           </CardFooter>
         </Card>
         <GrowthSettingsForm
-          disabled={!isOwner}
+          disabled={!canManage}
           initial={{
             googleReviewUrl: settings.google_review_url ?? '',
             blogCtaEnabled: settings.blog_cta_enabled,

@@ -1,9 +1,12 @@
 'use client'
 
-import { ChevronsUpDownIcon, FileTextIcon, KeyRoundIcon, LifeBuoyIcon, LogOutIcon, ShieldCheckIcon } from 'lucide-react'
+import { ChevronsUpDownIcon, FileTextIcon, KeyRoundIcon, LanguagesIcon, LifeBuoyIcon, LogOutIcon, ShieldCheckIcon } from 'lucide-react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 
 import { endSession } from '@/app/(auth)/actions'
+import { chooseLanguage, useT } from '@/components/lang-provider'
+import { LANG_NAMES, msg, type Lang } from '@/lib/i18n'
 import { LEGAL_PATHS } from '@/lib/legal/version'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
@@ -17,7 +20,15 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 
-export function NavUserMenu({ email, role }: { email: string; role: 'owner' | 'staff' | 'platform admin' }) {
+/** The role as it is said under the email (the words are translated where they are shown). */
+const ROLE_WORDS = { owner: msg('Owner'), manager: msg('Manager'), staff: msg('Staff'), 'platform admin': msg('platform admin') } as const
+
+/** `switchable`: the screens around it can be shown in French (the platform's own cannot yet). */
+export function NavUserMenu({ email, role, switchable = false }: { email: string; role: 'owner' | 'manager' | 'staff' | 'platform admin'; switchable?: boolean }) {
+  const { t, lang } = useT()
+  const router = useRouter()
+  // The other language is the one offered, named in itself.
+  const other: Lang = lang === 'fr' ? 'en' : 'fr'
   const initials = email.slice(0, 2).toUpperCase()
   return (
     <SidebarMenu>
@@ -29,7 +40,7 @@ export function NavUserMenu({ email, role }: { email: string; role: 'owner' | 's
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{email}</span>
-              <span className="truncate text-xs opacity-70 first-letter:uppercase">{role}</span>
+              <span className="truncate text-xs opacity-70 first-letter:uppercase">{t(ROLE_WORDS[role])}</span>
             </div>
             <ChevronsUpDownIcon className="ml-auto size-4" />
           </DropdownMenuTrigger>
@@ -40,22 +51,31 @@ export function NavUserMenu({ email, role }: { email: string; role: 'owner' | 's
             <DropdownMenuSeparator />
             <DropdownMenuItem render={<Link href="/account/password" />}>
               <KeyRoundIcon />
-              Change password
+              {t('Change password')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem render={<Link href={LEGAL_PATHS.contact} target="_blank" />}>
               <LifeBuoyIcon />
-              Help and contact
+              {t('Help and contact')}
             </DropdownMenuItem>
             <DropdownMenuItem render={<Link href={LEGAL_PATHS.privacy} target="_blank" />}>
               <ShieldCheckIcon />
-              Privacy policy
+              {t('Privacy policy')}
             </DropdownMenuItem>
             <DropdownMenuItem render={<Link href={LEGAL_PATHS.terms} target="_blank" />}>
               <FileTextIcon />
-              Terms of service
+              {t('Terms of service')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            {switchable ? (
+              <>
+                <DropdownMenuItem onClick={() => chooseLanguage(other, () => router.refresh())}>
+                  <LanguagesIcon />
+                  {LANG_NAMES[other]}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
             <DropdownMenuItem
               onClick={() =>
                 void endSession().finally(() => {
@@ -67,7 +87,7 @@ export function NavUserMenu({ email, role }: { email: string; role: 'owner' | 's
               }
             >
               <LogOutIcon />
-              Sign out
+              {t('Sign out')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

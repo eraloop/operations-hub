@@ -63,11 +63,13 @@ export function shiftAnchor(view: CalendarView, anchor: string, direction: -1 | 
   return fromUtc(Date.UTC(y, m - 1 + direction, 1))
 }
 
-const format = (date: string, options: Intl.DateTimeFormatOptions, locale = LOCALE) =>
+const formatDay = (date: string, options: Intl.DateTimeFormatOptions, locale = LOCALE) =>
   new Date(toUtc(date)).toLocaleDateString(locale, { timeZone: 'UTC', ...options })
 
 /** "Monday 7 December 2026", "7 – 13 December 2026", "30 November – 6 December 2026", "December 2026". */
-export function rangeTitle(view: CalendarView, anchor: string): string {
+export function rangeTitle(view: CalendarView, anchor: string, language: CustomerLanguage = 'en'): string {
+  const locale = LANGUAGE_LOCALES[language]
+  const format = (date: string, options: Intl.DateTimeFormatOptions) => formatDay(date, options, locale)
   if (view === 'month') return format(anchor, { month: 'long', year: 'numeric' })
   if (view === 'day') return `${format(anchor, { weekday: 'long' })} ${format(anchor, { day: 'numeric', month: 'long', year: 'numeric' })}`
   const { start } = calendarRange('week', anchor)
@@ -79,7 +81,7 @@ export function rangeTitle(view: CalendarView, anchor: string): string {
 }
 
 /** { weekday: "Mon", day: "7" } for column headers. */
-export const dayHeading = (date: string) => ({ weekday: format(date, { weekday: 'short' }), day: String(Number(date.slice(8, 10))) })
+export const dayHeading = (date: string, language: CustomerLanguage = 'en') => ({ weekday: formatDay(date, { weekday: 'short' }, LANGUAGE_LOCALES[language]), day: String(Number(date.slice(8, 10))) })
 
 /** "4", or "1er" for the first of the month in French. */
 const dayOfMonth = (date: string, language: CustomerLanguage) => {
@@ -93,13 +95,13 @@ const dayOfMonth = (date: string, language: CustomerLanguage) => {
  */
 export function longDay(date: string, language: CustomerLanguage = 'en'): string {
   const locale = LANGUAGE_LOCALES[language]
-  return `${format(date, { weekday: 'long' }, locale)} ${dayOfMonth(date, language)} ${format(date, { month: 'long' }, locale)}`
+  return `${formatDay(date, { weekday: 'long' }, locale)} ${dayOfMonth(date, language)} ${formatDay(date, { month: 'long' }, locale)}`
 }
 
 /** "Mon 7 Dec", "lun. 7 déc." (fits a 24-character WhatsApp list row). */
 export function shortDay(date: string, language: CustomerLanguage = 'en'): string {
   const locale = LANGUAGE_LOCALES[language]
-  return `${format(date, { weekday: 'short' }, locale)} ${dayOfMonth(date, language)} ${format(date, { month: 'short' }, locale)}`
+  return `${formatDay(date, { weekday: 'short' }, locale)} ${dayOfMonth(date, language)} ${formatDay(date, { month: 'short' }, locale)}`
 }
 
 export interface LocalTime {

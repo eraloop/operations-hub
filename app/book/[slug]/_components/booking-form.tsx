@@ -37,6 +37,9 @@ const COPY = {
     chooseService: '1. Choose a service',
     chooseTime: '2. Pick a day and time',
     chooseTimeNoService: '1. Pick a day and time',
+    withWhom: 'With whom (optional)',
+    anyStylist: 'No preference',
+    withStylist: (name: string) => `With ${name}`,
     yourDetails: 'Your details',
     deposit: 'Deposit',
     noTimes: 'No free times in this period.',
@@ -58,6 +61,8 @@ const COPY = {
     donePending: 'Request received!',
     doneConfirmedText: 'We’ve confirmed your appointment. A WhatsApp confirmation is on its way.',
     donePendingText: 'We’ll confirm your appointment shortly on WhatsApp.',
+    doneConfirmedTextNoChat: 'We’ve confirmed your appointment. Keep this page, or add it to your calendar, so you remember the time.',
+    donePendingTextNoChat: 'We’ll confirm your appointment shortly: the team will contact you on the number you gave. Add it to your calendar so you do not forget it.',
     depositTitle: (amount: string) => `Deposit required: ${amount}`,
     depositFallback: 'Please contact us to pay your deposit and secure your booking.',
     payDeposit: 'Pay the deposit now',
@@ -73,6 +78,9 @@ const COPY = {
     chooseService: '1. Choisissez une prestation',
     chooseTime: '2. Choisissez le jour et l’heure',
     chooseTimeNoService: '1. Choisissez le jour et l’heure',
+    withWhom: 'Avec qui (facultatif)',
+    anyStylist: 'Peu importe',
+    withStylist: (name: string) => `Avec ${name}`,
     yourDetails: 'Vos coordonnées',
     deposit: 'Acompte',
     noTimes: 'Aucun créneau libre sur cette période.',
@@ -94,6 +102,8 @@ const COPY = {
     donePending: 'Demande reçue !',
     doneConfirmedText: 'Votre rendez-vous est confirmé. Une confirmation WhatsApp arrive.',
     donePendingText: 'Nous confirmons votre rendez-vous très vite sur WhatsApp.',
+    doneConfirmedTextNoChat: 'Votre rendez-vous est confirmé. Gardez cette page, ou ajoutez-le à votre calendrier, pour vous souvenir de l’heure.',
+    donePendingTextNoChat: 'Nous confirmons votre rendez-vous très vite : l’équipe vous contactera au numéro donné. Ajoutez-le à votre calendrier pour ne pas l’oublier.',
     depositTitle: (amount: string) => `Acompte requis : ${amount}`,
     depositFallback: 'Contactez-nous pour régler votre acompte et garantir votre réservation.',
     payDeposit: 'Payer l’acompte maintenant',
@@ -169,6 +179,7 @@ export function PublicBookingForm({
   const lastDay = addDays(today, catalog.horizonDays)
 
   const [serviceId, setServiceId] = useState<string | null>(preselectedServiceId)
+  const [stylistId, setStylistId] = useState<string | null>(null)
   const [windowStart, setWindowStart] = useState(today)
   const [slots, setSlots] = useState<PublicSlot[] | null>(initialSlots)
   const [selectedDate, setSelectedDate] = useState<string | null>(initialSlots?.[0]?.local_date ?? null)
@@ -188,7 +199,7 @@ export function PublicBookingForm({
 
   const service: PublicBookingService | null = catalog.services.find((s) => s.id === serviceId) ?? null
 
-  function loadSlots(nextServiceId: string | null, from: string) {
+  function loadSlots(nextServiceId: string | null, from: string, nextStylistId: string | null = stylistId) {
     const chosen = catalog.services.find((s) => s.id === nextServiceId) ?? null
     setSelectedSlot(null)
     startLoadingSlots(async () => {
@@ -197,6 +208,7 @@ export function PublicBookingForm({
         from,
         days: WINDOW_DAYS,
         durationMins: chosen?.duration_mins ?? null,
+        stylistId: nextStylistId,
       })
       setWindowStart(from)
       setSlots(found)
@@ -206,7 +218,12 @@ export function PublicBookingForm({
 
   function chooseService(id: string) {
     setServiceId(id)
-    loadSlots(id, today)
+    loadSlots(id, today, stylistId)
+  }
+
+  function chooseStylist(id: string | null) {
+    setStylistId(id)
+    if (!hasServices || serviceId) loadSlots(serviceId, today, id)
   }
 
   const days = (() => {
@@ -225,6 +242,7 @@ export function PublicBookingForm({
       const res = await submitPublicBookingAction({
         slug,
         serviceId,
+        stylistId,
         slotStart: selectedSlot.slot_start,
         fullName,
         phone,
@@ -272,12 +290,13 @@ export function PublicBookingForm({
             <CheckCircle2Icon className="size-8" />
           </div>
           <CardTitle className="text-2xl">{done.status === 'confirmed' ? t.doneConfirmed : t.donePending}</CardTitle>
-          <CardDescription className="text-base">{done.status === 'confirmed' ? t.doneConfirmedText : t.donePendingText}</CardDescription>
+          <CardDescription className="text-base">{done.status === 'confirmed' ? (whatsappDigits ? t.doneConfirmedText : t.doneConfirmedTextNoChat) : whatsappDigits ? t.donePendingText : t.donePendingTextNoChat}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4 pb-8">
           <div className="rounded-lg border bg-muted/30 p-4 text-left text-sm">
             {done.serviceName ? <p className="font-semibold">{done.serviceName}</p> : null}
             <p className="capitalize">{when}</p>
+            {done.stylist ? <p className="text-muted-foreground">{t.withStylist(done.stylist)}</p> : null}
             {done.quotedPrice != null ? <p className="text-muted-foreground">{formatXaf(done.quotedPrice)}</p> : null}
           </div>
           {done.depositAmount && done.depositAmount > 0 ? (
@@ -417,6 +436,38 @@ export function PublicBookingForm({
           <CardTitle>{hasServices ? t.chooseTime : t.chooseTimeNoService}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
+          {catalog.stylists.length > 0 && (!hasServices || serviceId) ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs font-medium text-muted-foreground">{t.withWhom}</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => chooseStylist(null)}
+                  aria-pressed={stylistId === null}
+                  className={cn(
+                    'rounded-full border px-3 py-1 text-xs font-medium transition',
+                    stylistId === null ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:border-primary/50',
+                  )}
+                >
+                  {t.anyStylist}
+                </button>
+                {catalog.stylists.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => chooseStylist(st.id)}
+                    aria-pressed={stylistId === st.id}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-xs font-medium transition',
+                      stylistId === st.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:border-primary/50',
+                    )}
+                  >
+                    {st.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {hasServices && !serviceId ? (
             <p className="text-sm text-muted-foreground">{t.pickServiceFirst}</p>
           ) : loadingSlots || slots === null ? (

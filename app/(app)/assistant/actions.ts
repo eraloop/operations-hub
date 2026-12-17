@@ -21,7 +21,7 @@ const schema = z.object({
 
 /** The owner's settings for the WhatsApp assistant. */
 export async function saveAssistantSettings(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const user = await authorize('owner')
+  const user = await authorize('manager')
   if (isActionResult(user)) return user
   const parsed = schema.safeParse({
     assistant_enabled: formData.get('assistant_enabled') === 'on',
@@ -45,7 +45,7 @@ export async function saveAssistantSettings(_previous: ActionResult | null, form
     .eq('business_id', user.business.id)
     .select('business_id')
   if (error) return fail(error.code === '23514' ? 'One of the values is not accepted.' : error.message)
-  if (!data?.length) return fail('Only the owner can change the assistant.')
+  if (!data?.length) return fail('Only the business owner or a manager can change the assistant.')
   refresh()
   return ok(values.assistant_enabled ? 'Saved. The assistant answers new messages from now on.' : 'Saved. The assistant is off.')
 }

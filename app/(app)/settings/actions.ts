@@ -6,18 +6,19 @@ import { z } from 'zod'
 
 import { authorize, isActionResult, type StaffUser } from '@/lib/auth'
 import { ONE_LINE } from '@/lib/business'
+import { BUSINESS_KINDS, type BusinessKind } from '@/lib/business/kind'
 import { addLanguageKeywords, isCustomerLanguage, LANGUAGE_NAMES, type CustomerLanguage } from '@/lib/customer-language.mjs'
 import { fail, invalid, ok, text, type ActionResult } from '@/lib/forms'
 import { acceptedTerms, TERMS_VERSION } from '@/lib/legal/version'
 import type { ConnectionReport } from '@/lib/meta/health'
 import { SignupError } from '@/lib/meta/login'
-import { isCountryCode } from '@/lib/phone'
+import { isCountryCode, normalizePhone } from '@/lib/phone'
 import { applyBranding, type BrandingInput } from '@/lib/server/branding'
 import { checkConnection } from '@/lib/server/connection-health'
 import { invalidateMetaCredentials, MetaNotConfiguredError } from '@/lib/server/meta'
 import * as social from '@/lib/server/social-connection'
 import { supabaseAdmin } from '@/lib/server/supabase-admin'
-import { disconnect, dismissNotice, finishSetup, submitLanguageTemplates } from '@/lib/server/whatsapp-setup'
+import { disconnect, dismissNotice, finishSetup, submitLanguageTemplates, submitOwnerSummaryTemplate } from '@/lib/server/whatsapp-setup'
 import { connectFromSignup } from '@/lib/server/whatsapp-signup'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import type { Json, TablesUpdate } from '@/lib/supabase/database.types'
@@ -50,7 +51,7 @@ async function updateSettings(user: StaffUser, patch: TablesUpdate<'business_set
 // ---------------------------------------------------------------------------
 
 export async function saveBranding(input: BrandingInput): Promise<ActionResult> {
-  const user = await authorize('owner')
+  const user = await authorize('manager')
   if (isActionResult(user)) return user
   const result = await applyBranding(await createSupabaseServerClient(user.business.id), user.business.id, input)
   if (result.ok) refresh()
@@ -59,10 +60,80 @@ export async function saveBranding(input: BrandingInput): Promise<ActionResult> 
 
 /** Customers may sign in to the business's app (the owner's switch; nothing is sent while it is off). */
 export async function saveCustomerApp(enabled: boolean): Promise<ActionResult> {
-  const user = await authorize('owner')
+  const user = await authorize('manager')
   if (isActionResult(user)) return user
   if (typeof enabled !== 'boolean') return fail('Choose on or off.')
   return updateSettings(user, { customer_app_enabled: enabled })
+}
+
+/** What kind of business this is (the owner chooses; null takes the choice back: everything is shown). */
+export async function saveBusinessKind(kind: BusinessKind | null): Promise<ActionResult> {
+  const user = await authorize('manager')
+  if (isActionResult(user)) return user
+  if (kind !== null && !BUSINESS_KINDS.includes(kind)) return fail('Choose a kind of business.')
+  const result = await updateSettings(user, { business_kind: kind })
+  return result.ok ? ok(kind === null ? 'Everything is shown again.' : 'Saved: the menu now shows what this kind of business needs.') : result
+}
+
+/** The morning email to the owners (the owner's switch). */
+export async function saveDailySummary(enabled: boolean): Promise<ActionResult> {
+  const user = await authorize('owner')
+  if (isActionResult(user)) return user
+  if (typeof enabled !== 'boolean') return fail('Choose on or off.')
+  return updateSettings(user, { daily_summary_enabled: enabled })
+}
+
+const summaryWhatsappSchema = z.object({
+  /** As the owner types it: with the country code, or the business's own country's way of writing it. Empty: none. */
+  number: z.string().trim().max(40),
+  on: z.boolean(),
+})
+
+/**
+ * The morning summary on WhatsApp, to the owner's own number: the number as typed (made whole with the business's country), and the switch.
+ * A new number is not proved until the owner sends MY SUMMARY from it to the business's WhatsApp. Switching it on sends the message
+ * template to Meta for approval, once, for a business connected before it existed.
+ */
+export async function saveSummaryWhatsapp(input: z.input<typeof summaryWhatsappSchema>): Promise<ActionResult<{ e164: string | null }>> {
+  const user = await authorize('owner')
+  if (isActionResult(user)) return user
+  const parsed = summaryWhatsappSchema.safeParse(input)
+  if (!parsed.success) return fail('Write your WhatsApp number, or leave it empty.')
+  const supabase = await createSupabaseServerClient(user.business.id)
+  const { data: settings } = await supabase.from('business_settings').select('default_phone_region, customer_language, whatsapp_phone_number_id').maybeSingle()
+  if (!settings) return fail('Your account is not allowed to change settings.')
+  const businessId = user.business.id
+  // No number: the number goes (and with it the switch).
+  if (!parsed.data.number) {
+    if (parsed.data.on) return fail('Write your WhatsApp number first.', { number: 'Write your number' })
+    const { error } = await supabase.from('owner_summary_whatsapp').delete().eq('business_id', businessId)
+    if (error) return fail('That could not be saved. Try again in a moment.')
+    refresh()
+    return ok('The number is removed.', { e164: null })
+  }
+  const phone = normalizePhone(parsed.data.number, settings.default_phone_region)
+  if (!phone.ok) return fail(phone.error, { number: phone.error })
+  const e164 = phone.e164
+  const { data: there, error: readError } = await supabase.from('owner_summary_whatsapp').select('business_id').eq('business_id', businessId).maybeSingle()
+  if (readError) return fail('That could not be saved. Try again in a moment.')
+  // (a new number is not proved, however the old one was: the database takes the proof away)
+  const saved = there
+    ? await supabase.from('owner_summary_whatsapp').update({ phone_e164: e164, enabled: parsed.data.on }).eq('business_id', businessId).select('business_id')
+    : await supabase.from('owner_summary_whatsapp').insert({ business_id: businessId, phone_e164: e164, enabled: parsed.data.on }).select('business_id')
+  if (saved.error) return fail(saved.error.code === '23514' ? 'That number is not accepted.' : 'That could not be saved. Try again in a moment.')
+  if (!saved.data?.length) return fail('Only the business owner can change this.')
+  if (parsed.data.on && settings.whatsapp_phone_number_id) {
+    const { data: known } = await supabase
+      .from('whatsapp_templates')
+      .select('id')
+      .eq('name', 'hub_owner_summary')
+      .eq('language', settings.customer_language)
+      .neq('status', 'deleted')
+      .limit(1)
+    if (!known?.length) after(() => submitOwnerSummaryTemplate(businessId))
+  }
+  refresh()
+  return ok(parsed.data.on ? 'Saved. The summary goes to this number once it is verified and Meta has approved the message.' : 'Saved.', { e164 })
 }
 
 // ---------------------------------------------------------------------------
@@ -78,7 +149,7 @@ const profileSchema = z.object({
 })
 
 export async function saveBusinessProfile(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const user = await authorize('owner')
+  const user = await authorize('manager')
   if (isActionResult(user)) return user
 
   const parsed = profileSchema.safeParse({
@@ -90,6 +161,8 @@ export async function saveBusinessProfile(_previous: ActionResult | null, formDa
   })
   if (!parsed.success) return invalid(parsed.error)
   const patch: TablesUpdate<'business_settings'> = { ...parsed.data, business_name: parsed.data.business_name || null }
+  // The time zone is the owner's (it says when a day and a month of the books are over): a manager saves the rest, whatever their form held.
+  if (user.role !== 'owner') delete patch.timezone
 
   // A new language for customers: its booking and opt-out words are added, and
   // its standard templates go to Meta (they take over once approved).
@@ -131,7 +204,7 @@ const hoursSchema = z.record(
 )
 
 export async function saveBusinessHours(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const user = await authorize('owner')
+  const user = await authorize('manager')
   if (isActionResult(user)) return user
 
   let hours: unknown
@@ -161,7 +234,7 @@ const welcomeSchema = z
   })
 
 export async function saveWelcomeFlow(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const user = await authorize('owner')
+  const user = await authorize('manager')
   if (isActionResult(user)) return user
 
   const parsed = welcomeSchema.safeParse({
@@ -214,7 +287,7 @@ const growthSchema = z.object({
 })
 
 export async function saveGrowthSettings(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const user = await authorize('owner')
+  const user = await authorize('manager')
   if (isActionResult(user)) return user
   const parsed = growthSchema.safeParse({
     google_review_url: text(formData, 'google_review_url'),

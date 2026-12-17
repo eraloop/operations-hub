@@ -11,6 +11,8 @@ import { MEDIA_LIMIT } from '@/lib/social/rules'
 import { staffClient, type BusinessClient } from '@/lib/supabase/server'
 import { utcToZonedLocal } from '@/lib/time'
 import { CLIENT_PHOTO_BUCKET, isBusinessClientPhotoPath, isClientPhotoPath, PHOTO_KINDS, thumbnailPath } from '@/lib/visits/photos'
+import { msg } from '@/lib/i18n'
+import { getT } from '@/lib/i18n/server'
 
 const uuid = z.uuid()
 
@@ -20,7 +22,6 @@ const addSchema = z.object({
   path: z.string().max(200),
 })
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /** A photo the browser stored in the customer's folder, attached to the visit. */
 export async function addVisitPhoto(input: z.input<typeof addSchema>): Promise<ActionResult<{ id: string }>> {
@@ -28,7 +29,7 @@ export async function addVisitPhoto(input: z.input<typeof addSchema>): Promise<A
   if ('ok' in member) return member
   const supabase: BusinessClient = member
   const parsed = addSchema.safeParse(input)
-  if (!parsed.success) return fail('This photo could not be added.')
+  if (!parsed.success) return fail(msg('This photo could not be added.'))
   const { path } = parsed.data
 
   // A file uploaded for nothing does not stay: one of this business's customer photos that no row holds.
@@ -42,7 +43,7 @@ export async function addVisitPhoto(input: z.input<typeof addSchema>): Promise<A
   if (error || !visit || !isClientPhotoPath(path, supabase.businessId, visit.contact_id)) {
     await discard()
     if (error) return fail(error.message)
-    return fail(visit ? 'This photo could not be added.' : 'This visit is no longer here: reload the page.')
+    return fail(visit ? msg('This photo could not be added.') : msg('This visit is no longer here: reload the page.'))
   }
 
   const { data, error: insertError } = await supabase
@@ -52,10 +53,10 @@ export async function addVisitPhoto(input: z.input<typeof addSchema>): Promise<A
     .single()
   if (insertError) {
     await discard()
-    return fail(insertError.code === '23514' ? 'A visit keeps 12 photos at most: remove one first.' : insertError.message)
+    return fail(insertError.code === '23514' ? msg('A visit keeps 12 photos at most: remove one first.') : insertError.message)
   }
   refresh()
-  return ok(parsed.data.kind === 'before' ? 'Before photo added.' : 'After photo added.', { id: data.id })
+  return ok(parsed.data.kind === 'before' ? msg('Before photo added.') : msg('After photo added.'), { id: data.id })
 }
 
 /**
@@ -86,20 +87,21 @@ async function dropPhotoCopy(supabase: BusinessClient, visitId: string, photoId:
 
 /** Removes a photo and its files. */
 export async function deleteVisitPhoto(photoId: string): Promise<ActionResult> {
+  const { t, tn } = await getT()
   const supabase = await staffClient()
   if ('ok' in supabase) return supabase
   const id = uuid.safeParse(photoId)
-  if (!id.success) return fail('Photo not found.')
+  if (!id.success) return fail(msg('Photo not found.'))
   const { data, error } = await supabase.from('visit_photos').delete().eq('id', id.data).select('id, path, visit_id')
   if (error) return fail(error.message)
   const photo = data?.[0]
-  if (!photo) return fail('Photo not found.')
+  if (!photo) return fail(msg('Photo not found.'))
   const { error: notRemoved } = await supabase.storage.from(CLIENT_PHOTO_BUCKET).remove([photo.path, thumbnailPath(photo.path)])
   // The row is gone; the files go with the customer's folder at the latest.
   if (notRemoved) console.warn('[visits] could not remove a photo file', notRemoved.message)
   const out = await dropPhotoCopy(supabase, photo.visit_id, photo.id)
   refresh()
-  return ok(out > 0 ? `Photo removed. ${plural(out, 'post already out uses', 'posts already out use')} it: take it down there if needed.` : 'Photo removed.')
+  return ok(out > 0 ? `${t('Photo removed.')} ${tn(out, '{n} post already out uses it: take it down there if needed.', '{n} posts already out use it: take them down there if needed.')}` : t('Photo removed.'))
 }
 
 /**
@@ -109,20 +111,21 @@ export async function deleteVisitPhoto(photoId: string): Promise<ActionResult> {
  * the posts already out; the copies go here at once (and by the worker anyway).
  */
 export async function setPhotosShareable(visitId: string, shareable: boolean): Promise<ActionResult> {
+  const { t, tn } = await getT()
   const supabase = await staffClient()
   if ('ok' in supabase) return supabase
   const id = uuid.safeParse(visitId)
-  if (!id.success) return fail('Visit not found.')
+  if (!id.success) return fail(msg('Visit not found.'))
   const postsFrom = async () =>
     (await supabase.from('social_posts').select('id', { count: 'exact', head: true }).eq('source_visit_id', id.data)).count ?? 0
 
   const before = shareable ? 0 : await postsFrom()
   const { data, error } = await supabase.from('visits').update({ photos_shareable: shareable }).eq('id', id.data).select('id')
   if (error) return fail(error.message)
-  if (!data?.length) return fail('Visit not found.')
+  if (!data?.length) return fail(msg('Visit not found.'))
   if (shareable) {
     refresh()
-    return ok('Noted: the customer agrees to share these photos.')
+    return ok(msg('Noted: the customer agrees to share these photos.'))
   }
 
   const folder = visitCopyFolder(supabase.businessId, id.data)
@@ -137,9 +140,9 @@ export async function setPhotosShareable(visitId: string, shareable: boolean): P
   refresh()
   return ok(
     [
-      'Noted: these photos stay private.',
-      deleted > 0 ? `${plural(deleted, 'draft post', 'draft posts')} made from them deleted.` : '',
-      out > 0 ? `${plural(out, 'post already out uses', 'posts already out use')} them: take ${out === 1 ? 'it' : 'them'} down on the platforms (marked in Social).` : '',
+      t('Noted: these photos stay private.'),
+      deleted > 0 ? tn(deleted, '{n} draft post made from them deleted.', '{n} draft posts made from them deleted.') : '',
+      out > 0 ? tn(out, '{n} post already out uses them: take it down on the platforms (marked in Social).', '{n} posts already out use them: take them down on the platforms (marked in Social).') : '',
     ]
       .filter(Boolean)
       .join(' '),
@@ -154,10 +157,11 @@ export async function setPhotosShareable(visitId: string, shareable: boolean): P
  * is published until someone schedules it.
  */
 export async function makePostFromVisit(visitId: string): Promise<ActionResult<{ postId: string }>> {
+  const { t, tn } = await getT()
   const supabase = await staffClient()
   if ('ok' in supabase) return supabase
   const id = uuid.safeParse(visitId)
-  if (!id.success) return fail('Visit not found.')
+  if (!id.success) return fail(msg('Visit not found.'))
 
   const [visitRes, photosRes, settingsRes] = await Promise.all([
     supabase
@@ -170,15 +174,15 @@ export async function makePostFromVisit(visitId: string): Promise<ActionResult<{
   ])
   if (visitRes.error || photosRes.error) return fail((visitRes.error ?? photosRes.error)!.message)
   const visit = visitRes.data
-  if (!visit) return fail('Visit not found.')
+  if (!visit) return fail(msg('Visit not found.'))
   if (!visit.photos_shareable || !visit.photos_shareable_at) {
-    return fail('The customer has not agreed to share these photos: tick the box first, once they say yes.')
+    return fail(msg('The customer has not agreed to share these photos: tick the box first, once they say yes.'))
   }
   const all = photosRes.data ?? []
   const agreedAt = Date.parse(visit.photos_shareable_at)
   const covered = all.filter((photo) => Date.parse(photo.created_at) <= agreedAt)
   if (covered.length === 0) {
-    return fail(all.length > 0 ? 'These photos were added after the customer agreed: ask them again first.' : 'Add a photo first.')
+    return fail(all.length > 0 ? msg('These photos were added after the customer agreed: ask them again first.') : msg('Add a photo first.'))
   }
   const photos = [...covered].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'after' ? -1 : 1)).slice(0, MEDIA_LIMIT)
 
@@ -196,7 +200,7 @@ export async function makePostFromVisit(visitId: string): Promise<ActionResult<{
     const { data: file, error } = await db.storage.from(CLIENT_PHOTO_BUCKET).download(photo.path)
     if (error || !file) {
       await undo()
-      return fail('A photo could not be read. Try again.')
+      return fail(msg('A photo could not be read. Try again.'))
     }
     const path = visitCopyPath(supabase.businessId, visit.id, photo.id)
     // Kept briefly in caches: the copies go when the customer withdraws.
@@ -232,8 +236,8 @@ export async function makePostFromVisit(visitId: string): Promise<ActionResult<{
   refresh()
   return ok(
     covered.length < all.length
-      ? `Draft post made from the photos the customer agreed to (${plural(all.length - covered.length, 'newer photo', 'newer photos')} left out).`
-      : 'Draft post made from the photos.',
+      ? tn(all.length - covered.length, 'Draft post made from the photos the customer agreed to ({n} newer photo left out).', 'Draft post made from the photos the customer agreed to ({n} newer photos left out).')
+      : t('Draft post made from the photos.'),
     { postId: post.id },
   )
 }

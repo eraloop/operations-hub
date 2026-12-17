@@ -11,6 +11,7 @@ import { supabaseBrowser } from '@/lib/supabase/client'
 
 import { SOCIAL_BUCKET, socialObjectPath, visitCopyFolder } from './format'
 import { IMAGE_INPUT_MAX_BYTES, IMAGE_MAX_BYTES, instagramCrop, VIDEO_MAX_BYTES, type MediaFacts } from './rules'
+import { msg } from '@/lib/i18n'
 
 const LONG_SIDE = 2048
 const JPEG_QUALITY = 0.9
@@ -19,6 +20,13 @@ export const ACCEPT_MEDIA = 'image/jpeg,image/png,image/webp,image/heic,image/he
 
 /** A problem to show the user as it is. */
 export class MediaError extends Error {}
+
+/** How a failed upload begins (the reason follows). */
+export const UPLOAD_FAILED = 'The upload failed: '
+
+/** What a photo error says, in the language of the screen (the text is one of the few set here, or one with the reason of the upload after it). */
+export const mediaErrorText = (error: MediaError, t: (text: string, vars?: Record<string, string | number>) => string): string =>
+  error.message.startsWith(UPLOAD_FAILED) ? t('The upload failed: {message}', { message: error.message.slice(UPLOAD_FAILED.length) }) : t(error.message)
 
 export interface PreparedMedia extends MediaFacts {
   blob: Blob
@@ -35,7 +43,7 @@ async function decode(blob: Blob): Promise<ImageBitmap> {
   try {
     return await createImageBitmap(blob)
   } catch {
-    throw new MediaError('This photo could not be opened here. Use a JPEG or PNG file.')
+    throw new MediaError(msg('This photo could not be opened here. Use a JPEG or PNG file.'))
   }
 }
 
@@ -52,19 +60,19 @@ async function encode(
   canvas.width = width
   canvas.height = height
   const context = canvas.getContext('2d')
-  if (!context) throw new MediaError('This browser cannot prepare photos.')
+  if (!context) throw new MediaError(msg('This browser cannot prepare photos.'))
   // Transparent parts of a PNG become white rather than black.
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, width, height)
   context.drawImage(bitmap, area.x, area.y, area.width, area.height, 0, 0, width, height)
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
-  if (!blob) throw new MediaError('This photo could not be converted.')
-  if (blob.size > IMAGE_MAX_BYTES) throw new MediaError('This photo is too large, even compressed.')
+  if (!blob) throw new MediaError(msg('This photo could not be converted.'))
+  if (blob.size > IMAGE_MAX_BYTES) throw new MediaError(msg('This photo is too large, even compressed.'))
   return { blob, width, height }
 }
 
 export async function preparePhoto(file: Blob): Promise<PreparedMedia> {
-  if (file.size > IMAGE_INPUT_MAX_BYTES) throw new MediaError('Photos can be up to 25 MB.')
+  if (file.size > IMAGE_INPUT_MAX_BYTES) throw new MediaError(msg('Photos can be up to 25 MB.'))
   const bitmap = await decode(file)
   try {
     return { kind: 'image', extension: 'jpg', ...(await encode(bitmap)) }
@@ -75,7 +83,7 @@ export async function preparePhoto(file: Blob): Promise<PreparedMedia> {
 
 /** A photo and its small version for lists (long side 320 px, a few kilobytes). */
 export async function preparePhotoAndThumbnail(file: Blob): Promise<{ photo: PreparedMedia; thumbnail: Blob }> {
-  if (file.size > IMAGE_INPUT_MAX_BYTES) throw new MediaError('Photos can be up to 25 MB.')
+  if (file.size > IMAGE_INPUT_MAX_BYTES) throw new MediaError(msg('Photos can be up to 25 MB.'))
   const bitmap = await decode(file)
   try {
     const photo: PreparedMedia = { kind: 'image', extension: 'jpg', ...(await encode(bitmap)) }
@@ -89,7 +97,7 @@ export async function preparePhotoAndThumbnail(file: Blob): Promise<{ photo: Pre
 /** The photo at `url`, cropped (centred) to the nearest shape Instagram accepts. */
 export async function cropForInstagram(url: string): Promise<PreparedMedia> {
   const response = await fetch(url)
-  if (!response.ok) throw new MediaError('The photo could not be loaded for cropping.')
+  if (!response.ok) throw new MediaError(msg('The photo could not be loaded for cropping.'))
   const bitmap = await decode(await response.blob())
   try {
     return { kind: 'image', extension: 'jpg', ...(await encode(bitmap, instagramCrop(bitmap.width, bitmap.height))) }
@@ -102,9 +110,9 @@ const VIDEO_EXTENSIONS: Record<string, 'mp4' | 'mov'> = { 'video/mp4': 'mp4', 'v
 
 export async function prepareVideo(file: File): Promise<PreparedMedia> {
   const extension = VIDEO_EXTENSIONS[file.type] ?? (/\.mov$/i.test(file.name) ? 'mov' : /\.mp4$/i.test(file.name) ? 'mp4' : null)
-  if (!extension) throw new MediaError('Videos must be MP4 or MOV files.')
-  if (file.size > VIDEO_MAX_BYTES) throw new MediaError('Videos can be up to 50 MB.')
-  if (file.size === 0) throw new MediaError('The file is empty.')
+  if (!extension) throw new MediaError(msg('Videos must be MP4 or MOV files.'))
+  if (file.size > VIDEO_MAX_BYTES) throw new MediaError(msg('Videos can be up to 50 MB.'))
+  if (file.size === 0) throw new MediaError(msg('The file is empty.'))
   const src = URL.createObjectURL(file)
   try {
     return { kind: 'video', extension, blob: file, ...(await videoFacts(src)) }

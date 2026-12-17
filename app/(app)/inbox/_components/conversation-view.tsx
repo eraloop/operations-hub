@@ -31,6 +31,7 @@ import { Composer, type ComposerCatalogItem } from './composer'
 import { ContextDrawer } from './context-drawer'
 import { MessageBubble } from './message-bubble'
 import { TemplateDialog } from './template-dialog'
+import { useT } from '@/components/lang-provider'
 
 const MESSAGE_KEYS = MESSAGE_COLUMNS.split(',').map((key) => key.trim()) as (keyof InboxMessage)[]
 
@@ -80,6 +81,8 @@ export function ConversationView({
   /** Shown under the header, e.g. feedback that needs attention (rendered on the server). */
   banner?: React.ReactNode
 }) {
+  const { t, lang } = useT()
+
   const id = initialConversation.id
   const [conversation, setConversation] = useState(initialConversation)
   const [messages, setMessages] = useState(initialMessages)
@@ -116,10 +119,10 @@ export function ConversationView({
         const rows = await fetchLatestMessages(supabaseBrowser(), id, limit)
         setMessages((current) => mergeMessages(current, rows))
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Could not refresh the conversation')
+        toast.error(error instanceof Error ? error.message : t('Could not refresh the conversation'))
       }
     },
-    [id],
+    [id, t],
   )
 
   const markTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -228,7 +231,7 @@ export function ConversationView({
       setMessages((current) => mergeMessages(current, rows))
       setHasOlder(rows.length === MESSAGES_PAGE_SIZE)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not load older messages')
+      toast.error(error instanceof Error ? error.message : t('Could not load older messages'))
     } finally {
       setLoadingOlder(false)
     }
@@ -280,7 +283,7 @@ export function ConversationView({
     <div data-thread className="flex min-h-0 flex-1 overflow-hidden">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-2 border-b px-3 py-2.5 sm:gap-3">
-          <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href="/inbox" />} className="md:hidden" aria-label="Back to conversations">
+          <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href="/inbox" />} className="md:hidden" aria-label={t('Back to conversations')}>
             <ArrowLeftIcon />
           </Button>
           <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-medium">
@@ -304,10 +307,10 @@ export function ConversationView({
               value={conversation.assigned_to ?? ''}
               onChange={(e) => changeAssignee(e.target.value)}
               disabled={assignPending}
-              aria-label="Assign conversation"
+              aria-label={t('Assign conversation')}
               className="hidden w-32 text-xs sm:inline-flex"
             >
-              <NativeSelectOption value="">Unassigned</NativeSelectOption>
+              <NativeSelectOption value="">{t('Unassigned')}</NativeSelectOption>
               {teamMembers.map((member) => (
                 <NativeSelectOption key={member.id} value={member.id}>
                   {member.label}
@@ -322,14 +325,14 @@ export function ConversationView({
               replyWindow.open ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground',
             )}
           >
-            {replyWindow.open ? `Reply window open · ${formatDuration(replyWindow.closesAt! - now)} left` : 'Reply window closed'}
+            {replyWindow.open ? t('Reply window open · {duration} left', { duration: formatDuration(replyWindow.closesAt! - now, t) }) : t('Reply window closed')}
           </Badge>
           {assistantEnabled || conversation.assistant_handover_at ? (
             <AssistantToggle
               conversationId={id}
               handoverAt={conversation.assistant_handover_at}
               pausedUntil={conversation.assistant_paused_until}
-              idle={assistantEnabled ? assistantIdle : 'Assistant off for the business'}
+              idle={assistantEnabled ? assistantIdle : t('Assistant off for the business')}
               now={now}
               timeZone={timeZone}
               onChanged={() => void refreshConversation()}
@@ -337,14 +340,14 @@ export function ConversationView({
           ) : null}
           <span
             className={cn('size-2 shrink-0 rounded-full', status === 'live' ? 'bg-emerald-500' : 'animate-pulse bg-amber-500')}
-            title={status === 'live' ? 'Live' : 'Reconnecting…'}
+            title={status === 'live' ? t('Live') : t('Reconnecting…')}
           />
           <Button
             variant="ghost"
             size="icon-sm"
             onClick={() => void toggleArchived()}
-            aria-label={conversation.is_archived ? 'Move back to the inbox' : 'Archive conversation'}
-            title={conversation.is_archived ? 'Move back to the inbox' : 'Archive'}
+            aria-label={conversation.is_archived ? t('Move back to the inbox') : t('Archive conversation')}
+            title={conversation.is_archived ? t('Move back to the inbox') : t('Archive')}
           >
             {conversation.is_archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
           </Button>
@@ -353,8 +356,8 @@ export function ConversationView({
             size="icon-sm"
             onClick={() => setDrawerOpen((v) => !v)}
             className="hidden lg:inline-flex"
-            aria-label="Toggle client context"
-            title="Client context & team notes"
+            aria-label={t('Toggle client context')}
+            title={t('Client context & team notes')}
           >
             <PanelRightIcon />
           </Button>
@@ -363,8 +366,8 @@ export function ConversationView({
             size="icon-sm"
             onClick={() => setMobileDrawerOpen(true)}
             className="lg:hidden"
-            aria-label="Open client context"
-            title="Client context & team notes"
+            aria-label={t('Open client context')}
+            title={t('Client context & team notes')}
           >
             <PanelRightIcon />
           </Button>
@@ -379,18 +382,18 @@ export function ConversationView({
           }}
           className="min-h-0 flex-1 overflow-y-auto bg-muted/30 px-3 py-4 md:px-6"
           aria-live="polite"
-          aria-label={`Messages with ${conversation.display_name}`}
+          aria-label={t('Messages with {display_name}', { display_name: conversation.display_name })}
           role="log"
         >
           {hasOlder ? (
             <div className="mb-4 flex justify-center">
               <Button variant="outline" size="sm" onClick={() => void loadOlder()} disabled={loadingOlder}>
-                {loadingOlder ? 'Loading…' : 'Load earlier messages'}
+                {loadingOlder ? t('Loading…') : t('Load earlier messages')}
               </Button>
             </div>
           ) : null}
           {messages.length === 0 ? (
-            <p className="mt-10 text-center text-sm text-muted-foreground">No messages yet.</p>
+            <p className="mt-10 text-center text-sm text-muted-foreground">{t('No messages yet.')}</p>
           ) : null}
           <div className="flex flex-col gap-1.5">
             {days.map((day) => (
@@ -433,14 +436,11 @@ export function ConversationView({
           <div className="flex flex-col items-start gap-3 border-t bg-background p-4 sm:flex-row sm:items-center">
             <p className="flex-1 text-sm text-muted-foreground">
               {replyWindow.closesAt
-                ? `The 24-hour reply window closed ${relativeTime(new Date(replyWindow.closesAt).toISOString(), new Date(now))}. `
-                : `${conversation.display_name} has not messaged you yet. `}
-              WhatsApp only delivers approved templates until the customer writes again.
-            </p>
+                ? `${t('The 24-hour reply window closed {when}.', { when: relativeTime(new Date(replyWindow.closesAt).toISOString(), new Date(now), lang) })} `
+                : `${t('{name} has not messaged you yet.', { name: conversation.display_name })} `}
+              {t('WhatsApp only delivers approved templates until the customer writes again.')}</p>
             <Button onClick={() => setTemplatesOpen(true)}>
-              <LayoutTemplateIcon />
-              Choose a template
-            </Button>
+              <LayoutTemplateIcon />{t('Choose a template')}</Button>
           </div>
         )}
       </div>
@@ -467,14 +467,12 @@ export function ConversationView({
                 value={conversation.assigned_to ?? ''}
                 onChange={(e) => changeAssignee(e.target.value)}
                 disabled={assignPending}
-                aria-label="Assign conversation"
+                aria-label={t('Assign conversation')}
                 className="w-full text-xs"
               >
-                <NativeSelectOption value="">Unassigned</NativeSelectOption>
+                <NativeSelectOption value="">{t('Unassigned')}</NativeSelectOption>
                 {teamMembers.map((member) => (
-                  <NativeSelectOption key={member.id} value={member.id}>
-                    Assigned: {member.label}
-                  </NativeSelectOption>
+                  <NativeSelectOption key={member.id} value={member.id}>{t('Assigned: {label}', { label: member.label })}</NativeSelectOption>
                 ))}
               </NativeSelect>
             </div>

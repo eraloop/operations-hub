@@ -2,14 +2,19 @@ import 'server-only'
 
 import { localTime } from '@/lib/appointments/calendar'
 import { contactDisplayName } from '@/lib/data/contacts'
+import { owedByVisit, type VisitOwed } from '@/lib/data/owes'
 import { packagesForCustomers } from '@/lib/data/packages'
 import { rewardsForFloor } from '@/lib/data/rewards'
 import { unitsById } from '@/lib/data/units'
+import { makeTranslator, type Translator } from '@/lib/i18n'
 import { unitSummary } from '@/lib/units/format'
+
+/** The words of the screen (English when none is given). */
+const ENGLISH = makeTranslator('en', null)
 import type { CustomerPackage } from '@/lib/packages/format'
 import type { CheckoutReward } from '@/lib/rewards/checkout'
 import type { ServerClient } from '@/lib/supabase/server'
-import type { VisitItemRow, VisitPaymentMethod, VisitSource, VisitStatus, WinbackOfferRow } from '@/lib/visits/format'
+import { saleIsOver, type VisitItemRow, type VisitPaymentMethod, type VisitSource, type VisitStatus, type WinbackOfferRow } from '@/lib/visits/format'
 import { CLIENT_PHOTO_BUCKET, PHOTO_LINK_SECONDS, thumbnailPath, type PhotoKind, type VisitPhotoView } from '@/lib/visits/photos'
 
 export interface FloorVisit {
@@ -21,6 +26,7 @@ export interface FloorVisit {
   status: VisitStatus
   source: VisitSource
   servedBy: string | null
+  stylistId: string | null
   requestNotes: string | null
   staffNotes: string | null
   intakeAnswers: Record<string, string>
@@ -34,6 +40,8 @@ export interface FloorVisit {
   checkedInAt: string
   startedAt: string | null
   completedAt: string | null
+  /** On the visits screen: a sale finished on an earlier day, which only the owner changes now. */
+  pastSale?: boolean
   items: VisitItemRow[]
   /**
    * An offer the visit can use: the customer's, on an open visit; on a completed
@@ -48,6 +56,14 @@ export interface FloorVisit {
   rewards: CheckoutReward[]
   /** The reward used on this visit. */
   usedReward: CheckoutReward | null
+  /** The reseller who sold it, for the shop. */
+  soldBy: { id: string; name: string } | null
+  /** The Mobile Money payment (through the business's Fapshi account) that paid it. */
+  checkoutPayment: { id: string; amount: number; method: string; reference: string | null } | null
+  /** What the visit left owing (for a reopened visit: what it will owe again once completed); null when it left nothing. */
+  owed: VisitOwed | null
+  /** False when what it left owing could not be read: the checkout then leaves it as it is. */
+  owedKnown: boolean
   /** Checked in before today in the business's time zone and still left open. */
   isFromEarlierDay: boolean
   photos: VisitPhotoView[]
@@ -59,6 +75,8 @@ export interface FloorVisit {
   passport: ClientPassportSummary | null
   /** The booking's deposit, already paid (online or by hand): it comes off what is collected at checkout. */
   depositPaid: { amount: number; online: boolean } | null
+  /** The deposit paid ahead for this visit's booking, whatever the visit's state (what a Mobile Money payment at checkout is less than the bill by). */
+  depositAheadAmount: number
   /** The customer's packages this visit can pay with: active ones, and those already on it. */
   packages: CustomerPackage[]
   /** What packages paid for on this visit (not collected). */
@@ -68,12 +86,12 @@ export interface FloorVisit {
 }
 
 /** The units a set of visit lines sell, in words. */
-async function unitLabelsFor(supabase: ServerClient, items: { product_unit_id: string | null }[]): Promise<Record<string, string>> {
+async function unitLabelsFor(supabase: ServerClient, items: { product_unit_id: string | null }[], words: Pick<Translator, 't'>): Promise<Record<string, string>> {
   const units = await unitsById(
     supabase,
     items.map((i) => i.product_unit_id).filter((id): id is string => Boolean(id)),
   )
-  return Object.fromEntries([...units.entries()].map(([id, unit]) => [id, unitSummary(unit)]))
+  return Object.fromEntries([...units.entries()].map(([id, unit]) => [id, unitSummary(unit, words)]))
 }
 
 export interface ClientPassportSummary {
@@ -135,10 +153,43 @@ function readIntakeAnswers(raw: unknown): Record<string, string> {
   return out
 }
 
+/**
+ * Who sold each visit, for the shop (a reseller): by visit id. Their names are read in a second step. A failure to read it is
+ * not the floor's failure: the visits show without it (and editing one leaves who sold it as it is).
+ */
+async function soldByFor(supabase: ServerClient, visitIds: string[]): Promise<Map<string, { id: string; name: string }>> {
+  if (visitIds.length === 0) return new Map()
+  try {
+    const sold = await supabase.from('attributions').select('visit_id, referrer_id').eq('kind', 'sale').in('visit_id', visitIds)
+    if (sold.error) throw new Error(sold.error.message)
+    const sellerIds = [...new Set((sold.data ?? []).map((a) => a.referrer_id))]
+    if (sellerIds.length === 0) return new Map()
+    const sellers = await supabase.from('contacts').select('id, full_name, whatsapp_profile_name, phone_e164, whatsapp_username').in('id', sellerIds)
+    if (sellers.error) throw new Error(sellers.error.message)
+    const name = new Map((sellers.data ?? []).map((c) => [c.id, contactDisplayName(c)]))
+    return new Map((sold.data ?? []).flatMap((a): [string, { id: string; name: string }][] => (a.visit_id ? [[a.visit_id, { id: a.referrer_id, name: name.get(a.referrer_id) ?? 'A reseller' }]] : [])))
+  } catch (error) {
+    console.error('[visits] could not read who sold', { error: error instanceof Error ? error.message : error })
+    return new Map()
+  }
+}
+
+/** The Mobile Money payments taken at checkout that paid these visits (a failed read shows none: saving a visit finds its payment again). */
+async function checkoutPaymentsFor(supabase: ServerClient, visitIds: string[]): Promise<Map<string, NonNullable<FloorVisit['checkoutPayment']>>> {
+  if (visitIds.length === 0) return new Map()
+  const { data, error } = await supabase.rpc('visit_checkout_payments', { p_visit_ids: visitIds })
+  if (error) {
+    console.error('[visits] could not read the Mobile Money payments', { error: error.message })
+    return new Map()
+  }
+  return new Map((data ?? []).map((row) => [row.visit_id, { id: row.payment_id, amount: row.amount, method: row.method, reference: row.reference }]))
+}
+
 export async function listFloorAndRecentVisits(
   supabase: ServerClient,
   timeZone: string,
   { recentLimit = 25 }: { recentLimit?: number } = {},
+  words: Pick<Translator, 't'> = ENGLISH,
 ): Promise<{
   todayFloor: FloorVisit[]
   unfinishedEarlier: FloorVisit[]
@@ -169,10 +220,10 @@ export async function listFloorAndRecentVisits(
 
   const allRows = [...(openRes.data ?? []), ...(completedRes.data ?? [])]
   const contactIds = [...new Set(allRows.map((r) => r.contact_id))]
-  const unitLabels = await unitLabelsFor(supabase, allRows.flatMap((r) => r.items ?? []))
+  const unitLabels = await unitLabelsFor(supabase, allRows.flatMap((r) => r.items ?? []), words)
   const completedIds = (completedRes.data ?? []).map((r) => r.id)
 
-  const [activeOffersRes, redeemedOffersRes, packagesByContact, floorRewards] = await Promise.all([
+  const [activeOffersRes, redeemedOffersRes, packagesByContact, floorRewards, soldByVisit, paymentsByVisit, owedVisits] = await Promise.all([
     contactIds.length > 0
       ? supabase
           .from('winback_offers')
@@ -187,13 +238,17 @@ export async function listFloorAndRecentVisits(
       : Promise.resolve({ data: [] as WinbackOfferRow[], error: null }),
     packagesForCustomers(supabase, contactIds),
     rewardsForFloor(supabase, contactIds, completedIds, today),
+    soldByFor(supabase, allRows.map((r) => r.id)),
+    checkoutPaymentsFor(supabase, allRows.map((r) => r.id)),
+    owedByVisit(supabase, allRows.map((r) => r.id)),
   ])
 
   // Photos of the visits being served now (the recent ones on this page show none), and each
   // of those customers' last visit and latest after photo.
   const openIds = (openRes.data ?? []).map((r) => r.id)
   const openContactIds = [...new Set((openRes.data ?? []).map((r) => r.contact_id))]
-  const bookingIds = [...new Set((openRes.data ?? []).map((r) => r.appointment_id).filter((id): id is string => Boolean(id)))]
+  // (the completed ones too: a finished visit edited again still has its deposit to take off a payment asked at checkout)
+  const bookingIds = [...new Set([...(openRes.data ?? []), ...(completedRes.data ?? [])].map((r) => r.appointment_id).filter((id): id is string => Boolean(id)))]
   const [photosRes, previousRes, bookingsRes, onlineRes] = await Promise.all([
     openIds.length > 0
       ? supabase.from('visit_photos').select('id, visit_id, kind, path, created_at').in('visit_id', openIds).order('created_at')
@@ -257,6 +312,7 @@ export async function listFloorAndRecentVisits(
       status: row.status,
       source: row.source,
       servedBy: row.served_by,
+      stylistId: row.stylist_id,
       requestNotes: row.request_notes,
       staffNotes: row.staff_notes,
       intakeAnswers: readIntakeAnswers(row.intake_answers),
@@ -270,6 +326,7 @@ export async function listFloorAndRecentVisits(
       checkedInAt: row.checked_in_at,
       startedAt: row.started_at,
       completedAt: row.completed_at,
+      pastSale: saleIsOver(row.first_completed_at ?? row.completed_at, timeZone, Date.now()),
       items: row.items ?? [],
       activeOffer: usableOffer(row),
       redeemedOffer: redeemedByVisit.get(row.id) ?? null,
@@ -278,11 +335,16 @@ export async function listFloorAndRecentVisits(
         (reward) => row.status !== 'completed' || (row.completed_at !== null && Date.parse(reward.earnedAt) < Date.parse(row.completed_at)),
       ),
       usedReward: floorRewards.usedOn.get(row.id) ?? null,
+      soldBy: soldByVisit.get(row.id) ?? null,
+      checkoutPayment: paymentsByVisit.get(row.id) ?? null,
+      owed: owedVisits?.get(row.id) ?? null,
+      owedKnown: owedVisits !== null,
       isFromEarlierDay: (row.status === 'checked_in' || row.status === 'in_progress') && checkinDay < today,
       photos: photosByVisit.get(row.id) ?? [],
       photosShareable: row.photos_shareable,
       photosShareableAt: row.photos_shareable_at,
       depositPaid: row.status !== 'completed' && row.appointment_id ? (depositByBooking.get(row.appointment_id) ?? null) : null,
+      depositAheadAmount: row.appointment_id ? (depositByBooking.get(row.appointment_id)?.amount ?? 0) : 0,
       packages: (packagesByContact.get(row.contact_id) ?? []).filter((p) => {
         // Already on this visit: shown as it is, whatever its state.
         if ((row.items ?? []).some((i) => i.customer_package_id === p.id)) return true
@@ -318,6 +380,7 @@ export async function listContactVisitHistory(
   supabase: ServerClient,
   contactId: string,
   timeZone: string,
+  words: Pick<Translator, 't'> = ENGLISH,
 ): Promise<{
   visits: FloorVisit[]
   offers: (WinbackOfferRow & { effectiveStatus: WinbackOfferRow['status'] })[]
@@ -344,10 +407,13 @@ export async function listContactVisitHistory(
     shownIds.length > 0
       ? await supabase.from('visit_photos').select('id, visit_id, kind, path, created_at').in('visit_id', shownIds).order('created_at')
       : { data: [] as PhotoRow[] }
-  const [links, unitLabels, usedRewards] = await Promise.all([
+  const [links, unitLabels, usedRewards, soldByVisit, paymentsByVisit, owedVisits] = await Promise.all([
     photoLinks(supabase, photoFiles((photosRes.data ?? []).map((p) => p.path))),
-    unitLabelsFor(supabase, (visitsRes.data ?? []).flatMap((r) => r.items ?? [])),
+    unitLabelsFor(supabase, (visitsRes.data ?? []).flatMap((r) => r.items ?? []), words),
     rewardsForFloor(supabase, [], shownIds, today),
+    soldByFor(supabase, shownIds),
+    checkoutPaymentsFor(supabase, shownIds),
+    owedByVisit(supabase, shownIds),
   ])
   const photosByVisit = new Map<string, VisitPhotoView[]>()
   for (const row of photosRes.data ?? []) photosByVisit.set(row.visit_id, [...(photosByVisit.get(row.visit_id) ?? []), photoView(row, links)])
@@ -369,6 +435,7 @@ export async function listContactVisitHistory(
     status: row.status,
     source: row.source,
     servedBy: row.served_by,
+    stylistId: row.stylist_id,
     requestNotes: row.request_notes,
     staffNotes: row.staff_notes,
     intakeAnswers: readIntakeAnswers(row.intake_answers),
@@ -387,12 +454,17 @@ export async function listContactVisitHistory(
     redeemedOffer: redeemedByVisit.get(row.id) ?? null,
     rewards: [],
     usedReward: usedRewards.usedOn.get(row.id) ?? null,
+    soldBy: soldByVisit.get(row.id) ?? null,
+    checkoutPayment: paymentsByVisit.get(row.id) ?? null,
+    owed: owedVisits?.get(row.id) ?? null,
+    owedKnown: owedVisits !== null,
     isFromEarlierDay: false,
     photos: photosByVisit.get(row.id) ?? [],
     photosShareable: row.photos_shareable,
     photosShareableAt: row.photos_shareable_at,
     passport: null,
     depositPaid: null,
+    depositAheadAmount: 0,
     packages: [],
     packageAmount: row.package_amount ?? 0,
     unitLabels,

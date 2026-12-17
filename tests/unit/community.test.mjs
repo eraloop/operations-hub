@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { before, beforeEach, describe, test } from 'node:test'
 
-import { COMMUNITY_TEXTS, communityName, decodeJoinReply, encodeJoinReply, isJoinWord, joinLink, joinWord, joinWordLanguage, leaveWord } from '@/lib/community/format'
+import { COMMUNITY_TEXTS, communityName, decodeJoinReply, encodeJoinReply, inviteChatLink, isJoinWord, joinCode, joinLink, joinWord, joinWordLanguage, leaveWord, normalizeInviteCode, parseJoin } from '@/lib/community/format'
 
 import { reset, state } from '../mocks/state.mjs'
 import { forgetSent } from '../mocks/whatsapp-outbox.mjs'
@@ -19,6 +19,40 @@ describe('the join words and what members read', () => {
   test('the whole message, case, accents and punctuation ignored (as the database)', () => {
     for (const yes of ['JOIN', ' join! ', 'Rejoindre.', 'REJOINDRE', 'réjoindre']) assert.equal(isJoinWord(yes), true, yes)
     for (const no of ['join us', 'joined', '', null, 'STOP', 'I want to join']) assert.equal(isJoinWord(no), false, String(no))
+  })
+
+  test('a join word with a friend’s code: still a join word; the code is read as typed (case, spaces, dashes, O for 0, I for 1)', () => {
+    for (const yes of ['JOIN K7M2Q9XA', 'join k7m2q9xa', 'Join! K7M2-Q9XA', 'REJOINDRE K7M2 Q9XA', ' rejoindre  k7m2q9xa. ', 'JOIN O1AB2DEF']) assert.equal(isJoinWord(yes), true, yes)
+    assert.deepEqual(parseJoin('join k7m2-q9xa'), { word: 'JOIN', code: 'K7M2Q9XA' })
+    assert.deepEqual(parseJoin('REJOINDRE'), { word: 'REJOINDRE', code: null })
+    assert.equal(joinCode('JOIN O1AB2DEF'), '01AB2DEF', 'O is a zero')
+    assert.equal(joinCode('JOIN IL23ABCD'), '1123ABCD', 'I and L are ones')
+    assert.equal(joinCode('JOIN'), null)
+    assert.equal(joinCode('rejoindre k7m2q9xa'), 'K7M2Q9XA')
+    assert.equal(joinWordLanguage('Rejoindre K7M2Q9XA'), 'fr')
+    assert.equal(joinWordLanguage('JOIN K7M2Q9XA'), 'en')
+  })
+
+  test('what is not a join message stays one that is not: a code that is not one, more words, the word inside a sentence', () => {
+    // Ordinary words of eight letters, which O, I and L could turn into a code, are not codes (a code has digits).
+    for (const word of ['JOIN TOMORROW', 'join workshop', 'Join Birthday', 'join skin care', 'JOIN Mercredi', 'REJOINDRE SOLIDAIRE']) {
+      assert.equal(isJoinWord(word), false, word)
+      assert.equal(joinCode(word), null, word)
+    }
+    for (const no of ['JOIN US', 'JOIN K7M2Q9X', 'JOIN K7M2Q9XAA', 'JOIN UUUUUUUU', 'JOIN K7M2Q9XA please', 'I want to JOIN K7M2Q9XA', 'K7M2Q9XA', 'JOIN 1234', 'joined K7M2Q9XA']) {
+      assert.equal(isJoinWord(no), false, no)
+      assert.equal(joinCode(no), null, no)
+    }
+    assert.equal(normalizeInviteCode('abcd-efgh'), 'ABCDEFGH')
+    assert.equal(normalizeInviteCode('ABCDEFG'), null)
+    assert.equal(normalizeInviteCode(''), null)
+  })
+
+  test('the chat link a friend opens: the business’s number, the join word of its language and the code', () => {
+    assert.equal(inviteChatLink('+237 6 70 00 01 01', 'en', 'K7M2Q9XA'), 'https://wa.me/237670000101?text=JOIN%20K7M2Q9XA')
+    assert.equal(inviteChatLink('+237670000101', 'fr', 'K7M2Q9XA'), 'https://wa.me/237670000101?text=REJOINDRE%20K7M2Q9XA')
+    assert.equal(inviteChatLink(null, 'en', 'K7M2Q9XA'), null)
+    assert.equal(inviteChatLink('12', 'en', 'K7M2Q9XA'), null)
   })
 
   test('the buttons under the question carry the answer and the language of the word sent', () => {
@@ -117,6 +151,49 @@ describe('a join on WhatsApp (doubles)', () => {
     state.tables.community_members = () => ({ data: [{ status: 'member' }], error: null })
     await community.answerCommunity(text('JOIN'), target, { messageId: 'e1000000-0000-4000-8000-000000000002' })
     assert.equal(state.sent.at(-1).content, 'You are already in Laptop Club. To leave, reply STOP.')
+  })
+
+  describe('a friend’s code in the message', () => {
+    let recorded
+    beforeEach(() => {
+      recorded = []
+      state.rpc.record_invite = (args) => (recorded.push(args), { data: { ok: true }, error: null })
+    })
+
+    test('the new person is recorded as brought by the friend, by WhatsApp; the join answer goes out as it always did', async () => {
+      await community.answerCommunity(text('JOIN K7M2Q9XA'), target, { messageId: MESSAGE })
+      assert.deepEqual(recorded, [{ p_business_id: BIZ, p_code: 'K7M2Q9XA', p_contact_id: CONTACT, p_via: 'whatsapp' }])
+      assert.match(state.sent[0].content, /^Would you like to join Laptop Club/)
+    })
+
+    test('without a code, or on a tap, nothing is recorded', async () => {
+      await community.answerCommunity(text('JOIN'), target, { messageId: MESSAGE })
+      await community.answerCommunity(tap('join:y:en', 'Yes, join'), target, { messageId: 'e1000000-0000-4000-8000-000000000002' })
+      assert.deepEqual(recorded, [])
+    })
+
+    test('where the community is off, the code is still recorded and a new customer still gets their welcome', async () => {
+      state.tables.business_settings = () => ({ data: [{ community_enabled: false, community_name: null, community_welcome: null, business_name: 'Laptops L', customer_language: 'en', opt_out_keywords: ['STOP'] }], error: null })
+      let welcomed = 0
+      await community.answerCommunity(text('JOIN K7M2Q9XA'), target, { messageId: MESSAGE, whenOff: async () => void (welcomed += 1) })
+      assert.equal(recorded.length, 1)
+      assert.equal(welcomed, 1)
+    })
+
+    test('a database that is down, or says no, never stops the answer', async () => {
+      state.rpc.record_invite = () => ({ data: null, error: { message: 'down' } })
+      const log = console.error
+      console.error = () => {}
+      try {
+        await community.answerCommunity(text('JOIN K7M2Q9XA'), target, { messageId: MESSAGE })
+      } finally {
+        console.error = log
+      }
+      assert.equal(state.sent.length, 1)
+      state.rpc.record_invite = () => ({ data: { ok: false, reason: 'not_new' }, error: null })
+      await community.answerCommunity(text('JOIN K7M2Q9XA'), target, { messageId: 'e1000000-0000-4000-8000-000000000009' })
+      assert.equal(state.sent.length, 2)
+    })
   })
 
   test('“Yes, join”: they join with that tap and are welcomed; a stop inside WhatsApp is pointed out; “No, thanks” changes nothing', async () => {
@@ -402,6 +479,24 @@ describe('community updates', () => {
       assert.equal(result.ok, true, result.message)
       assert.deepEqual(asked, [])
     })
+  })
+
+  test('where posts are checked first, the post for the pages goes to a manager, and nothing says it is on its way', async () => {
+    const asked = []
+    state.tables.social_posts = (op) =>
+      op.action === 'update'
+        ? { data: null, error: { message: 'raw', hint: 'approval_needed' } }
+        : (op.action === 'insert' && inserted.push(['social_posts', op.values]), { data: [{ id: 'social_posts-1' }], error: null })
+    state.rpc.ask_post_approval = (args) => (asked.push(args), { data: null, error: null })
+    let result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, platforms: ['facebook'], mode: 'now' })
+    assert.equal(result.ok, true, result.message)
+    assert.equal(result.message, 'Saved. The post for Facebook waits for the owner or a manager. Once they have approved it, open it in Social posts to publish it.')
+    assert.deepEqual(asked, [{ p_post_id: 'social_posts-1' }])
+    result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: true, platforms: ['facebook'], mode: 'now' })
+    assert.equal(result.message, 'On its way to 12 members (within a minute). The post for Facebook waits for the owner or a manager. Once they have approved it, open it in Social posts to publish it.')
+    state.rpc.ask_post_approval = () => ({ data: null, error: { message: 'no connection' } })
+    result = await actions.sendCommunityUpdate({ body: 'Hi', photoUrl: null, toMembers: false, platforms: ['facebook'], mode: 'now' })
+    assert.equal(result.message, 'Saved. The post could not be scheduled (a manager has to approve it first): open it in Social posts to publish it.')
   })
 
   test('only the pages, at a time: no campaign', async () => {

@@ -4,6 +4,11 @@ import { contactDisplayName } from '@/lib/data/contacts'
 import type { ServerClient } from '@/lib/supabase/server'
 import { unitSummary, type UnitGrade } from '@/lib/units/format'
 import type { WantedAnswer, WantedRequest, WantedStatus } from '@/lib/wanted/format'
+import { makeTranslator, type Translator } from '@/lib/i18n'
+
+/** The words of the screen (English when none is given). */
+type Words = Pick<Translator, 't' | 'lang'>
+const ENGLISH: Words = makeTranslator('en', null)
 
 const COLUMNS =
   'id, contact_id, catalog_item_id, terms, max_price, min_grade, status, source, note, expires_on, alerts, last_alert_at, waiting, created_at, product:catalog_items(name), contact:contacts(full_name, whatsapp_profile_name, phone_e164, whatsapp_username)'
@@ -59,7 +64,8 @@ type AlertRow = {
  * The latest message of each search (which unit, when, the answer or why it was not sent), and for open ones
  * how many units fit now. Either may fail (a slow count): the list shows without it rather than not at all.
  */
-async function withDetails(supabase: ServerClient, list: WantedRequest[]): Promise<WantedRequest[]> {
+async function withDetails(supabase: ServerClient, list: WantedRequest[], words: Words): Promise<WantedRequest[]> {
+  const { t } = words
   if (list.length === 0) return list
   const open = list.filter((w) => w.status === 'open').map((w) => w.id)
   const [alerts, counts] = await Promise.all([
@@ -81,11 +87,11 @@ async function withDetails(supabase: ServerClient, list: WantedRequest[]): Promi
       lastAlert: alert
         ? {
             unit: unit
-              ? `${unit.product?.name ?? 'A unit'} · ${unitSummary({ grade: unit.grade as UnitGrade, batteryHealth: unit.battery_health, specs: unit.specs, serial: unit.serial })}`
-              : 'A unit no longer in stock',
+              ? `${unit.product?.name ?? t('A unit')} · ${unitSummary({ grade: unit.grade as UnitGrade, batteryHealth: unit.battery_health, specs: unit.specs, serial: unit.serial }, words)}`
+              : t('A unit no longer in stock'),
             sentAt: alert.sent_at,
             answer: alert.answer as WantedAnswer | null,
-            failed: alert.status === 'failed' ? (alert.error ?? 'Not sent') : null,
+            failed: alert.status === 'failed' ? (alert.error ?? t('Not sent')) : null,
             onItsWay: alert.status === 'sending',
           }
         : null,
@@ -94,20 +100,20 @@ async function withDetails(supabase: ServerClient, list: WantedRequest[]): Promi
 }
 
 /** The business's open searches (newest first), then those ended since `endedSince`, for Catalog → Units. */
-export async function listWanted(supabase: ServerClient, { endedSince }: { endedSince: string }): Promise<WantedRequest[]> {
+export async function listWanted(supabase: ServerClient, { endedSince }: { endedSince: string }, words: Words = ENGLISH): Promise<WantedRequest[]> {
   const [open, ended] = await Promise.all([
     supabase.from('wanted_requests').select(COLUMNS).eq('status', 'open').order('created_at', { ascending: false }).limit(300),
     supabase.from('wanted_requests').select(COLUMNS).neq('status', 'open').gte('ended_at', endedSince).order('ended_at', { ascending: false }).limit(50),
   ])
   for (const result of [open, ended]) if (result.error) throw new Error(`Could not load the wanted list: ${result.error.message}`)
-  return withDetails(supabase, [...(open.data as unknown as Row[]), ...(ended.data as unknown as Row[])].map(toWanted))
+  return withDetails(supabase, [...(open.data as unknown as Row[]), ...(ended.data as unknown as Row[])].map(toWanted), words)
 }
 
 /** A customer's searches, latest first. */
-export async function contactWanted(supabase: ServerClient, contactId: string): Promise<WantedRequest[]> {
+export async function contactWanted(supabase: ServerClient, contactId: string, words: Words = ENGLISH): Promise<WantedRequest[]> {
   const { data, error } = await supabase.from('wanted_requests').select(COLUMNS).eq('contact_id', contactId).order('created_at', { ascending: false }).limit(20)
   if (error) throw new Error(`Could not load what the customer is looking for: ${error.message}`)
-  return withDetails(supabase, (data as unknown as Row[]).map(toWanted))
+  return withDetails(supabase, (data as unknown as Row[]).map(toWanted), words)
 }
 
 export type WantedTemplateState = 'approved' | 'pending' | 'problem' | 'none' | 'unknown'

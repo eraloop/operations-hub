@@ -447,9 +447,9 @@ export async function setRoutineActive(routineId: string, active: boolean): Prom
       ])
       if (standard.data?.length === 0 && settings.data?.whatsapp_phone_number_id) {
         // Sent to Meta in the business's name: the owner's call.
-        const owner = await authorize('owner')
+        const owner = await authorize('manager')
         if (isActionResult(owner)) {
-          return fail('It needs a template with “Reserve it” and “No thanks” buttons: ask the owner to turn it on, which sends the standard one to Meta.')
+          return fail('It needs a template with “Reserve it” and “No thanks” buttons: ask the owner or a manager to turn it on, which sends the standard one to Meta.')
         }
         const businessId = owner.business.id
         after(() => submitAftercareTemplate(businessId))

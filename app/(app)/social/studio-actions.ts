@@ -170,7 +170,7 @@ export async function planWeekWithAi(
     if (created === 0) return fail('No draft could be made for those days. Try again, perhaps with other wishes.')
     refresh()
     const left = took.taken.left === null ? null : took.taken.left + (took.taken.count - created)
-    return ok(`${created} draft${created > 1 ? 's' : ''} on your calendar for the coming week. Open each one to add its photo, check it, and schedule it.`, {
+    return ok(`${created} draft${created > 1 ? 's' : ''} on your calendar for the coming week. Open each one to add its photo and check it. Schedule it, or share it from Today on its day.`, {
       created,
       warnings: plan.warnings,
       left,

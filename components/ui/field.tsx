@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { useT } from "@/components/lang-provider"
 
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
@@ -181,9 +182,11 @@ function FieldError({
 }: React.ComponentProps<"div"> & {
   errors?: Array<{ message?: string } | undefined>
 }) {
+  const { t } = useT()
   const content = useMemo(() => {
     if (children) {
-      return children
+      // (what a Server Action says about a field is one of the texts the screens ask French for: shown in the language of the screen)
+      return typeof children === "string" ? t(children) : children
     }
 
     if (!errors?.length) {
@@ -206,7 +209,7 @@ function FieldError({
         )}
       </ul>
     )
-  }, [children, errors])
+  }, [children, errors, t])
 
   if (!content) {
     return null

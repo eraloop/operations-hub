@@ -8,8 +8,9 @@ import { BUSINESS_COOKIE, BUSINESS_HEADER, type Business } from '@/lib/business'
 import { fail, type ActionResult } from '@/lib/forms'
 import { createSessionClient } from '@/lib/supabase/session'
 
-/** What someone may do in one business (business_members.role). */
-export type HubRole = 'owner' | 'staff'
+import { refusalFor, type HubRole } from '@/lib/roles'
+
+export type { HubRole }
 
 export interface Membership extends Business {
   role: HubRole
@@ -104,13 +105,14 @@ export async function requirePlatformAdmin(): Promise<CurrentUser> {
  * Pages fall back to another business when the one asked for is gone, actions
  * do not: the page they are called from still shows that one.
  */
-export async function authorize(role: HubRole | 'any' = 'any'): Promise<StaffUser | ActionResult<never>> {
+export async function authorize(role: 'owner' | 'manager' | 'any' = 'any'): Promise<StaffUser | ActionResult<never>> {
   const user = await getCurrentUser()
   if (!user) return fail('Your session has expired. Sign in again.')
   if (!isStaff(user)) return fail('Your account has no access to a business.')
   const several = user.memberships.filter((membership) => membership.status === 'active').length > 1
   if (user.asked ? user.asked !== user.business.id : several) return fail('You work in another business now. Reload the page.')
-  if (role === 'owner' && user.role !== 'owner') return fail('Only the business owner can do this.')
+  const refusal = refusalFor(role, user.role)
+  if (refusal) return fail(refusal)
   return user
 }
 

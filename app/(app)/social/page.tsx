@@ -5,7 +5,8 @@ import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
 import { RealtimeRefresh } from '@/components/realtime-refresh'
-import { SectionTabs, SOCIAL_TABS } from '@/components/section-tabs'
+import { SectionTabs } from '@/components/section-tabs'
+import { SOCIAL_TABS } from '@/lib/section-tabs'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,6 +16,7 @@ import { requireStaff } from '@/lib/auth'
 import { getSocialSettings, postsInRange, postsNeedingAttention, undatedDrafts, type SocialPost } from '@/lib/data/social'
 import { loadStudioSetup } from '@/lib/data/studio'
 import { renderTime } from '@/lib/server/clock'
+import { isManager } from '@/lib/roles'
 import { captionExcerpt, POST_STATUS, postTime } from '@/lib/social/format'
 import { PLATFORM_LABELS, PLATFORMS } from '@/lib/social/rules'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -22,7 +24,9 @@ import { formatDateTime, zonedLocalToUtc } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 import { PlatformMarks, PostThumb, StatusBadge } from './_components/post-bits'
+import { ApprovalSwitch } from './_components/post-kit-card'
 import { WeekPlanner } from './_components/week-planner'
+import { msg } from '@/lib/i18n'
 
 export const metadata: Metadata = { title: 'Social media' }
 
@@ -42,7 +46,7 @@ export default function SocialPage({ searchParams }: PageProps<'/social'>) {
           </Button>
         }
       />
-      <SectionTabs label="Social media" tabs={SOCIAL_TABS} active="/social" />
+      <SectionTabs label={msg('Social media')} tabs={SOCIAL_TABS} active="/social" />
       <PageBody>
         <RealtimeRefresh table="social_posts" />
         <Suspense fallback={<Skeleton className="h-[36rem] w-full" />}>
@@ -99,11 +103,15 @@ async function ContentCalendar({ searchParams }: { searchParams: PageProps<'/soc
           <Alert>
             <AlertDescription>
               <p>
-                Connect at least one social account or website blog in{' '}
+                Nothing is connected, so posts do not go out by themselves. Plan them here and share them from your phone: each one is on{' '}
+                <Link href="/today" className="underline underline-offset-4">
+                  Today
+                </Link>{' '}
+                on its day. To have the app publish for you, connect an account in{' '}
                 <Link href="/settings" className="underline underline-offset-4">
                   Settings
-                </Link>{' '}
-                to publish. You can plan drafts meanwhile.
+                </Link>
+                .
               </p>
             </AlertDescription>
           </Alert>
@@ -208,6 +216,7 @@ async function ContentCalendar({ searchParams }: { searchParams: PageProps<'/soc
             </Link>
           </CardContent>
         </Card>
+        {isManager(user.role) ? <ApprovalSwitch on={settings.postApproval} /> : null}
       </aside>
     </div>
   )
@@ -225,7 +234,7 @@ function SideList({ posts, timeZone }: { posts: SocialPost[]; timeZone: string }
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm">{describe(post)}</span>
                 <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <StatusBadge status={post.status} className="h-4 px-1 text-[10px]" />
+                  <StatusBadge status={post.status} byHand={post.posted_by_hand} className="h-4 px-1 text-[10px]" />
                   {post.photos_withdrawn_at ? <span className="font-medium text-destructive">Take down</span> : null}
                   {at ? formatDateTime(at, timeZone) : `Edited ${formatDateTime(post.updated_at, timeZone)}`}
                 </span>

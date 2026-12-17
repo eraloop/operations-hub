@@ -1,5 +1,6 @@
 // The customer-app card of Settings (components/customer-app-card.tsx), rendered as the server does (npm run test:unit).
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
 import { createElement as h } from 'react'
@@ -8,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { AppOpened } from '@/components/app/app-opened'
 import { NotificationsCard } from '@/components/app/notifications-card'
 import { CustomerAppCard } from '@/components/customer-app-card'
-import { NOTIFY_TEXTS } from '@/lib/customers/texts'
+import { NOTIFY_TEXTS, notifyWords } from '@/lib/customers/texts'
 
 const URL = 'https://hub.example/c/0123456789abcdef'
 const card = (props) => renderToStaticMarkup(h(CustomerAppCard, { url: URL, enabled: false, canEdit: true, save: async () => ({ ok: true }), ...props }))
@@ -50,7 +51,7 @@ describe('how it is going', () => {
 })
 
 describe("the notifications card on the customer’s phone", () => {
-  const props = { appKey: '0123456789abcdef', publicKey: 'P'.repeat(87), words: NOTIFY_TEXTS.en }
+  const props = { appKey: '0123456789abcdef', publicKey: 'P'.repeat(87), words: notifyWords('en', 'Salon A') }
 
   test('the server shows nothing: only the phone knows whether it can (no card that flashes and goes)', () => {
     assert.equal(renderToStaticMarkup(h(NotificationsCard, props)), '')
@@ -80,5 +81,38 @@ describe("the notifications card on the customer’s phone", () => {
     assert.match(fr, /Salon A m’envoie des notifications sur ses offres et nouveautés/)
     assert.match(fr, /STOP sur WhatsApp/)
     assert.ok(en.length <= 600 && fr.length <= 600, 'within what the database keeps')
+  })
+})
+
+/** Whatever a server component hands a client component must survive being sent: text, numbers, lists, plain objects: never a function. */
+function plain(value, path = 'props') {
+  if (typeof value === 'function') assert.fail(`${path} is a function: it cannot be passed from the server to the browser`)
+  if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) plain(inner, `${path}.${key}`)
+}
+
+describe('what the customer’s page hands to the browser', () => {
+  test('the notifications card’s words are text only, in both languages, with the business named in the agreement', () => {
+    for (const language of ['en', 'fr']) {
+      const words = notifyWords(language, 'Salon A')
+      plain(words, `notifyWords(${language})`)
+      assert.match(words.offersWording, /Salon A/)
+      assert.equal(JSON.stringify(JSON.parse(JSON.stringify(words))), JSON.stringify(words), 'survives being sent')
+    }
+  })
+
+  test('the invite card’s words are text only, in both languages', async () => {
+    const { inviteCardWords } = await import('@/lib/invites/format')
+    for (const language of ['en', 'fr']) {
+      const words = inviteCardWords(language, 'Salon A', 'https://hub.example/c/0123456789abcdef/join/K7M2Q9XA', 3, 1)
+      plain(words, `inviteCardWords(${language})`)
+      assert.match(words.message, /Salon A/)
+      assert.match(words.message, /K7M2Q9XA/)
+      assert.ok(words.counts.length > 5)
+    }
+  })
+
+  test('no client component is given a whole table of words (those hold functions): the page builds plain ones', () => {
+    const page = readFileSync(new globalThis.URL('../../components/app/app-page.tsx', import.meta.url), 'utf8')
+    assert.doesNotMatch(page, /words=\{(NOTIFY_TEXTS|INVITE_TEXTS|HOME_TEXTS|APP_TEXTS|SIGN_IN_TEXTS)\[/, 'a table of words passed as it is')
   })
 })

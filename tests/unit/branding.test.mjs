@@ -125,7 +125,7 @@ describe('saving the look', () => {
   test('what the database refuses is said in plain words', async () => {
     const input = { primaryColor: '#1a5f7a', accentColor: null, assetsVersion: null, changeAssets: false }
     rpcAnswer(null, { code: '42501', message: 'Only the owner can change how the business looks' })
-    assert.deepEqual(await applyBranding(client, BIZ, input), { ok: false, message: 'Only the business owner can change how it looks.', fieldErrors: undefined })
+    assert.deepEqual(await applyBranding(client, BIZ, input), { ok: false, message: 'Only the business owner or a manager can change how it looks.', fieldErrors: undefined })
     rpcAnswer(null, { code: '23514', message: 'check' })
     assert.match((await applyBranding(client, BIZ, input)).message, /colours is not accepted/)
     rpcAnswer(null, { code: 'XX000', message: 'disk full' })

@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils'
 
 import { AddReviewDialog } from './_components/add-review-dialog'
 import { ReviewCard } from './_components/review-card'
+import { isManager } from '@/lib/roles'
 
 export const metadata: Metadata = { title: 'Reviews' }
 
@@ -165,7 +166,7 @@ async function ReviewsContent({ searchParams }: { searchParams: PageProps<'/revi
       ) : (
         <div className="flex flex-col gap-3">
           {reviews.map((review) => (
-            <ReviewCard key={review.id} review={review} timeZone={timeZone} canDelete={user.role === 'owner'} />
+            <ReviewCard key={review.id} review={review} timeZone={timeZone} canDelete={isManager(user.role)} />
           ))}
         </div>
       )}

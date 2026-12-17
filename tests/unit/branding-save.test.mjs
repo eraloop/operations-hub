@@ -55,8 +55,8 @@ describe('saving the look', () => {
   })
 
   test('the server says no: all three files just uploaded are removed (nothing refers to them)', async () => {
-    const { deps, log } = world({ saveAnswer: { ok: false, message: 'Only the business owner can change how it looks.' } })
-    assert.deepEqual(await saveLook(deps, input()), { kind: 'refused', message: 'Only the business owner can change how it looks.' })
+    const { deps, log } = world({ saveAnswer: { ok: false, message: 'Only the business owner or a manager can change how it looks.' } })
+    assert.deepEqual(await saveLook(deps, input()), { kind: 'refused', message: 'Only the business owner or a manager can change how it looks.' })
     assert.equal(log.removed[0].length, 3)
   })
 

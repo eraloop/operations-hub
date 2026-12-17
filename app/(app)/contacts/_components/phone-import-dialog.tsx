@@ -9,11 +9,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import type { CountryOption } from '@/lib/countries'
 
 import { PhoneImport } from '../import/phone-import'
+import { useT } from '@/components/lang-provider'
 
 export function PhoneImportDialog({
   defaultRegion,
   countries,
-  label = 'From phone',
+  label,
   variant = 'outline',
 }: {
   defaultRegion: string
@@ -21,6 +22,8 @@ export function PhoneImportDialog({
   label?: string
   variant?: 'default' | 'outline' | 'secondary'
 }) {
+  const { t } = useT()
+
   const [open, setOpen] = useState(false)
   const router = useRouter()
   const handleImported = useCallback(() => {
@@ -34,14 +37,12 @@ export function PhoneImportDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant={variant} />}>
         <SmartphoneIcon />
-        {label}
+        {label ?? t('From phone')}
       </DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Pull contacts from your phone</DialogTitle>
-          <DialogDescription>
-            Works on iPhone, Android, and desktop. Choose which contacts to add before saving.
-          </DialogDescription>
+          <DialogTitle>{t('Pull contacts from your phone')}</DialogTitle>
+          <DialogDescription>{t('Works on iPhone, Android, and desktop. Choose which contacts to add before saving.')}</DialogDescription>
         </DialogHeader>
         <PhoneImport defaultRegion={defaultRegion} countries={countries} onImported={handleImported} onClose={handleClose} />
       </DialogContent>

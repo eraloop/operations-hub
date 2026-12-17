@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge'
 import { RISK_LABELS, VALUE_LABELS, type CustomerInsight, type Tone } from '@/lib/customers/insights'
 import { cn } from '@/lib/utils'
+import { getT } from '@/lib/i18n/server'
 
 export const TONE_CLASSES: Record<Tone, string> = {
   muted: 'border-transparent bg-muted text-muted-foreground',
@@ -11,7 +12,7 @@ export const TONE_CLASSES: Record<Tone, string> = {
 }
 
 /** A customer's standing at a glance: VIP when they are, and their risk of leaving. */
-export function CustomerBadges({
+export async function CustomerBadges({
   insight,
   className,
 }: {
@@ -19,16 +20,17 @@ export function CustomerBadges({
   className?: string
 }) {
   if (!insight) return null
+  const { t } = await getT()
   const risk = RISK_LABELS[insight.risk_level]
   return (
     <span className={cn('flex flex-wrap gap-1', className)}>
       {insight.value_tier === 'vip' ? (
         <Badge variant="outline" className="border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300">
-          {VALUE_LABELS.vip}
+          {t(VALUE_LABELS.vip)}
         </Badge>
       ) : null}
-      <Badge variant="outline" className={TONE_CLASSES[risk.tone]} title={risk.meaning}>
-        {risk.label}
+      <Badge variant="outline" className={TONE_CLASSES[risk.tone]} title={t(risk.meaning)}>
+        {t(risk.label)}
       </Badge>
     </span>
   )

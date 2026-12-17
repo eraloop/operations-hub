@@ -13,6 +13,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { CommunityInvite, CommunityMembers, CommunitySettings } from '../_components/community'
 import { CommunityUpdateComposer, CommunityUpdates } from '../_components/community-updates'
 import { SectionNav } from '../_components/section-nav'
+import { isManager } from '@/lib/roles'
 
 export const metadata: Metadata = { title: 'Community' }
 
@@ -61,7 +62,7 @@ async function Community() {
         businessName={community.businessName}
         welcome={community.welcome}
         word={community.word}
-        isOwner={user.role === 'owner'}
+        isOwner={isManager(user.role)}
       />
       <CommunityInvite link={community.link} invite={community.invite} word={community.word} name={community.name} enabled={community.enabled} />
       <CommunityMembers members={community.members} left={community.left} count={community.memberCount} shown={MEMBERS_SHOWN} timeZone={timeZone} />

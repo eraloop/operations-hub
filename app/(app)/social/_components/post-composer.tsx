@@ -38,6 +38,7 @@ import {
   type PreparedMedia,
 } from '@/lib/social/browser-media'
 import { commentRepliesProblems, type CommentRepliesValue } from '@/lib/social/comment-replies'
+import { sameAsSaved, unfilledMessage, unfilledPart } from '@/lib/social/kit'
 import { SOCIAL_BUCKET, socialObjectFromUrl, type SocialPostStatus } from '@/lib/social/format'
 import {
   blocking,
@@ -135,6 +136,9 @@ export function PostComposer({
   defaultDate,
   commentReplies,
   studio = null,
+  needsApproval = false,
+  approved = false,
+  initialCaption = null,
 }: {
   post: ComposerPost | null
   accounts: Record<Platform, ComposerAccount>
@@ -147,9 +151,15 @@ export function PostComposer({
   commentReplies: { value: CommentRepliesValue; context: Omit<CommentRepliesContext, 'platforms'> }
   /** The AI content studio (null: not shown). */
   studio?: StudioSetup | null
+  /** A manager approves this person's posts before they go out. */
+  needsApproval?: boolean
+  /** …and has approved this one as it was saved. */
+  approved?: boolean
+  /** A new post started from one of the ideas on Today: the text to begin with. */
+  initialCaption?: string | null
 }) {
   const [replies, setReplies] = useState(commentReplies.value)
-  const [caption, setCaption] = useState(post?.caption ?? '')
+  const [caption, setCaption] = useState(post?.caption ?? initialCaption ?? '')
   const [captions, setCaptions] = useState<PostCaptions>(() => readCaptions(post?.captions))
   const [perPlatform, setPerPlatform] = useState(() => Object.keys(readCaptions(post?.captions)).length > 0)
   const [captionTab, setCaptionTab] = useState<CaptionPlatform | null>(null)
@@ -160,8 +170,10 @@ export function PostComposer({
   const [blogSlug, setBlogSlug] = useState(post?.blog_slug ?? '')
   const [blogExcerpt, setBlogExcerpt] = useState(post?.blog_excerpt ?? '')
   const [blogBody, setBlogBody] = useState(post?.blog_body ?? '')
+  const connectedPlatforms = PLATFORMS.filter((p) => accounts[p].connected)
+  // With nothing connected a post is shared by hand; Facebook to begin with, so that the AI has somewhere to write for.
   const [platforms, setPlatforms] = useState<Platform[]>(() =>
-    post ? PLATFORMS.filter((p) => post.platforms.includes(p)) : PLATFORMS.filter((p) => accounts[p].connected),
+    post ? PLATFORMS.filter((p) => post.platforms.includes(p)) : connectedPlatforms.length ? connectedPlatforms : ['facebook'],
   )
   const [items, setItems] = useState<Item[]>(() =>
     (post?.media_urls ?? []).map((url) => {
@@ -170,10 +182,22 @@ export function PostComposer({
     }),
   )
   const nextHour = utcToZonedLocal(Math.ceil((renderedAt + 1) / 3_600_000) * 3_600_000, timeZone)
-  const today = nextHour.slice(0, 10)
-  const [mode, setMode] = useState<'now' | 'schedule'>(post?.scheduled_for || defaultDate ? 'schedule' : 'now')
+  const nowLocal = utcToZonedLocal(renderedAt, timeZone)
+  const today = nowLocal.slice(0, 10)
+  // By themselves ("self"): no connected account takes it, so it waits on Today for its day.
+  const [mode, setMode] = useState<'now' | 'schedule' | 'self'>(() => {
+    const canPublish = post ? post.status !== 'draft' || post.platforms.some((p) => connectedPlatforms.some((c) => c === p)) || (post.platforms.length === 0 && connectedPlatforms.length > 0) : connectedPlatforms.length > 0
+    if (!canPublish) return 'self'
+    return post?.scheduled_for || defaultDate ? 'schedule' : 'now'
+  })
   const [scheduledLocal, setScheduledLocal] = useState(
-    post?.scheduled_for ? utcToZonedLocal(post.scheduled_for, timeZone) : defaultDate && defaultDate > today ? `${defaultDate}T09:00` : nextHour,
+    post?.scheduled_for
+      ? utcToZonedLocal(post.scheduled_for, timeZone)
+      : defaultDate && defaultDate > today
+        ? `${defaultDate}T09:00`
+        : connectedPlatforms.length
+          ? nextHour
+          : nowLocal,
   )
   const [previewTab, setPreviewTab] = useState<Platform>(platforms[0] ?? 'facebook')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -300,6 +324,12 @@ export function PostComposer({
     media: ready.map(({ kind, extension, width, height, duration }) => ({ kind, extension, width, height, duration })),
   })
   const stoppers = blocking(problems)
+  // A text from Today's ideas with a part still to fill in does not go out by itself.
+  const gap = mode === 'self' ? null : unfilledPart(caption, ...Object.values(shownCaptions), blogTitle, blogExcerpt, blogBody)
+  // An approved post needs a new yes once its words, photos or places change; its day and time are theirs to move.
+  const mustAsk =
+    needsApproval &&
+    !(approved && post && !uploading && sameAsSaved(post, { caption, captions: shownCaptions, platforms, mediaUrls: ready.map((item) => item.url!), blogTitle, blogSlug, blogExcerpt, blogBody }))
   const empty = !caption.trim() && !blogTitle.trim() && !blogBody.trim() && items.length === 0
   const length = captionLength(caption.trim())
   const tags = hashtagCount(caption)
@@ -324,8 +354,20 @@ export function PostComposer({
     post?.website_post_id ? 'Website' : null,
   ].filter(Boolean)
 
-  function save(intent: 'draft' | 'publish') {
-    const replyProblems = commentRepliesProblems(replies)
+  function changeMode(next: 'now' | 'schedule' | 'self') {
+    setMode(next)
+    // A time already gone cannot be scheduled.
+    if (next === 'schedule' && scheduledLocal <= nowLocal) setScheduledLocal(nextHour)
+  }
+
+  function save(intent: 'draft' | 'publish' | 'self' | 'ask') {
+    if (intent === 'self' && !scheduledLocal) {
+      setErrors({ scheduledLocal: 'Choose the day' })
+      toast.error('Choose the day you will post it.')
+      return
+    }
+    // (where posts are checked first, the owner or a manager writes the replies to comments: nothing of them is sent)
+    const replyProblems = needsApproval ? {} : commentRepliesProblems(replies)
     if (Object.keys(replyProblems).length) {
       setErrors(Object.fromEntries(Object.entries(replyProblems).map(([key, message]) => [`replies.${key}`, message])))
       toast.error('Check the replies to comments.')
@@ -344,9 +386,10 @@ export function PostComposer({
         blogSlug,
         blogExcerpt,
         blogBody,
-        mode: intent === 'draft' ? 'draft' : mode,
-        scheduledLocal: mode === 'schedule' ? scheduledLocal : null,
-        commentReplies: replies,
+        mode: intent === 'publish' && mode !== 'self' ? mode : 'draft',
+        askApproval: intent === 'ask',
+        scheduledLocal: mode === 'now' || !scheduledLocal ? null : scheduledLocal,
+        commentReplies: needsApproval ? undefined : replies,
       })
       // Success opens the post; only failures come back.
       if (result && !result.ok) {
@@ -397,8 +440,10 @@ export function PostComposer({
       <div className="flex flex-col gap-6">
         <Card>
           <CardHeader>
-            <CardTitle>Publish to</CardTitle>
-            <CardDescription>Choose which social accounts and website blog receive this post.</CardDescription>
+            <CardTitle>{mode === 'self' ? 'Where you will post it' : 'Publish to'}</CardTitle>
+            <CardDescription>
+              {mode === 'self' ? 'You share it from your phone, wherever you like. Choosing a place here only helps the AI write for it.' : 'Choose which social accounts and website blog receive this post.'}
+            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div role="group" aria-label="Publish to" className="grid gap-2 sm:grid-cols-2">
@@ -410,7 +455,7 @@ export function PostComposer({
                     key={platform}
                     type="button"
                     aria-pressed={on}
-                    disabled={!account.connected && !on}
+                    disabled={!account.connected && !on && !(mode === 'self' && platform !== 'website')}
                     onClick={() => togglePlatform(platform)}
                     className={cn(
                       'flex items-center gap-3 rounded-lg border p-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60',
@@ -421,7 +466,11 @@ export function PostComposer({
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium">{PLATFORM_LABELS[platform]}</span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {account.connected ? (account.name ?? (platform === 'facebook' ? 'Your Page' : platform === 'website' ? 'Your website' : 'Your account')) : 'Not connected: add it in Settings'}
+                        {account.connected
+                          ? (account.name ?? (platform === 'facebook' ? 'Your Page' : platform === 'website' ? 'Your website' : 'Your account'))
+                          : mode === 'self' && platform !== 'website'
+                            ? 'You post it yourself'
+                            : 'Not connected: add it in Settings'}
                       </span>
                     </span>
                     <span className={cn('flex size-5 items-center justify-center rounded-full border', on && 'border-primary bg-primary text-primary-foreground')}>
@@ -457,7 +506,7 @@ export function PostComposer({
             timeZone={timeZone}
             onDraft={applyDraft}
             onTime={(local) => {
-              setMode('schedule')
+              setMode((current) => (current === 'self' ? 'self' : 'schedule'))
               setScheduledLocal(local)
             }}
           />
@@ -585,7 +634,7 @@ export function PostComposer({
               {errors.media ? <p className="text-sm text-destructive">{errors.media}</p> : null}
             </div>
 
-            {!empty && problems.length ? (
+            {!empty && mode !== 'self' && problems.length ? (
               <ul className="flex flex-col gap-1.5 text-sm" aria-live="polite" aria-label="Checks">
                 {problems.map((problem, index) => (
                   <li key={index} className={cn('flex gap-2', problem.level === 'error' ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')}>
@@ -678,7 +727,7 @@ export function PostComposer({
           </Card>
         ) : null}
 
-        {hasMeta || replies.enabled ? (
+        {needsApproval ? null : (hasMeta && mode !== 'self') || replies.enabled ? (
           <CommentRepliesCard
             value={replies}
             onChange={setReplies}
@@ -692,13 +741,30 @@ export function PostComposer({
             <CardTitle>When</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <Tabs value={mode} onValueChange={(value) => setMode(value as 'now' | 'schedule')}>
-              <TabsList>
+            <Tabs value={mode} onValueChange={(value) => changeMode(value as 'now' | 'schedule' | 'self')}>
+              <TabsList className="h-auto flex-wrap">
                 <TabsTrigger value="now">Publish now</TabsTrigger>
                 <TabsTrigger value="schedule">Schedule</TabsTrigger>
+                <TabsTrigger value="self">I’ll post it myself</TabsTrigger>
               </TabsList>
             </Tabs>
-            {mode === 'schedule' ? (
+            {mode === 'self' ? (
+              <Field data-invalid={Boolean(errors.scheduledLocal)} className="max-w-xs">
+                <FieldLabel htmlFor="post-day">Which day?</FieldLabel>
+                <Input
+                  id="post-day"
+                  type="date"
+                  value={scheduledLocal.slice(0, 10)}
+                  min={today}
+                  onChange={(event) => {
+                    const day = event.target.value
+                    setScheduledLocal(day ? `${day}T${scheduledLocal.slice(11, 16) || '09:00'}` : '')
+                  }}
+                />
+                <FieldDescription>On that day it shows on Today with a Share button. Nothing goes out by itself.</FieldDescription>
+                {errors.scheduledLocal ? <FieldError>{errors.scheduledLocal}</FieldError> : null}
+              </Field>
+            ) : mode === 'schedule' ? (
               <Field data-invalid={Boolean(errors.scheduledLocal)} className="max-w-xs">
                 <FieldLabel htmlFor="post-when">Date and time</FieldLabel>
                 <Input id="post-when" type="datetime-local" value={scheduledLocal} min={utcToZonedLocal(renderedAt, timeZone)} onChange={(e) => setScheduledLocal(e.target.value)} />
@@ -711,15 +777,35 @@ export function PostComposer({
           </CardContent>
         </Card>
 
+        {gap && !mustAsk ? (
+          <p className="text-sm text-amber-700 dark:text-amber-400" role="alert">
+            {unfilledMessage(gap)}
+          </p>
+        ) : null}
+
         <div className="flex flex-wrap items-center justify-end gap-2">
           {uploading ? <span className="mr-auto text-sm text-muted-foreground">Uploading…</span> : null}
-          <Button variant="outline" onClick={() => save('draft')} disabled={pending || uploading || aiWriting}>
-            Save draft
-          </Button>
-          <Button onClick={() => save('publish')} disabled={pending || uploading || aiWriting || stoppers.length > 0}>
-            {pending ? <Spinner /> : mode === 'now' ? <SendIcon /> : <CalendarClockIcon />}
-            {mode === 'now' ? 'Publish now' : 'Schedule post'}
-          </Button>
+          {mode === 'self' && !mustAsk ? null : (
+            <Button variant="outline" onClick={() => save('draft')} disabled={pending || uploading || aiWriting}>
+              Save draft
+            </Button>
+          )}
+          {mustAsk ? (
+            <Button onClick={() => save('ask')} disabled={pending || uploading || aiWriting}>
+              {pending ? <Spinner /> : <SendIcon />}
+              Save and send to a manager
+            </Button>
+          ) : mode === 'self' ? (
+            <Button onClick={() => save('self')} disabled={pending || uploading || aiWriting}>
+              {pending ? <Spinner /> : <CheckIcon />}
+              Save to post myself
+            </Button>
+          ) : (
+            <Button onClick={() => save('publish')} disabled={pending || uploading || aiWriting || stoppers.length > 0 || Boolean(gap)}>
+              {pending ? <Spinner /> : mode === 'now' ? <SendIcon /> : <CalendarClockIcon />}
+              {mode === 'now' ? 'Publish now' : 'Schedule post'}
+            </Button>
+          )}
         </div>
       </div>
 

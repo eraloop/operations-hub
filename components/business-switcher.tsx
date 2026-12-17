@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 
 import { switchBusiness } from '@/app/(app)/actions'
 import { announceBusiness, useBusiness } from '@/components/business-provider'
+import { useT } from '@/components/lang-provider'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,6 +29,7 @@ interface Choice {
 /** The name of the business; for people who work in several, the way to another one. */
 export function BusinessSwitcher({ choices }: { choices: Choice[] }) {
   const business = useBusiness()
+  const { t } = useT()
   const [pending, startTransition] = useTransition()
   const [leaving, setLeaving] = useState(false)
 
@@ -74,25 +76,25 @@ export function BusinessSwitcher({ choices }: { choices: Choice[] }) {
         {pending || leaving ? (
           <div className="fixed inset-0 z-50 grid place-items-center bg-background/80" role="status">
             <span className="flex items-center gap-2 text-sm">
-              <Spinner /> Switching business…
+              <Spinner /> {t('Switching business…')}
             </span>
           </div>
         ) : null}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" disabled={pending || leaving} aria-label="Switch business" />}>
+          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" disabled={pending || leaving} aria-label={t('Switch business')} />}>
             {label}
             <ChevronsUpDownIcon className="ml-auto size-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-56">
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Businesses</DropdownMenuLabel>
+              <DropdownMenuLabel>{t('Businesses')}</DropdownMenuLabel>
               {choices.map((choice) => (
                 <DropdownMenuItem key={choice.id} disabled={choice.status === 'suspended'} onClick={() => choose(choice.id)}>
                   <span className="flex-1 truncate">{choice.name}</span>
                   {choice.status === 'suspended' ? (
-                    <span className="text-xs text-muted-foreground">Suspended</span>
+                    <span className="text-xs text-muted-foreground">{t('Suspended')}</span>
                   ) : choice.id === business.id ? (
-                    <CheckIcon aria-label="Current" />
+                    <CheckIcon aria-label={t('Current')} />
                   ) : null}
                 </DropdownMenuItem>
               ))}

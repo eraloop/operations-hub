@@ -31,6 +31,7 @@ import {
   type DeliveryState,
 } from '@/lib/inbox/messages'
 import type { InboxMessage } from '@/lib/inbox/types'
+import { useT } from '@/components/lang-provider'
 
 const MEDIA_TYPES = new Set<InboxMessage['type']>(['image', 'sticker', 'video', 'audio', 'document'])
 
@@ -52,6 +53,8 @@ export function MessageBubble({
   onMediaError: (path: string) => void
   onMediaLoad: () => void
 }) {
+  const { t } = useT()
+
   const outbound = message.direction === 'outbound'
   const state = deliveryState(message)
   const buttons = sentButtonTitles(message)
@@ -72,7 +75,7 @@ export function MessageBubble({
       >
         {message.context_wamid && message.type !== 'reaction' && !deleted ? <Quote quoted={quoted} /> : null}
         {template ? (
-          <span className="text-xs font-medium text-muted-foreground">Template · {template.replaceAll('_', ' ')}</span>
+          <span className="text-xs font-medium text-muted-foreground">{t('Template · {name}', { name: template.replaceAll('_', ' ') })}</span>
         ) : null}
 
         {deleted ? (
@@ -106,17 +109,13 @@ export function MessageBubble({
           ) : null}
           {message.assistant_turn_id ? (
             <span className="mr-auto inline-flex items-center gap-1">
-              <BotIcon className="size-3" aria-hidden />
-              Assistant
-            </span>
+              <BotIcon className="size-3" aria-hidden />{t('Assistant')}</span>
           ) : null}
           {message.from_business_app ? (
             <span className="mr-auto inline-flex items-center gap-1">
-              <SmartphoneIcon className="size-3" aria-hidden />
-              From the phone
-            </span>
+              <SmartphoneIcon className="size-3" aria-hidden />{t('From the phone')}</span>
           ) : null}
-          {message.edited_at && !deleted ? <span>Edited</span> : null}
+          {message.edited_at && !deleted ? <span>{t('Edited')}</span> : null}
           <time dateTime={message.message_at}>{clockTime(message.message_at, timeZone)}</time>
           {state ? <DeliveryTicks state={state} error={describeError(message)} /> : null}
         </div>
@@ -127,9 +126,7 @@ export function MessageBubble({
             onClick={() => onRetry(message.id)}
             className="inline-flex items-center gap-1 self-end text-xs font-medium text-destructive hover:underline"
           >
-            <RepeatIcon className="size-3" aria-hidden />
-            Send again
-          </button>
+            <RepeatIcon className="size-3" aria-hidden />{t('Send again')}</button>
         ) : null}
       </div>
     </div>
@@ -143,10 +140,12 @@ function describeError(message: InboxMessage): string {
 }
 
 function Quote({ quoted }: { quoted: InboxMessage | undefined }) {
+  const { t } = useT()
+
   return (
     <div className="flex items-start gap-1.5 rounded-md border-l-2 border-primary/50 bg-background/70 px-2 py-1 text-xs text-muted-foreground">
       <CornerUpLeftIcon className="mt-0.5 size-3 shrink-0" aria-hidden />
-      <span className="line-clamp-2">{quoted ? summarize(quoted) : 'Reply to an earlier message'}</span>
+      <span className="line-clamp-2">{quoted ? summarize(quoted) : t('Reply to an earlier message')}</span>
     </div>
   )
 }
@@ -162,11 +161,13 @@ function Body({
   onMediaError: (path: string) => void
   onMediaLoad: () => void
 }) {
+  const { t } = useT()
+
   const text = message.content?.trim() ?? ''
   const mediaFailed = () => message.media_url && onMediaError(message.media_url)
 
   if (message.type === 'reaction') {
-    return <span className="text-muted-foreground">Reacted {text || 'to a message'}</span>
+    return <span className="text-muted-foreground">{text ? t('Reacted {reaction}', { reaction: text }) : t('Reacted to a message')}</span>
   }
 
   if (message.type === 'location') {
@@ -210,6 +211,8 @@ function Attachment({
   onError: () => void
   onLoad: () => void
 }) {
+  const { t } = useT()
+
   if (message.type === 'document') {
     const name = documentNameOf(message) ?? message.content ?? 'Document'
     const card = (
@@ -219,7 +222,7 @@ function Attachment({
       </span>
     )
     return url ? (
-      <a href={url} target="_blank" rel="noreferrer" className="hover:opacity-80" aria-label={`Open ${name}`}>
+      <a href={url} target="_blank" rel="noreferrer" className="hover:opacity-80" aria-label={t('Open {name}', { name })}>
         {card}
       </a>
     ) : (
@@ -231,7 +234,7 @@ function Attachment({
     return (
       <span className="flex h-24 w-48 items-center justify-center gap-2 rounded-lg bg-muted text-xs text-muted-foreground">
         <ImageIcon className="size-4" aria-hidden />
-        {message.media_url ? 'Loading…' : message.direction === 'inbound' ? 'Downloading from WhatsApp…' : 'No preview'}
+        {message.media_url ? t('Loading…') : message.direction === 'inbound' ? t('Downloading from WhatsApp…') : t('No preview')}
       </span>
     )
   }
@@ -248,7 +251,7 @@ function Attachment({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={url}
-            alt={message.content || (message.type === 'sticker' ? 'Sticker' : 'Photo')}
+            alt={message.content || (message.type === 'sticker' ? t('Sticker') : t('Photo'))}
             onError={onError}
             onLoad={onLoad}
             className={cn('rounded-lg object-cover', message.type === 'sticker' ? 'size-32' : 'max-h-72 w-auto')}
@@ -267,6 +270,8 @@ const TICKS: Record<DeliveryState, { label: string; icon: typeof CheckIcon; clas
 }
 
 function DeliveryTicks({ state, error }: { state: DeliveryState; error: string }) {
+  const { t } = useT()
+
   const tick = TICKS[state]
   const Icon = tick.icon
   if (state !== 'failed') {
@@ -282,9 +287,7 @@ function DeliveryTicks({ state, error }: { state: DeliveryState; error: string }
       <TooltipTrigger
         render={
           <button type="button" className={cn('inline-flex items-center gap-0.5 font-medium', tick.className)}>
-            <Icon className="size-3.5" aria-hidden />
-            Failed
-            <span className="sr-only">: {error}</span>
+            <Icon className="size-3.5" aria-hidden />{t('Failed')}<span className="sr-only">: {error}</span>
           </button>
         }
       />

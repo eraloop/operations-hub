@@ -7,17 +7,18 @@ import { customerAmount } from '@/lib/aftercare/format'
 import { longDay } from '@/lib/appointments/calendar'
 import type { CustomerLanguage } from '@/lib/customer-language.mjs'
 import type { MetaTemplateComponent } from '@/lib/meta/templates'
+import { makeTranslator, msg, type Translator } from '@/lib/i18n'
 import { formatXaf } from '@/lib/plans'
 import { customerUnitDetails, unitPrice, type UnitGrade } from '@/lib/units/format'
 
 export type WantedStatus = 'open' | 'found' | 'stopped' | 'expired' | 'ended'
 
 export const WANTED_STATUS_LABELS: Record<WantedStatus, string> = {
-  open: 'Looking',
-  found: 'Found: held for them',
-  stopped: 'Stopped by the customer',
-  expired: 'Expired',
-  ended: 'Ended by the team',
+  open: msg('Looking'),
+  found: msg('Found: held for them'),
+  stopped: msg('Stopped by the customer'),
+  expired: msg('Expired'),
+  ended: msg('Ended by the team'),
 }
 
 /** Days a search lasts (the database sets it: 60 days from the day it is added or asked again). */
@@ -54,15 +55,18 @@ export interface WantedRequest {
   waiting?: string | null
 }
 
-const GRADE_WORDS: Record<UnitGrade, string> = { new: 'new only', a: 'grade A or better', b: 'grade B or better', c: 'any grade' }
+const GRADE_WORDS: Record<UnitGrade, string> = { new: msg('new only'), a: msg('grade A or better'), b: msg('grade B or better'), c: msg('any grade') }
 
 /** "Lenovo ThinkPad T480 · “16gb”, “i7” · up to 200,000 XAF · grade A or better" (for the team). */
-export function describeWanted(w: Pick<WantedRequest, 'productName' | 'terms' | 'maxPrice' | 'minGrade'>): string {
+export function describeWanted(
+  w: Pick<WantedRequest, 'productName' | 'terms' | 'maxPrice' | 'minGrade'>,
+  { t, lang }: Pick<Translator, 't' | 'lang'> = makeTranslator('en', null),
+): string {
   return [
-    w.productName ?? 'Any model',
-    w.terms.length ? w.terms.map((t) => `“${t}”`).join(', ') : null,
-    w.maxPrice !== null ? `up to ${formatXaf(w.maxPrice)}` : null,
-    w.minGrade ? GRADE_WORDS[w.minGrade] : null,
+    w.productName ?? t('Any model'),
+    w.terms.length ? w.terms.map((term) => `“${term}”`).join(', ') : null,
+    w.maxPrice !== null ? t('up to {amount}', { amount: formatXaf(w.maxPrice, lang) }) : null,
+    w.minGrade ? t(GRADE_WORDS[w.minGrade]) : null,
   ]
     .filter(Boolean)
     .join(' · ')

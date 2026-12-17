@@ -14,6 +14,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
 import { getCommentReplies, getCommentReplyRule, getPost, getSocialSettings, type CommentReply, type SocialPost } from '@/lib/data/social'
 import { getInstagramPermalink } from '@/lib/meta/social'
+import { isManager } from '@/lib/roles'
+import { kitPostOf, mayShare, textsToRead } from '@/lib/social/kit'
 import { renderTime } from '@/lib/server/clock'
 import { getBusinessCredentials, graphClientFor } from '@/lib/server/meta'
 import { commentRepliesFrom } from '@/lib/social/comment-replies'
@@ -26,6 +28,7 @@ import { formatDateTime } from '@/lib/time'
 import { CommentRepliesEditor } from '../_components/comment-replies-editor'
 import { PlatformMark, StatusBadge } from '../_components/post-bits'
 import { PostActions } from '../_components/post-actions'
+import { PostKitCard } from '../_components/post-kit-card'
 import {
   FacebookPreview,
   InstagramPreview,
@@ -45,33 +48,53 @@ export default function PostPage({ params, searchParams }: PageProps<'/social/[i
   )
 }
 
-function summary(post: SocialPost, timeZone: string, now: number): string {
+/** connected: the app can publish it to at least one of the places chosen. */
+function summary(post: SocialPost, timeZone: string, now: number, connected: boolean): string {
   const at = (iso: string) => formatDateTime(iso, timeZone)
   switch (post.status) {
     case 'draft':
-      return post.scheduled_for ? `Draft, planned for ${at(post.scheduled_for)}. Not published until you schedule it.` : 'Draft without a date.'
+      if (!post.scheduled_for) return 'Draft without a date.'
+      return connected ? `Draft, planned for ${at(post.scheduled_for)}. Not published until you schedule it.` : `Draft, planned for ${at(post.scheduled_for)}. To post yourself.`
     case 'scheduled':
       return post.scheduled_for && Date.parse(post.scheduled_for) <= now ? 'Publishing starts within a minute.' : `Scheduled for ${at(post.scheduled_for!)}.`
     case 'publishing':
       return 'Publishing now…'
     case 'published':
-      return `Published ${at(post.published_at ?? post.updated_at)}.`
+      return `${post.posted_by_hand ? 'Posted by hand' : 'Published'} ${at(post.published_at ?? post.updated_at)}.`
     case 'failed':
       return `Publishing failed after ${post.attempts} attempt${post.attempts === 1 ? '' : 's'}.`
   }
 }
 
 async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]'>, 'params' | 'searchParams'>) {
-  await requireStaff()
-  const [{ id }, { replies: repliesState }] = await Promise.all([params, searchParams])
+  const user = await requireStaff()
+  const [{ id }, { replies: repliesState, ask }] = await Promise.all([params, searchParams])
   const supabase = await createSupabaseServerClient()
   const [post, settings] = await Promise.all([getPost(supabase, id), getSocialSettings(supabase)])
   if (!post) notFound()
-  const [rule, replies] = await Promise.all([getCommentReplyRule(supabase, post.id), getCommentReplies(supabase, post.id)])
+  const [rule, replies, unit] = await Promise.all([
+    getCommentReplyRule(supabase, post.id),
+    getCommentReplies(supabase, post.id),
+    post.source_unit_id ? supabase.from('product_units').select('sold_at').eq('id', post.source_unit_id).maybeSingle() : null,
+  ])
+  const kit = kitPostOf(post)
+  const manager = isManager(user.role)
   const timeZone = settings.timeZone
   const media: PreviewMedia[] = post.media_urls.map((url) => ({ key: url, src: url, kind: mediaFactsOf(url)?.kind ?? 'image' }))
   const chosen = PLATFORMS.filter((platform) => post.platforms.includes(platform))
+  const connected = chosen.some((platform) => settings.accounts[platform].connected)
   const hasMeta = chosen.some((platform) => platform === 'facebook' || platform === 'instagram')
+  // Where the app itself put it (also a post that failed elsewhere and was finished by hand).
+  const appPublished = (
+    [
+      ['facebook', post.fb_post_id],
+      ['instagram', post.ig_media_id],
+      ['tiktok', post.tiktok_post_id],
+      ['linkedin', post.linkedin_post_id],
+      ['website', post.website_post_id],
+    ] as const
+  ).flatMap(([platform, id]) => (id ? [PLATFORM_LABELS[platform]] : []))
+  const handOnly = post.posted_by_hand && appPublished.length === 0
   const caption = post.caption ?? ''
   const textOf = (platform: 'facebook' | 'instagram' | 'tiktok' | 'linkedin') => captionFor(post, platform)
   const when = post.published_at ? formatDateTime(post.published_at, timeZone) : post.scheduled_for ? formatDateTime(post.scheduled_for, timeZone) : 'Not scheduled'
@@ -79,11 +102,12 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
   return (
     <>
       <PageHeader
+        longTitle
         title={post.blog_title?.trim() || captionExcerpt(post.caption, 70) || 'Post without a caption'}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={post.status} />
-            {summary(post, timeZone, renderTime())}
+            <StatusBadge status={post.status} byHand={post.posted_by_hand} />
+            {summary(post, timeZone, renderTime(), connected)}
           </span>
         }
         actions={
@@ -92,7 +116,7 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
               <ArrowLeftIcon />
               Calendar
             </Button>
-            <PostActions id={post.id} status={post.status} />
+            <PostActions id={post.id} status={post.status} byHand={post.posted_by_hand} mayPublish={connected && mayShare(kit, { approvalOn: settings.postApproval, manager })} />
           </>
         }
       />
@@ -108,13 +132,38 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
               </AlertDescription>
             </Alert>
           ) : null}
+          {ask === 'failed' && post.approval !== 'waiting' && post.approval !== 'approved' ? (
+            <Alert variant="destructive" className="md:col-span-2">
+              <AlertTitle>The post is saved, but it did not reach a manager</AlertTitle>
+              <AlertDescription>Tap Send to a manager to try again.</AlertDescription>
+            </Alert>
+          ) : null}
           {post.team_note ? (
             <Alert className="md:col-span-2">
               <AlertTitle>Note for the team</AlertTitle>
               <AlertDescription>{post.team_note}</AlertDescription>
             </Alert>
           ) : null}
-          {chosen.length === 0 ? <p className="text-sm text-muted-foreground">No platform chosen yet: edit the post to pick social channels or your website.</p> : null}
+          {chosen.length === 0 ? (
+            <div className="flex flex-col gap-3 md:col-span-2">
+              {caption.trim() ? <p className="rounded-lg border p-4 text-sm break-words whitespace-pre-wrap">{caption}</p> : null}
+              {media.length ? (
+                <ul className="flex flex-wrap gap-2" aria-label="Photos and videos">
+                  {media.map((item) => (
+                    <li key={item.key}>
+                      {item.kind === 'video' ? (
+                        <video src={item.src} controls playsInline preload="metadata" className="h-48 rounded-lg border" />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element -- public Storage URLs of any size
+                        <img src={item.src} alt="" loading="lazy" className="h-48 rounded-lg border object-cover" />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {!caption.trim() && !media.length ? <p className="text-sm text-muted-foreground">Nothing written yet: edit the post to add its text and photos.</p> : null}
+            </div>
+          ) : null}
           {chosen.includes('facebook') ? (
             <FacebookPreview
               name={settings.accounts.facebook.name ?? settings.businessName ?? 'Your Page'}
@@ -145,7 +194,12 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
               />
             </div>
           ) : null}
-          {hasMeta || rule || replies.length > 0 ? (
+          {settings.postApproval && !manager && hasMeta && !handOnly ? (
+            <p className="text-sm text-muted-foreground md:col-span-2">
+              Replies to comments {rule?.enabled ? 'are on for this post' : 'are off for this post'}. While posts are checked first, the owner or a manager sets them up.
+            </p>
+          ) : null}
+          {(!settings.postApproval || manager) && ((hasMeta && !handOnly) || rule) || replies.length > 0 ? (
             <div className="flex flex-col gap-6 md:col-span-2">
               {repliesState === 'failed' ? (
                 <Alert variant="destructive">
@@ -153,17 +207,35 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
                   <AlertDescription>The post is saved. Check its replies below and save them again.</AlertDescription>
                 </Alert>
               ) : null}
-              <CommentRepliesEditor
-                postId={post.id}
-                initial={commentRepliesFrom(rule, settings.commentReplies.language)}
-                context={{ whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed, platforms: chosen }}
-              />
+              {settings.postApproval && !manager ? null : (
+                <CommentRepliesEditor
+                  postId={post.id}
+                  initial={commentRepliesFrom(rule, settings.commentReplies.language)}
+                  context={{ whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed, platforms: chosen }}
+                />
+              )}
               {replies.length > 0 || rule ? <RepliesLog replies={replies} timeZone={timeZone} /> : null}
             </div>
           ) : null}
         </section>
 
-        <Card className="lg:sticky lg:top-4">
+        <div className="flex flex-col gap-4 max-lg:order-first lg:sticky lg:top-4">
+        <PostKitCard
+          post={kit}
+          status={post.status}
+          byHand={post.posted_by_hand}
+          link={post.posted_link}
+          postedWhen={post.published_at ? formatDateTime(post.published_at, timeZone) : ''}
+          seen={post.updated_at}
+          approvalOn={settings.postApproval}
+          manager={manager}
+          withdrawn={Boolean(post.photos_withdrawn_at)}
+          unitSold={Boolean(unit?.data?.sold_at)}
+          appPublished={appPublished}
+          texts={textsToRead(post)}
+        />
+        {handOnly || (chosen.length === 0 && !post.attempts) ? null : (
+        <Card>
           <CardHeader>
             <CardTitle>Publishing</CardTitle>
             <CardDescription>
@@ -184,6 +256,8 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
             ) : null}
           </CardContent>
         </Card>
+        )}
+        </div>
       </PageBody>
     </>
   )

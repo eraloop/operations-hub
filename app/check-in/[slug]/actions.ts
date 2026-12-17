@@ -9,6 +9,7 @@ import { fail, invalid, ok, type ActionResult } from '@/lib/forms'
 import { normalizePhone } from '@/lib/phone'
 import { supabaseAdmin } from '@/lib/server/supabase-admin'
 import type { Json } from '@/lib/supabase/database.types'
+import { captureInviteFromCookie, contactIdByPhone } from '@/lib/server/invites'
 
 export interface PublicCheckinCatalog {
   businessId: string
@@ -47,7 +48,10 @@ export async function loadPublicCheckinCatalog(slug: string): Promise<PublicChec
     privacyPolicyUrl: typeof o.privacy_policy_url === 'string' ? o.privacy_policy_url : null,
     headline: typeof o.headline === 'string' ? o.headline : null,
     questions: readCheckinQuestions(o.questions),
-    categories: Array.isArray(o.categories) ? (o.categories as PublicCheckinCatalog['categories']) : [],
+    // (a heading with nothing under it, such as an example the owner has not switched on, is no heading to show)
+    categories: Array.isArray(o.categories)
+      ? (o.categories as PublicCheckinCatalog['categories']).filter((c) => (Array.isArray(o.items) ? (o.items as PublicCheckinCatalog['items']) : []).some((i) => i.category_id === c.id))
+      : [],
     items: Array.isArray(o.items) ? (o.items as PublicCheckinCatalog['items']) : [],
   }
 }
@@ -129,6 +133,10 @@ export async function submitPublicCheckinAction(
     console.error('[checkin] submission failed', { slug: parsed.data.slug, error })
     return fail(catalog.language === 'fr' ? 'Impossible d’enregistrer votre arrivée. Réessayez.' : 'Could not complete check-in. Please try again.')
   }
+
+  // Who brought them, when they came through a friend's link (a new person only; never blocks the check-in).
+  const contactId = await contactIdByPhone(catalog.businessId, phone.e164).catch(() => null)
+  if (contactId) await captureInviteFromCookie(catalog.businessId, contactId, 'check_in')
 
   const out = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {}
   return ok(undefined, { matchedAppointment: Boolean(out.matched_appointment) })

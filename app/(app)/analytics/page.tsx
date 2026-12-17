@@ -34,6 +34,7 @@ import { formatXaf } from '@/lib/plans'
 import { renderTime } from '@/lib/server/clock'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { cn } from '@/lib/utils'
+import { isManager } from '@/lib/roles'
 
 export const metadata: Metadata = { title: 'Analytics & ROI' }
 
@@ -73,7 +74,7 @@ function deltaBadge(current: number, previous: number) {
 
 async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/analytics'>['searchParams'] }) {
   const user = await requireStaff()
-  const isOwner = user.role === 'owner'
+  const isOwner = isManager(user.role)
   const params = await searchParams
   const period = parseAnalyticsPeriod(params.period)
   const supabase = await createSupabaseServerClient()
@@ -149,6 +150,7 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
                   Includes {report.packagesSold} prepaid package{report.packagesSold === 1 ? '' : 's'} sold: {formatXaf(report.packageRevenue)}
                 </span>
               ) : null}
+              {report.owedRevenue > 0 ? <span>Includes {formatXaf(report.owedRevenue)} paid by customers who owed you</span> : null}
             </CardContent>
           </Card>
         ) : null}

@@ -11,10 +11,11 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegen
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
-import { RISK_LABELS, RISK_LEVELS, VALUE_LABELS, VALUE_TIERS, type RiskLevel, type SmartGroupRules, type ValueTier } from '@/lib/customers/insights'
+import { RISK_LABELS, RISK_LEVELS, sourceName, VALUE_LABELS, VALUE_TIERS, type RiskLevel, type SmartGroupRules, type ValueTier } from '@/lib/customers/insights'
 import { cn } from '@/lib/utils'
 
 import { saveSmartGroup } from '../actions'
+import { Rich, useT } from '@/components/lang-provider'
 
 export interface RuleChoices {
   /** Active ones to pick from; `gone` ones only name what older rules hold. */
@@ -33,6 +34,8 @@ interface Props {
 
 /** "New group" or "Edit": a name and the rules a customer must all meet. The form starts afresh each time it opens. */
 export function SmartGroupDialog(props: Props) {
+  const { t } = useT()
+
   const [open, setOpen] = useState(false)
   const [opened, setOpened] = useState(0)
   const [pending, setPending] = useState(false)
@@ -47,17 +50,14 @@ export function SmartGroupDialog(props: Props) {
         setOpen(next)
       }}
     >
-      <DialogTrigger render={group ? <Button variant="ghost" size="icon-sm" aria-label={`Edit ${group.name}`} /> : <Button />}>
+      <DialogTrigger render={group ? <Button variant="ghost" size="icon-sm" aria-label={t('Edit {name}', { name: group.name })} /> : <Button />}>
         {group ? <PencilIcon /> : <PlusIcon />}
-        {group ? null : 'New group'}
+        {group ? null : t('New group')}
       </DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{group ? 'Edit group' : 'New smart group'}</DialogTitle>
-          <DialogDescription>
-            A customer is in the group when they meet every rule you fill in. Members change by themselves as customers visit, buy
-            and stay away.
-          </DialogDescription>
+          <DialogTitle>{group ? t('Edit group') : t('New smart group')}</DialogTitle>
+          <DialogDescription>{t('A customer is in the group when they meet every rule you fill in. Members change by themselves as customers visit, buy and stay away.')}</DialogDescription>
         </DialogHeader>
         {open ? <GroupForm key={opened} {...props} onPending={setPending} onDone={() => setOpen(false)} /> : null}
       </DialogContent>
@@ -69,6 +69,8 @@ const numberText = (value: number | undefined) => (value === undefined ? '' : St
 const readNumber = (text: string): number | undefined => (text.trim() === '' ? undefined : Number(text))
 
 function GroupForm({ group, choices, canUseSpending, onPending, onDone }: Props & { onPending: (pending: boolean) => void; onDone: () => void }) {
+  const { t } = useT()
+
   const rules = group?.rules ?? {}
   const [name, setName] = useState(group?.name ?? '')
   const [visitedMin, setVisitedMin] = useState(numberText(rules.visited_min_days))
@@ -87,9 +89,9 @@ function GroupForm({ group, choices, canUseSpending, onPending, onDone }: Props 
 
   const label = (value: string) => {
     const found = value.startsWith('c:') ? choices.categories.find((c) => c.id === value.slice(2)) : choices.items.find((i) => i.id === value.slice(2))
-    const kind = value.startsWith('c:') ? ' (category)' : ''
-    if (!found) return value.startsWith('c:') ? 'A removed category' : 'A removed item'
-    return `${found.name}${kind}${found.gone ? ' (no longer offered)' : ''}`
+    if (!found) return value.startsWith('c:') ? t('A removed category') : t('A removed item')
+    const named = value.startsWith('c:') ? t('{name} (category)', { name: found.name }) : found.name
+    return found.gone ? `${named} ${t('(no longer offered)')}` : named
   }
   const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value])
   const error = (...keys: string[]) => keys.map((key) => errors[`rules.${key}`]).find(Boolean)
@@ -140,37 +142,39 @@ function GroupForm({ group, choices, canUseSpending, onPending, onDone }: Props 
     <>
       <FieldGroup>
         <Field data-invalid={Boolean(errors.name)}>
-          <FieldLabel htmlFor="group-name">Name</FieldLabel>
-          <Input id="group-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Laptop bought 11 months ago" />
+          <FieldLabel htmlFor="group-name">{t('Name')}</FieldLabel>
+          <Input id="group-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={t('Laptop bought 11 months ago')} />
           {errors.name ? <FieldError>{errors.name}</FieldError> : null}
         </Field>
 
         <FieldSet>
-          <FieldLegend variant="label">Last visit</FieldLegend>
+          <FieldLegend variant="label">{t('Last visit')}</FieldLegend>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            Between {days(visitedMin, setVisitedMin, 'From days ago')} and {days(visitedMax, setVisitedMax, 'To days ago')} days ago
+            <Rich
+              text="Between {from} and {to} days ago"
+              parts={{ from: days(visitedMin, setVisitedMin, t('From days ago')), to: days(visitedMax, setVisitedMax, t('To days ago')) }}
+            />
           </div>
           {error('visited_min_days', 'visited_max_days') ? (
             <FieldError>{error('visited_min_days', 'visited_max_days')}</FieldError>
           ) : (
-            <FieldDescription>Leave a side empty for “or more” / “or less”.</FieldDescription>
+            <FieldDescription>{t('Leave a side empty for “or more” / “or less”.')}</FieldDescription>
           )}
         </FieldSet>
 
         <FieldSet>
-          <FieldLegend variant="label">Bought</FieldLegend>
+          <FieldLegend variant="label">{t('Bought')}</FieldLegend>
           <NativeSelect
-            aria-label="Add a category or item"
+            aria-label={t('Add a category or item')}
             value=""
             onChange={(e) => e.target.value && setBought((list) => (list.includes(e.target.value) ? list : [...list, e.target.value]))}
           >
-            <NativeSelectOption value="">Add a category or item…</NativeSelectOption>
+            <NativeSelectOption value="">{t('Add a category or item…')}</NativeSelectOption>
             {choices.categories
               .filter((c) => !c.gone)
               .map((c) => (
                 <NativeSelectOption key={c.id} value={`c:${c.id}`}>
-                  {c.name} (category)
-                </NativeSelectOption>
+                  {t('{name} (category)', { name: c.name })}</NativeSelectOption>
               ))}
             {choices.items
               .filter((i) => !i.gone)
@@ -185,7 +189,7 @@ function GroupForm({ group, choices, canUseSpending, onPending, onDone }: Props 
               {bought.map((value) => (
                 <span key={value} className="flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm">
                   {label(value)}
-                  <button type="button" onClick={() => setBought((list) => list.filter((v) => v !== value))} aria-label={`Remove ${label(value)}`}>
+                  <button type="button" onClick={() => setBought((list) => list.filter((v) => v !== value))} aria-label={t('Remove {label}', { label: label(value) })}>
                     <XIcon className="size-3.5" />
                   </button>
                 </span>
@@ -193,53 +197,56 @@ function GroupForm({ group, choices, canUseSpending, onPending, onDone }: Props 
             </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            Between {days(boughtMin, setBoughtMin, 'Bought from days ago')} and {days(boughtMax, setBoughtMax, 'Bought to days ago')} days ago (optional)
+            <Rich
+              text="Between {from} and {to} days ago (optional)"
+              parts={{ from: days(boughtMin, setBoughtMin, t('Bought from days ago')), to: days(boughtMax, setBoughtMax, t('Bought to days ago')) }}
+            />
           </div>
           {error('bought_category_ids', 'bought_item_ids', 'bought_min_days', 'bought_max_days') ? (
             <FieldError>{error('bought_category_ids', 'bought_item_ids', 'bought_min_days', 'bought_max_days')}</FieldError>
           ) : (
-            <FieldDescription>For example a laptop bought 330 to 365 days ago, for a warranty or trade-in message.</FieldDescription>
+            <FieldDescription>{t('For example a laptop bought 330 to 365 days ago, for a warranty or trade-in message.')}</FieldDescription>
           )}
         </FieldSet>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field data-invalid={Boolean(error('min_visits'))}>
-            <FieldLabel htmlFor="group-visits">At least this many visits in all</FieldLabel>
+            <FieldLabel htmlFor="group-visits">{t('At least this many visits in all')}</FieldLabel>
             <Input id="group-visits" type="number" inputMode="numeric" min={1} max={1000} step={1} value={minVisits} onChange={(e) => setMinVisits(e.target.value)} />
             {error('min_visits') ? <FieldError>{error('min_visits')}</FieldError> : null}
           </Field>
           {canUseSpending ? (
             <Field data-invalid={Boolean(error('min_spend_12m'))}>
-              <FieldLabel htmlFor="group-spend">Spent at least (XAF, last 12 months)</FieldLabel>
+              <FieldLabel htmlFor="group-spend">{t('Spent at least (XAF, last 12 months)')}</FieldLabel>
               <Input id="group-spend" type="number" inputMode="numeric" min={1} step={1} value={minSpend} onChange={(e) => setMinSpend(e.target.value)} />
               {error('min_spend_12m') ? <FieldError>{error('min_spend_12m')}</FieldError> : null}
             </Field>
           ) : rules.min_spend_12m !== undefined ? (
-            <p className="self-end text-sm text-muted-foreground">The owner&rsquo;s spending rule stays as it is.</p>
+            <p className="self-end text-sm text-muted-foreground">{t('The owner’s spending rule stays as it is.')}</p>
           ) : null}
         </div>
 
-        <Choices legend="Value" options={VALUE_TIERS.map((tier) => ({ value: tier, label: VALUE_LABELS[tier] }))} selected={tiers} onToggle={(v) => setTiers((l) => toggle(l, v as ValueTier))} />
+        <Choices legend={t('Value')} options={VALUE_TIERS.map((tier) => ({ value: tier, label: t(VALUE_LABELS[tier]) }))} selected={tiers} onToggle={(v) => setTiers((l) => toggle(l, v as ValueTier))} />
         <Choices
-          legend="Right now"
-          options={RISK_LEVELS.map((level) => ({ value: level, label: RISK_LABELS[level].label }))}
+          legend={t('Right now')}
+          options={RISK_LEVELS.map((level) => ({ value: level, label: t(RISK_LABELS[level].label) }))}
           selected={levels}
           onToggle={(v) => setLevels((l) => toggle(l, v as RiskLevel))}
         />
-        <Chips legend="Tagged (any of)" options={choices.tags} selected={tags} onToggle={(v) => setTags((l) => toggle(l, v))} />
+        <Chips legend={t('Tagged (any of)')} options={choices.tags} selected={tags} onToggle={(v) => setTags((l) => toggle(l, v))} />
         <Chips
-          legend="Came from (any of)"
+          legend={t('Came from (any of)')}
           options={choices.sources}
           selected={sources}
           onToggle={(v) => setSources((l) => toggle(l, v))}
-          format={(s) => s.replace(/_/g, ' ')}
+          format={(source) => sourceName(source, t)}
         />
         {errors.rules ? <FieldError>{errors.rules}</FieldError> : null}
       </FieldGroup>
       <DialogFooter>
         <Button onClick={save} disabled={pending}>
           {pending ? <Spinner /> : null}
-          {group ? 'Save' : 'Create group'}
+          {group ? t('Save') : t('Create group')}
         </Button>
       </DialogFooter>
     </>
@@ -286,6 +293,8 @@ function Chips({
   onToggle: (value: string) => void
   format?: (value: string) => string
 }) {
+  const { t } = useT()
+
   const all = [...options, ...selected.filter((value) => !options.includes(value))]
   if (all.length === 0) return null
   return (
@@ -304,7 +313,7 @@ function Chips({
               className={cn('rounded-full border px-3 py-1 text-sm transition-colors', on ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted')}
             >
               {format(option)}
-              {gone ? ' (no longer used)' : ''}
+              {gone ? ` (${t('no longer used')})` : ''}
             </button>
           )
         })}

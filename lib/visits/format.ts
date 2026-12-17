@@ -1,6 +1,8 @@
+import { localTime } from '@/lib/appointments/calendar'
 import { formatXaf } from '@/lib/plans'
 import type { Database } from '@/lib/supabase/database.types'
 import { formatDateTime } from '@/lib/time'
+import { msg } from '@/lib/i18n'
 
 export type VisitStatus = Database['public']['Enums']['visit_status']
 export type VisitSource = Database['public']['Enums']['visit_source']
@@ -19,19 +21,19 @@ export const VISIT_PAYMENT_METHODS: VisitPaymentMethod[] = [
 ]
 
 export const VISIT_PAYMENT_LABELS: Record<VisitPaymentMethod, string> = {
-  cash: 'Cash',
-  mtn_momo: 'MTN Mobile Money',
-  orange_money: 'Orange Money',
-  card: 'Card / POS',
-  bank_transfer: 'Bank transfer',
-  other: 'Other',
+  cash: msg('Cash'),
+  mtn_momo: msg('MTN Mobile Money'),
+  orange_money: msg('Orange Money'),
+  card: msg('Card / POS'),
+  bank_transfer: msg('Bank transfer'),
+  other: msg('Other'),
 }
 
 export const VISIT_STATUS_LABELS: Record<VisitStatus, string> = {
-  checked_in: 'Checked in',
-  in_progress: 'In progress',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
+  checked_in: msg('Checked in'),
+  in_progress: msg('In progress'),
+  completed: msg('Completed'),
+  cancelled: msg('Cancelled'),
 }
 
 export const VISIT_STATUS_STYLES: Record<VisitStatus, string> = {
@@ -42,9 +44,9 @@ export const VISIT_STATUS_STYLES: Record<VisitStatus, string> = {
 }
 
 export const VISIT_SOURCE_LABELS: Record<VisitSource, string> = {
-  appointment: 'Booked appointment',
-  checkin_form: 'Check-in form',
-  manual: 'Recorded by staff',
+  appointment: msg('Booked appointment'),
+  checkin_form: msg('Check-in form'),
+  manual: msg('Recorded by staff'),
 }
 
 export function buildVisitReceiptText(input: {
@@ -68,6 +70,10 @@ export function buildVisitReceiptText(input: {
   suggestionLine?: string | null
   /** The customer's rewards after this visit (rewardReceiptLines). */
   rewardLines?: string[]
+  /** What is still to pay for this visit (they pay the rest later). */
+  leftToPay?: number
+  /** The same receipt as a page, to open, keep or print. */
+  receiptLink?: string | null
   language?: string
 }): string {
   const fr = input.language === 'fr'
@@ -98,8 +104,10 @@ export function buildVisitReceiptText(input: {
 
   if (input.amountPaid !== null) {
     const method = input.paymentMethod ? ` (${VISIT_PAYMENT_LABELS[input.paymentMethod]})` : ''
-    lines.push(`${fr ? 'Total réglé' : 'Total paid'}: ${formatXaf(input.amountPaid)}${method}`)
+    // (nothing paid now: no way of paying to name)
+    lines.push(`${fr ? 'Total réglé' : 'Total paid'}: ${formatXaf(input.amountPaid)}${input.amountPaid === 0 && (input.leftToPay ?? 0) > 0 ? '' : method}`)
   }
+  if ((input.leftToPay ?? 0) > 0) lines.push(`${fr ? 'Reste à payer' : 'Left to pay'}: ${formatXaf(input.leftToPay ?? 0)}`)
 
   const care = (input.aftercareNotes ?? []).map((n) => n.trim()).filter(Boolean)
   if (care.length > 0) {
@@ -125,9 +133,28 @@ export function buildVisitReceiptText(input: {
     lines.push(...rewardLines)
   }
 
+  if (input.receiptLink) {
+    lines.push('')
+    lines.push(`${fr ? 'Votre reçu' : 'Your receipt'}: ${input.receiptLink}`)
+  }
+
   lines.push('')
   lines.push(fr ? 'Merci de votre visite !' : 'Thank you for visiting us!')
   return lines.join('\n')
 }
 
 
+
+/** What one of the team is told when the database keeps a sale for the owner (its hint `owner_changes_past_sales`). */
+export const PAST_SALE_REFUSAL = msg('This sale is from an earlier day, so only the owner can change it.')
+
+/**
+ * Whether a sale is the owner's to change now, as the database judges it (private.sale_is_over): the day it was finished on is over in the business's
+ * time zone, and an hour has passed. `finishedAt` is when it was first finished; null for a visit that never was.
+ */
+export function saleIsOver(finishedAt: string | null, timeZone: string, now: number): boolean {
+  if (!finishedAt) return false
+  const at = Date.parse(finishedAt)
+  if (Number.isNaN(at) || at > now - 3_600_000) return false
+  return localTime(at, timeZone).date < localTime(now, timeZone).date
+}

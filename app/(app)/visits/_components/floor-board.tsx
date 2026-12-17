@@ -4,6 +4,7 @@ import {
   AlertTriangleIcon,
   CheckCircle2Icon,
   GiftIcon,
+  LockIcon,
   PackageIcon,
   PencilIcon,
   PlayIcon,
@@ -30,15 +31,19 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
+import { toCollect, usablePayment, type PaymentView } from '@/lib/checkout-payments/format'
+import { owedAtCheckout, paidAtCheckout, payLaterProblem } from '@/lib/owes/format'
+import type { ResellerOption } from '@/lib/data/resellers'
 import { reservationOpen, type Reservation } from '@/lib/aftercare/format'
 import { longDay } from '@/lib/appointments/calendar'
 import type { CatalogCategory, CatalogItem, CheckinQuestion } from '@/lib/catalog/format'
 import { formatCatalogPrice } from '@/lib/catalog/format'
+import type { QuoteForSale } from '@/lib/data/quotes'
 import type { FloorVisit } from '@/lib/data/visits'
 import { PACKAGE_STATE_LABELS, packageCovers, type CustomerPackage } from '@/lib/packages/format'
 import { rewardDiscount, rewardToTick } from '@/lib/rewards/checkout'
@@ -62,6 +67,9 @@ import {
 import { customerPackagesAction, saveVisit, sendVisitReceiptAction, transitionVisitStatus } from '../actions'
 import { VisitPhotos } from './visit-photos'
 import { ShareCheckinDialog } from './share-checkin-dialog'
+import { Rich, useT } from '@/components/lang-provider'
+import { MobileMoneyPayment } from './mobile-money-payment'
+import { PayLater } from './pay-later'
 
 export interface StaffOption {
   id: string
@@ -69,8 +77,8 @@ export interface StaffOption {
 }
 
 type EditorState =
-  /** pickup: a customer collecting products set aside for them (a completed visit with those products). */
-  | { kind: 'new'; pickup?: { contact: PickedContact; items: { productId: string; quantity: number; unitId?: string | null; unitLabel?: string | null }[] } }
+  /** pickup: a customer collecting products set aside for them (a completed visit with those products). quote: a sale made from a quote they said yes to. */
+  | { kind: 'new'; pickup?: { contact: PickedContact; items: { productId: string; quantity: number; unitId?: string | null; unitLabel?: string | null }[] }; quote?: QuoteForSale }
   | { kind: 'edit'; visit: FloorVisit }
   | { kind: 'checkout'; visit: FloorVisit }
 
@@ -85,12 +93,17 @@ export function FloorBoard({
   checkinEnabled,
   businessName,
   teamMembers,
+  stylists = [],
   currentUserId,
+  isOwner,
   timeZone,
   today,
   suggestions = {},
   reservations = [],
   unitsForSale = [],
+  resellers = [],
+  mobileMoney = { ready: false, test: false },
+  quote = null,
 }: {
   todayFloor: FloorVisit[]
   unfinishedEarlier: FloorVisit[]
@@ -102,7 +115,10 @@ export function FloorBoard({
   checkinEnabled: boolean
   businessName: string
   teamMembers: StaffOption[]
+  stylists?: { id: string; name: string; archived: boolean }[]
   currentUserId: string
+  /** The owner changes a sale from an earlier day; the rest of the team sees it locked. */
+  isOwner: boolean
   timeZone: string
   /** The business's date (YYYY-MM-DD). */
   today: string
@@ -112,8 +128,23 @@ export function FloorBoard({
   reservations?: Reservation[]
   /** Units for sale (products tracked by unit). */
   unitsForSale?: ProductUnit[]
+  /** The business's resellers: who a sale can be recorded under. */
+  resellers?: ResellerOption[]
+  /** Whether customers can pay by Mobile Money here (a connected Fapshi account), and whether it is a test account. */
+  mobileMoney?: { ready: boolean; test: boolean }
+  /** A quote to turn into a sale: the screen opens with its window. */
+  quote?: QuoteForSale | null
 }) {
-  const [editor, setEditor] = useState<EditorState | null>(null)
+  const { t, tn, lang } = useT()
+
+  const [editor, setEditor] = useState<EditorState | null>(() => (quote ? { kind: 'new', quote } : null))
+  // A quote to turn into a sale opens its window once, when it arrives. Once the address no longer names it, nothing else changes: a window
+  // opened afterwards stays as it is when the screen refreshes.
+  const [openedQuote, setOpenedQuote] = useState(quote?.id ?? null)
+  if ((quote?.id ?? null) !== openedQuote) {
+    setOpenedQuote(quote?.id ?? null)
+    if (quote) setEditor({ kind: 'new', quote })
+  }
   const [sendingReceiptId, setSendingReceiptId] = useState<string | null>(null)
   // Units on the lines of open visits (another checkout may sell them first): whose visit.
   const unitsOnVisits: Record<string, { visitId: string; name: string }> = {}
@@ -122,6 +153,13 @@ export function FloorBoard({
   }
   const questionLabels = new Map(questions.map((q) => [q.id, q.label]))
   const staffMap = new Map(teamMembers.map((m) => [m.id, m.email.split('@')[0] || m.email]))
+  const stylistMap = new Map(stylists.map((s) => [s.id, s.name]))
+  const personName = (visit: FloorVisit) =>
+    visit.stylistId && stylistMap.get(visit.stylistId)
+      ? stylistMap.get(visit.stylistId)!
+      : visit.servedBy
+        ? (staffMap.get(visit.servedBy) ?? null)
+        : null
 
   async function handleSendReceipt(visitId: string) {
     setSendingReceiptId(visitId)
@@ -148,17 +186,23 @@ export function FloorBoard({
       <RealtimeRefresh table="customer_packages" delayMs={2000} />
       <RealtimeRefresh table="product_reservations" delayMs={2000} />
       <RealtimeRefresh table="product_units" delayMs={2000} />
+      <RealtimeRefresh table="owed_entries" delayMs={2000} />
 
       {!checkinEnabled ? (
         <Alert variant="destructive">
           <AlertTriangleIcon />
-          <AlertTitle>Client self check-in link is paused</AlertTitle>
+          <AlertTitle>{t('Client self check-in link is paused')}</AlertTitle>
           <AlertDescription>
-            Turn public check-in back on in{' '}
-            <Link href="/settings" className="underline underline-offset-4">
-              Settings
-            </Link>{' '}
-            before sharing the check-in link or QR code with clients.
+            <Rich
+              text="Turn public check-in back on in {settings} before sharing the check-in link or QR code with clients."
+              parts={{
+                settings: (
+                  <Link href="/settings" className="underline underline-offset-4">
+                    {t('Settings')}
+                  </Link>
+                ),
+              }}
+            />
           </AlertDescription>
         </Alert>
       ) : null}
@@ -166,15 +210,13 @@ export function FloorBoard({
       {/* Quick toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3.5 shadow-xs">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">Client check-in link:</span>
+          <span className="font-medium">{t('Client check-in link:')}</span>
           <code className="max-w-xs truncate rounded bg-muted px-2 py-0.5 text-xs">{checkinUrl}</code>
-          <CopyButton value={checkinUrl} label="Copy link" />
+          <CopyButton value={checkinUrl} label={t('Copy link')} />
           <ShareCheckinDialog checkinUrl={checkinUrl} businessName={businessName} checkinEnabled={checkinEnabled} />
         </div>
         <Button size="sm" onClick={() => setEditor({ kind: 'new' })}>
-          <PlusIcon />
-          Record walk-in / visit
-        </Button>
+          <PlusIcon />{t('Record walk-in / visit')}</Button>
       </div>
 
       {/* Unfinished visits from earlier days */}
@@ -184,11 +226,8 @@ export function FloorBoard({
             <AlertTriangleIcon className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <div>
               <h2 className="text-sm font-semibold">
-                {unfinishedEarlier.length} unfinished check-in{unfinishedEarlier.length === 1 ? '' : 's'} from earlier days
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Open check-ins are never counted automatically. Confirm whether each client was served (Completed) or left without service (Cancelled).
-              </p>
+                {tn(unfinishedEarlier.length, '{n} unfinished check-in from earlier days', '{n} unfinished check-ins from earlier days')}</h2>
+              <p className="text-xs text-muted-foreground">{t('Open check-ins are never counted automatically. Confirm whether each client was served (Completed) or left without service (Cancelled).')}</p>
             </div>
           </div>
           <div className="grid gap-3 lg:grid-cols-2">
@@ -196,8 +235,9 @@ export function FloorBoard({
               <VisitCard
                 key={visit.id}
                 visit={visit}
+                isOwner={isOwner}
                 questionLabels={questionLabels}
-                staffName={visit.servedBy ? (staffMap.get(visit.servedBy) ?? null) : null}
+                staffName={personName(visit)}
                 preferredName={visit.passport?.preferredMemberId ? (staffMap.get(visit.passport.preferredMemberId) ?? null) : null}
                 timeZone={timeZone}
                 onEdit={() => setEditor({ kind: 'edit', visit })}
@@ -212,17 +252,13 @@ export function FloorBoard({
       <section className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
           <div>
-            <h2 className="text-base font-semibold">On the floor today ({todayFloor.length})</h2>
-            <p className="text-sm text-muted-foreground">
-              Arriving walk-ins and checked-in appointments. A visit counts only once marked Completed.
-            </p>
+            <h2 className="text-base font-semibold">{t('On the floor today ({length})', { length: todayFloor.length })}</h2>
+            <p className="text-sm text-muted-foreground">{t('Arriving walk-ins and checked-in appointments. A visit counts only once marked Completed.')}</p>
           </div>
         </div>
         {todayFloor.length === 0 ? (
           <Card>
-            <CardContent className="py-10 text-center text-sm text-muted-foreground">
-              No clients waiting or in service right now. Clients who fill the check-in form appear here live.
-            </CardContent>
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">{t('No clients waiting or in service right now. Clients who fill the check-in form appear here live.')}</CardContent>
           </Card>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
@@ -230,8 +266,9 @@ export function FloorBoard({
               <VisitCard
                 key={visit.id}
                 visit={visit}
+                isOwner={isOwner}
                 questionLabels={questionLabels}
-                staffName={visit.servedBy ? (staffMap.get(visit.servedBy) ?? null) : null}
+                staffName={personName(visit)}
                 preferredName={visit.passport?.preferredMemberId ? (staffMap.get(visit.passport.preferredMemberId) ?? null) : null}
                 timeZone={timeZone}
                 onEdit={() => setEditor({ kind: 'edit', visit })}
@@ -265,12 +302,12 @@ export function FloorBoard({
       {/* Recent honored visits */}
       <Card>
         <CardHeader>
-          <CardTitle>Recent honored visits</CardTitle>
-          <CardDescription>Completed services and product purchases recorded onto customer profiles.</CardDescription>
+          <CardTitle>{t('Recent honored visits')}</CardTitle>
+          <CardDescription>{t('Completed services and product purchases recorded onto customer profiles.')}</CardDescription>
         </CardHeader>
         <CardContent>
           {recentCompleted.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No completed visits yet.</p>
+            <p className="text-sm text-muted-foreground">{t('No completed visits yet.')}</p>
           ) : (
             <ul className="flex flex-col divide-y">
               {recentCompleted.map((visit) => (
@@ -281,31 +318,32 @@ export function FloorBoard({
                         {visit.displayName}
                       </Link>
                       <Badge variant="outline" className="text-xs">
-                        {VISIT_SOURCE_LABELS[visit.source]}
+                        {t(VISIT_SOURCE_LABELS[visit.source])}
                       </Badge>
                       {visit.amountPaid !== null ? (
                         <Badge variant="secondary" className="text-xs tabular-nums">
-                          {formatXaf(visit.amountPaid)}
-                          {visit.paymentMethod ? ` · ${VISIT_PAYMENT_LABELS[visit.paymentMethod]}` : ''}
+                          {formatXaf(visit.amountPaid, lang)}
+                          {visit.paymentMethod ? ` · ${t(VISIT_PAYMENT_LABELS[visit.paymentMethod])}` : ''}
                         </Badge>
                       ) : null}
-                      {visit.servedBy && staffMap.get(visit.servedBy) ? (
+                      {visit.owed && visit.owed.left > 0 ? (
+                        <Badge variant="outline" className="border-amber-500/50 text-xs text-amber-700 tabular-nums dark:text-amber-400">
+                          Owes {formatXaf(visit.owed.left, lang)}
+                        </Badge>
+                      ) : null}
+                      {personName(visit) ? (
                         <Badge variant="outline" className="gap-1 text-xs">
                           <UserIcon className="size-3" />
-                          {staffMap.get(visit.servedBy)}
+                          {personName(visit)}
                         </Badge>
                       ) : null}
                       {visit.redeemedOffer ? (
                         <Badge variant="secondary" className="gap-1 text-xs text-emerald-700 dark:text-emerald-400">
-                          <TicketPercentIcon className="size-3" />
-                          Redeemed {visit.redeemedOffer.discount_percent}% ({visit.redeemedOffer.code})
-                        </Badge>
+                          <TicketPercentIcon className="size-3" />{t('Redeemed {discount_percent}% ({code})', { discount_percent: visit.redeemedOffer.discount_percent, code: visit.redeemedOffer.code })}</Badge>
                       ) : null}
                       {visit.usedReward ? (
                         <Badge variant="secondary" className="gap-1 text-xs text-emerald-700 dark:text-emerald-400">
-                          <GiftIcon className="size-3" />
-                          Reward used ({visit.usedReward.code})
-                        </Badge>
+                          <GiftIcon className="size-3" />{t('Reward used ({code})', { code: visit.usedReward.code })}</Badge>
                       ) : null}
                     </div>
                     <p className="mt-0.5 text-muted-foreground">
@@ -316,11 +354,11 @@ export function FloorBoard({
                                 `${i.item_name}${i.quantity > 1 ? ` ×${i.quantity}` : ''}${i.product_unit_id && visit.unitLabels[i.product_unit_id] ? ` (${visit.unitLabels[i.product_unit_id]})` : ''}`,
                             )
                             .join(', ')
-                        : 'Visit completed'}
+                        : t('Visit completed')}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span>{formatDateTime(visit.completedAt ?? visit.checkedInAt, timeZone)}</span>
+                    <span>{formatDateTime(visit.completedAt ?? visit.checkedInAt, timeZone, lang)}</span>
                     <Button
                       variant="outline"
                       size="sm"
@@ -328,11 +366,17 @@ export function FloorBoard({
                       onClick={() => void handleSendReceipt(visit.id)}
                     >
                       {sendingReceiptId === visit.id ? <Spinner /> : <ReceiptTextIcon />}
-                      {visit.receiptSentAt ? 'Resend receipt' : 'Receipt'}
+                      {visit.receiptSentAt ? t('Resend receipt') : t('Receipt')}
                     </Button>
-                    <Button variant="ghost" size="icon-sm" aria-label="Edit visit" onClick={() => setEditor({ kind: 'edit', visit })}>
-                      <PencilIcon />
-                    </Button>
+                    {visit.pastSale && !isOwner ? (
+                      <Button variant="ghost" size="icon-sm" aria-label={t('This sale is from an earlier day, so only the owner can change it.')} title={t('This sale is from an earlier day, so only the owner can change it.')} onClick={() => toast.info(t('This sale is from an earlier day, so only the owner can change it.'))}>
+                        <LockIcon />
+                      </Button>
+                    ) : (
+                      <Button variant="ghost" size="icon-sm" aria-label={t('Edit visit')} onClick={() => setEditor({ kind: 'edit', visit })}>
+                        <PencilIcon />
+                      </Button>
+                    )}
                   </div>
                 </li>
               ))}
@@ -347,12 +391,20 @@ export function FloorBoard({
           categories={categories}
           catalogItems={catalogItems}
           teamMembers={teamMembers}
+          stylists={stylists}
           currentUserId={currentUserId}
           suggestions={suggestions}
           reservations={reservations}
           unitsForSale={unitsForSale}
           unitsOnVisits={unitsOnVisits}
-          onClose={() => setEditor(null)}
+          resellers={resellers}
+          mobileMoney={mobileMoney}
+          today={today}
+          onClose={() => {
+            // (the address no longer says "from this quote": a reload does not open the sale again)
+            if (editor.kind === 'new' && editor.quote) window.history.replaceState(null, '', '/visits')
+            setEditor(null)
+          }}
         />
       ) : null}
     </div>
@@ -361,6 +413,7 @@ export function FloorBoard({
 
 function VisitCard({
   visit,
+  isOwner,
   questionLabels,
   staffName,
   preferredName,
@@ -369,6 +422,7 @@ function VisitCard({
   onCheckout,
 }: {
   visit: FloorVisit
+  isOwner: boolean
   questionLabels: Map<string, string>
   staffName: string | null
   /** Who usually serves this customer (their passport). */
@@ -377,6 +431,8 @@ function VisitCard({
   onEdit: () => void
   onCheckout: () => void
 }) {
+  const { t, lang } = useT()
+
   const [pending, startTransition] = useTransition()
 
   function setStatus(status: VisitStatus) {
@@ -398,10 +454,10 @@ function VisitCard({
               {visit.displayName}
             </Link>
             <Badge variant="outline" className={cn(VISIT_STATUS_STYLES[visit.status])}>
-              {VISIT_STATUS_LABELS[visit.status]}
+              {t(VISIT_STATUS_LABELS[visit.status])}
             </Badge>
             <Badge variant="secondary" className="text-xs">
-              {VISIT_SOURCE_LABELS[visit.source]}
+              {t(VISIT_SOURCE_LABELS[visit.source])}
             </Badge>
             {staffName ? (
               <Badge variant="outline" className="gap-1 text-xs">
@@ -410,7 +466,7 @@ function VisitCard({
               </Badge>
             ) : null}
           </div>
-          <span className="text-xs text-muted-foreground">{formatDateTime(visit.checkedInAt, timeZone)}</span>
+          <span className="text-xs text-muted-foreground">{formatDateTime(visit.checkedInAt, timeZone, lang)}</span>
         </div>
         {visit.phone ? <CardDescription>{formatPhone(visit.phone)}</CardDescription> : null}
       </CardHeader>
@@ -421,7 +477,7 @@ function VisitCard({
           <p className="flex items-start gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-950 dark:text-amber-100">
             <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <span>
-              <span className="font-medium">Care notes: </span>
+              <span className="font-medium">{t('Care notes:')}{' '}</span>
               {visit.passport.careNotes}
             </span>
           </p>
@@ -431,16 +487,16 @@ function VisitCard({
             {visit.passport?.last?.photoUrl ? (
               // A signed link to a private file: not for next/image's optimiser.
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={visit.passport.last.photoUrl} alt="Their last style" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" />
+              <img src={visit.passport.last.photoUrl} alt={t('Their last style')} loading="lazy" className="size-10 shrink-0 rounded-md object-cover" />
             ) : null}
             <span>
               {visit.passport?.last ? (
                 <>
-                  Last time: {formatDateTime(visit.passport.last.at, timeZone)}
+                  {t('Last time: {when}', { when: formatDateTime(visit.passport.last.at, timeZone, lang) })}
                   {visit.passport.last.services ? ` · ${visit.passport.last.services}` : ''}
                 </>
               ) : null}
-              {preferredName ? <span className="block">Usually served by {preferredName}</span> : null}
+              {preferredName ? <span className="block">{t('Usually served by {preferredName}', { preferredName })}</span> : null}
             </span>
           </div>
         ) : null}
@@ -463,18 +519,18 @@ function VisitCard({
                   ) : null}
                 </span>
                 {item.unit_price !== null ? (
-                  <span className="text-xs tabular-nums text-muted-foreground">{formatXaf(item.unit_price * item.quantity)}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">{formatXaf(item.unit_price * item.quantity, lang)}</span>
                 ) : null}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-muted-foreground italic">No specific service or product selected yet — click Edit items to add.</p>
+          <p className="text-xs text-muted-foreground italic">{t('No specific service or product selected yet — click Edit items to add.')}</p>
         )}
 
         {visit.requestNotes ? (
           <p className="rounded-md bg-muted/50 px-2.5 py-1.5 text-xs">
-            <span className="font-medium">Client note: </span>
+            <span className="font-medium">{t('Client note:')}{' '}</span>
             {visit.requestNotes}
           </p>
         ) : null}
@@ -505,10 +561,8 @@ function VisitCard({
               <div key={reward.id} className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-xs">
                 <GiftIcon className="mt-0.5 size-3.5 shrink-0 text-emerald-900 dark:text-emerald-200" />
                 <span className="flex-1">
-                  <span className="block font-semibold text-emerald-900 dark:text-emerald-200">Reward earned: {rewardText(reward.terms, 'en', 'them')}</span>
-                  <span className="block text-emerald-800/80 dark:text-emerald-300/80">
-                    Code {reward.code} · Valid until {reward.validUntil}. Checkout offers it.
-                  </span>
+                  <span className="block font-semibold text-emerald-900 dark:text-emerald-200">{t('Reward earned: {rewardText}', { rewardText: rewardText(reward.terms, lang, 'them') })}</span>
+                  <span className="block text-emerald-800/80 dark:text-emerald-300/80">{t('Code {code} · Valid until {validUntil}. Checkout offers it.', { code: reward.code, validUntil: reward.validUntil })}</span>
                 </span>
               </div>
             ))
@@ -517,23 +571,24 @@ function VisitCard({
           <div className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-xs">
             <TicketPercentIcon className="mt-0.5 size-3.5 shrink-0 text-emerald-900 dark:text-emerald-200" />
             <span className="flex-1">
-              <span className="block font-semibold text-emerald-900 dark:text-emerald-200">
-                Active win-back offer: {visit.activeOffer.discount_percent}% off {visit.activeOffer.service_or_category}
-              </span>
-              <span className="block text-emerald-800/80 dark:text-emerald-300/80">
-                Code {visit.activeOffer.code} · Valid until {visit.activeOffer.valid_until}.{' '}
-                {visit.rewards.length > 0 && visit.status !== 'completed' ? 'A reward or an offer, not both.' : 'Checkout applies it.'}
-              </span>
+              <span className="block font-semibold text-emerald-900 dark:text-emerald-200">{t('Active win-back offer: {discount_percent}% off {service_or_category}', { discount_percent: visit.activeOffer.discount_percent, service_or_category: visit.activeOffer.service_or_category })}</span>
+              <span className="block text-emerald-800/80 dark:text-emerald-300/80">{t('Code {code} · Valid until {valid_until}.', { code: visit.activeOffer.code, valid_until: visit.activeOffer.valid_until })}{' '}
+                {visit.rewards.length > 0 && visit.status !== 'completed' ? t('A reward or an offer, not both.') : t('Checkout applies it.')}</span>
             </span>
           </div>
         ) : null}
 
+        {/* A sale from an earlier day that the owner opened again: no checkout here, or a customer could be asked to pay for a sale that cannot be saved. */}
+        {visit.pastSale && !isOwner ? (
+          <p className="flex items-start gap-1.5 pt-1 text-xs text-muted-foreground">
+            <LockIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            {t('This sale is from an earlier day, so only the owner can change it.')}
+          </p>
+        ) : (
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {visit.status === 'checked_in' ? (
             <Button size="sm" disabled={pending} onClick={() => setStatus('in_progress')}>
-              <PlayIcon />
-              Start service
-            </Button>
+              <PlayIcon />{t('Start service')}</Button>
           ) : null}
           <Button
             size="sm"
@@ -541,13 +596,9 @@ function VisitCard({
             disabled={pending}
             onClick={onCheckout}
           >
-            <CheckCircle2Icon />
-            Complete &amp; checkout
-          </Button>
+            <CheckCircle2Icon />{t('Complete & checkout')}</Button>
           <Button size="sm" variant="outline" disabled={pending} onClick={onEdit}>
-            <PencilIcon />
-            Edit items
-          </Button>
+            <PencilIcon />{t('Edit items')}</Button>
           <Button
             size="sm"
             variant="ghost"
@@ -555,10 +606,9 @@ function VisitCard({
             disabled={pending}
             onClick={() => setStatus('cancelled')}
           >
-            <XCircleIcon />
-            Left / Cancel
-          </Button>
+            <XCircleIcon />{t('Left / Cancel')}</Button>
         </div>
+        )}
       </CardContent>
     </Card>
   )
@@ -586,26 +636,38 @@ function VisitEditorDialog({
   categories,
   catalogItems,
   teamMembers,
+  stylists,
   currentUserId,
   suggestions,
   reservations,
   unitsForSale,
   unitsOnVisits,
+  resellers,
+  mobileMoney,
+  today,
   onClose,
 }: {
   state: EditorState
   categories: CatalogCategory[]
   catalogItems: CatalogItem[]
   teamMembers: StaffOption[]
+  stylists: { id: string; name: string; archived: boolean }[]
   currentUserId: string
   suggestions: Record<string, string[]>
   reservations: Reservation[]
   unitsForSale: ProductUnit[]
   unitsOnVisits: Record<string, { visitId: string; name: string }>
+  resellers: ResellerOption[]
+  mobileMoney: { ready: boolean; test: boolean }
+  /** The business's date (YYYY-MM-DD). */
+  today: string
   onClose: () => void
 }) {
+  const { t, lang } = useT()
+
   const existing = state.kind === 'new' ? null : state.visit
   const pickup = state.kind === 'new' ? state.pickup : undefined
+  const quote = state.kind === 'new' ? state.quote : undefined
   const isCheckout = state.kind === 'checkout'
   const categoryMap = new Map(categories.map((c) => [c.id, c]))
   const lineFor = (item: CatalogItem, quantity: number): DraftLine => ({
@@ -623,10 +685,18 @@ function VisitEditorDialog({
     unit_label: null,
   })
   const [contact, setContact] = useState<PickedContact | null>(
-    existing ? { id: existing.contactId, name: existing.displayName, detail: existing.phone } : (pickup?.contact ?? null),
+    existing ? { id: existing.contactId, name: existing.displayName, detail: existing.phone } : (pickup?.contact ?? quote?.contact ?? null),
   )
-  const [status, setStatus] = useState<VisitStatus>(isCheckout || pickup ? 'completed' : (existing?.status ?? 'checked_in'))
+  const [status, setStatus] = useState<VisitStatus>(isCheckout || pickup || quote ? 'completed' : (existing?.status ?? 'checked_in'))
   const [servedBy, setServedBy] = useState<string>(existing?.servedBy ?? currentUserId)
+  const stylistFirst = existing?.stylistId ?? ''
+  const [stylistId, setStylistId] = useState<string>(stylistFirst)
+  const activeStylists = stylists.filter((s) => !s.archived)
+  const useStylists = activeStylists.length > 0 || Boolean(stylistFirst)
+  const stylistOptions = [
+    ...activeStylists,
+    ...(stylistFirst && !activeStylists.some((s) => s.id === stylistFirst) ? stylists.filter((s) => s.id === stylistFirst) : []),
+  ]
   const [lines, setLines] = useState<DraftLine[]>(() =>
     existing
       ? existing.items.flatMap((i) => {
@@ -653,12 +723,20 @@ function VisitEditorDialog({
           }))
             .map((line) => (perUnit ? { ...line, quantity: 1 } : line))
         })
-      : (pickup?.items ?? []).flatMap((p) => {
+      : quote
+        ? quote.items.flatMap((q): DraftLine[] => {
+            // The quote's own names and prices; what is in the catalog keeps its link to it (stock, aftercare), one line per unit where units are tracked.
+            const item = q.catalogItemId ? catalogItems.find((i) => i.id === q.catalogItemId && !i.archived_at) : undefined
+            if (item?.tracked_by_unit) return Array.from({ length: Math.min(q.quantity, 20) }, () => ({ ...lineFor(item, 1), unit_price: q.unitPrice }))
+            if (item) return [{ ...lineFor(item, q.quantity), item_name: q.name, unit_price: q.unitPrice }]
+            return [{ key: crypto.randomUUID(), catalog_item_id: null, category_id: null, item_type: 'product', item_name: q.name, category_name: null, quantity: q.quantity, unit_price: q.unitPrice, duration_mins: null, customer_package_id: null, product_unit_id: null, unit_label: null }]
+          })
+        : (pickup?.items ?? []).flatMap((p) => {
           const item = catalogItems.find((i) => i.id === p.productId)
           if (!item) return []
           // A hold of one unit: that one (still for sale).
           const held = p.unitId ? unitsForSale.find((u) => u.id === p.unitId) : undefined
-          if (held) return [{ ...lineFor(item, 1), product_unit_id: held.id, unit_label: unitSummary(held), unit_price: held.price }]
+          if (held) return [{ ...lineFor(item, 1), product_unit_id: held.id, unit_label: unitSummary(held, { t }), unit_price: held.price }]
           // Tracked by unit: a line per unit, each to say which.
           return item.tracked_by_unit ? Array.from({ length: Math.min(p.quantity, 20) }, () => lineFor(item, 1)) : [lineFor(item, p.quantity)]
         }),
@@ -686,6 +764,18 @@ function VisitEditorDialog({
     existing?.amountPaid !== null && existing?.amountPaid !== undefined ? String(existing.amountPaid) : '',
   )
   const [paymentReference, setPaymentReference] = useState(existing?.paymentReference ?? '')
+  // They pay the rest later: what is left is written down as owing. A visit that left something owing already opens with it.
+  const owedFirst = existing?.owed ?? null
+  const owedKnown = existing ? existing.owedKnown : true
+  const [owes, setOwes] = useState(Boolean(owedFirst))
+  const [owedText, setOwedText] = useState(owedFirst ? String(owedFirst.amount) : '')
+  const [owedDue, setOwedDue] = useState(owedFirst?.dueOn ?? '')
+  // A Mobile Money payment the customer made on their own phone through the business's Fapshi account (see MobileMoneyPayment).
+  // (kept with the customer it was asked of: choosing another customer shows none of it)
+  const [mobile, setMobile] = useState<{ contactId: string | null; view: PaymentView } | null>(null)
+  // Who sold it, for the shop (a reseller). Sent only when it was changed here.
+  const soldByFirst = existing?.soldBy?.id ?? ''
+  const [soldBy, setSoldBy] = useState(soldByFirst)
   const [sendReceipt, setSendReceipt] = useState(isCheckout && Boolean(existing?.phone))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [pending, startTransition] = useTransition()
@@ -726,7 +816,7 @@ function VisitEditorDialog({
   const suggestedTotal = subtotal !== null ? Math.max(subtotal - packageAmount - effectiveDiscount, 0) : null
   const [pickedPackages, setPickedPackages] = useState<{ contactId: string; list: CustomerPackage[] } | null>(null)
   // A pickup of products set aside: their packages too (a service added to the visit may use one).
-  const pickupContactId = pickup?.contact.id
+  const pickupContactId = pickup?.contact.id ?? quote?.contact.id
   useEffect(() => {
     if (!pickupContactId) return
     let live = true
@@ -766,13 +856,14 @@ function VisitEditorDialog({
     const unit = unitsForSale.find((u) => u.id === unitId)
     const product = unit ? catalogItems.find((i) => i.id === unit.productId) : undefined
     if (!unit || !product) return
-    const fill = (l: DraftLine): DraftLine => ({ ...l, product_unit_id: unit.id, unit_label: unitSummary(unit), unit_price: unit.price, quantity: 1 })
+    // (a line from a quote keeps the price that was quoted)
+    const fill = (l: DraftLine): DraftLine => ({ ...l, product_unit_id: unit.id, unit_label: unitSummary(unit, { t }), unit_price: quote && l.catalog_item_id === product.id && l.unit_price !== null ? l.unit_price : unit.price, quantity: 1 })
     setLines((prev) => {
       const target = lineKey ?? prev.find((l) => l.catalog_item_id === product.id && l.product_unit_id === null)?.key
       return target ? prev.map((l) => (l.key === target ? fill(l) : l)) : [...prev, fill(lineFor(product, 1))]
     })
-    // What is to pay changed: the amount is worked out again.
-    setCustomAmountPaid('')
+    // What is to pay changed: the amount is worked out again (not when they pay the rest later: what was paid now is what was paid).
+    if (!owes) setCustomAmountPaid('')
     setPickItemId('')
   }
 
@@ -822,16 +913,45 @@ function VisitEditorDialog({
   // A deposit paid ahead that is more than what is due now (a package took the service): money received all the same.
   const depositAhead = existing?.depositPaid?.amount ?? 0
   const overpaid = suggestedTotal !== null && depositAhead > suggestedTotal ? depositAhead - suggestedTotal : 0
+  // (a finished visit edited again has its deposit to take off too, though the window no longer says "deposit already paid" for it)
+  const payAhead = existing?.depositPaid?.amount ?? existing?.depositAheadAmount ?? 0
+  // "Amount paid in all", and what is to be collected now (a deposit paid ahead was collected before).
+  const paidInAll = paidAtCheckout({ typed: customAmountPaid, owes, bill: suggestedTotal, depositAhead, paidAhead: payAhead })
+  const owedProposed = owedAtCheckout(suggestedTotal, paidInAll)
+  const owedAmount = owedText.trim() !== '' ? Math.max(0, Math.round(Number(owedText)) || 0) : (owedProposed ?? 0)
+  // Sent only when it says something new: a visit saved for another reason keeps what it owes.
+  const owedChange = owes
+    ? owedFirst && owedFirst.amount === owedAmount && (owedFirst.dueOn ?? '') === owedDue
+      ? null
+      : { amount: owedAmount, dueOn: owedDue || null }
+    : owedFirst
+      ? { amount: 0, dueOn: null }
+      : null
+  const collectNow = toCollect(paidInAll, payAhead)
+  const mobileView = mobile && mobile.contactId === (contact?.id ?? null) ? mobile.view : null
+  // A Mobile Money payment that came in for exactly this bill (a test one, or one for another amount, does not count): it fixes how it was paid.
+  const mobilePaid = usablePayment(mobileView, collectNow)
+  const paymentLocked = Boolean(mobilePaid) || Boolean(existing?.checkoutPayment)
+  const owedProblem = payLaterProblem({
+    owes,
+    owed: owedAmount,
+    owedTyped: owedText,
+    paidTyped: customAmountPaid,
+    paid: paidInAll,
+    bill: suggestedTotal,
+    billIsFull: lines.length > 0 && lines.every((l) => l.unit_price !== null),
+    due: owedDue,
+    dueBefore: owedFirst?.dueOn ?? null,
+    today,
+    // (money that is in already is never written down as owed)
+    unmatchedPayment: mobileView?.state === 'paid' && !mobileView.test && !mobileView.used && !mobilePaid ? mobileView.amount : null,
+    paidAhead: payAhead,
+  })
 
   function save() {
     setErrors({})
     startTransition(async () => {
-      const paidVal =
-        customAmountPaid.trim() !== ''
-          ? Math.max(0, Math.round(Number(customAmountPaid)) || 0)
-          : suggestedTotal !== null
-            ? Math.max(suggestedTotal, depositAhead)
-            : suggestedTotal
+      const paidVal = paidInAll
       const res = await saveVisit({
         visitId: existing?.id ?? null,
         contactId: contact?.id ?? '',
@@ -853,14 +973,20 @@ function VisitEditorDialog({
         redeemOfferId: status === 'completed' && !reward && redeemOffer && existing?.activeOffer ? existing.activeOffer.id : null,
         rewardId: status === 'completed' ? (reward?.id ?? null) : null,
         servedBy: servedBy || null,
-        paymentMethod: status === 'completed' ? paymentMethod : null,
-        amountPaid: status === 'completed' ? paidVal : null,
+        ...(useStylists && ((!existing && stylistId) || stylistId !== stylistFirst) ? { stylistId: stylistId || null } : {}),
+        paymentMethod: status === 'completed' ? (mobilePaid ? ((mobilePaid.method ?? 'other') as VisitPaymentMethod) : paymentMethod) : null,
+        amountPaid: status === 'completed' ? (mobilePaid ? mobilePaid.amount + payAhead : paidVal) : null,
         discountAmount: status === 'completed' ? effectiveDiscount : null,
-        paymentReference: status === 'completed' ? paymentReference || null : null,
+        paymentReference: status === 'completed' ? (mobilePaid ? mobilePaid.reference : paymentReference) || null : null,
+        checkoutPaymentId: status === 'completed' ? (mobilePaid?.id ?? existing?.checkoutPayment?.id ?? null) : null,
         sendReceipt: status === 'completed' && sendReceipt,
+        ...(status === 'completed' && soldBy !== soldByFirst ? { soldBy: soldBy || null } : {}),
+        ...(status === 'completed' && owedKnown && owedChange ? { owed: owedChange } : {}),
+        ...(status === 'completed' && quote && contact?.id === quote.contact.id ? { quoteId: quote.id } : {}),
       })
       if (res.ok) {
         toast.success(res.message)
+        if (res.data?.warning) toast.warning(res.data.warning, { duration: 15_000 })
         if (res.data?.receipt && !res.data.receipt.deliveredViaApi) {
           window.open(res.data.receipt.waUrl, '_blank', 'noopener,noreferrer')
         }
@@ -878,21 +1004,23 @@ function VisitEditorDialog({
         <DialogHeader>
           <DialogTitle>
             {isCheckout
-              ? `Checkout · ${existing?.displayName}`
+              ? t('Checkout · {displayName}', { displayName: existing?.displayName ?? '' })
               : existing
-                ? `Visit · ${existing.displayName}`
-                : 'Record walk-in or visit'}
+                ? t('Visit · {displayName}', { displayName: existing.displayName })
+                : t('Record walk-in or visit')}
           </DialogTitle>
           <DialogDescription>
             {isCheckout
-              ? 'Confirm items, payment method, and total collected. Tracked product stock is deducted automatically.'
-              : 'Select the services rendered and products purchased. Only Completed visits count toward customer visit history.'}
+              ? t('Confirm items, payment method, and total collected. Tracked product stock is deducted automatically.')
+              : quote
+                ? 'From their quote. Check the lines, the prices and how they paid, then record the sale.'
+                : t('Select the services rendered and products purchased. Only Completed visits count toward customer visit history.')}
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
           {!existing ? (
             <Field data-invalid={Boolean(errors.contactId)}>
-              <FieldLabel htmlFor="visit-contact">Customer</FieldLabel>
+              <FieldLabel htmlFor="visit-contact">{t('Customer')}</FieldLabel>
               <ContactPicker
                 id="visit-contact"
                 value={contact}
@@ -913,19 +1041,32 @@ function VisitEditorDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
-              <FieldLabel htmlFor="visit-status">Visit status</FieldLabel>
+              <FieldLabel htmlFor="visit-status">{t('Visit status')}</FieldLabel>
               <NativeSelect id="visit-status" value={status} onChange={(e) => setStatus(e.target.value as VisitStatus)}>
-                <NativeSelectOption value="checked_in">Checked in (waiting)</NativeSelectOption>
-                <NativeSelectOption value="in_progress">In progress (ongoing service)</NativeSelectOption>
-                <NativeSelectOption value="completed">Completed (honored visit)</NativeSelectOption>
-                <NativeSelectOption value="cancelled">Cancelled / left without service</NativeSelectOption>
+                <NativeSelectOption value="checked_in">{t('Checked in (waiting)')}</NativeSelectOption>
+                <NativeSelectOption value="in_progress">{t('In progress (ongoing service)')}</NativeSelectOption>
+                <NativeSelectOption value="completed">{t('Completed (honored visit)')}</NativeSelectOption>
+                <NativeSelectOption value="cancelled">{t('Cancelled / left without service')}</NativeSelectOption>
               </NativeSelect>
             </Field>
-            {teamMembers.length > 0 ? (
+            {useStylists ? (
               <Field>
-                <FieldLabel htmlFor="visit-served-by">Served by</FieldLabel>
+                <FieldLabel htmlFor="visit-stylist">{t('Stylist')}</FieldLabel>
+                <NativeSelect id="visit-stylist" value={stylistId} onChange={(e) => setStylistId(e.target.value)}>
+                  <NativeSelectOption value="">{t('No stylist')}</NativeSelectOption>
+                  {stylistOptions.map((st) => (
+                    <NativeSelectOption key={st.id} value={st.id}>
+                      {st.name}
+                      {st.archived ? ` (${t('Former')})` : ''}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+            ) : teamMembers.length > 0 ? (
+              <Field>
+                <FieldLabel htmlFor="visit-served-by">{t('Served by')}</FieldLabel>
                 <NativeSelect id="visit-served-by" value={servedBy} onChange={(e) => setServedBy(e.target.value)}>
-                  <NativeSelectOption value="">Unassigned</NativeSelectOption>
+                  <NativeSelectOption value="">{t('Unassigned')}</NativeSelectOption>
                   {teamMembers.map((m) => (
                     <NativeSelectOption key={m.id} value={m.id}>
                       {m.email}
@@ -937,10 +1078,10 @@ function VisitEditorDialog({
           </div>
 
           <Field>
-            <FieldLabel>Services &amp; products</FieldLabel>
+            <FieldLabel>{t('Services & products')}</FieldLabel>
             {activeCatalog.length > 0 ? (
               <NativeSelect
-                aria-label="Add from catalog"
+                aria-label={t('Add from catalog')}
                 value={pickItemId}
                 onChange={(e) => {
                   const value = e.target.value
@@ -948,7 +1089,7 @@ function VisitEditorDialog({
                   else if (value) addCatalogItem(value)
                 }}
               >
-                <NativeSelectOption value="">+ Add from catalog…</NativeSelectOption>
+                <NativeSelectOption value="">{t('+ Add from catalog…')}</NativeSelectOption>
                 {activeCatalog
                   .filter((item) => !item.tracked_by_unit)
                   .map((item) => {
@@ -957,7 +1098,7 @@ function VisitEditorDialog({
                       item.item_type === 'product' && item.stock_quantity !== null ? ` (${item.stock_quantity} left)` : ''
                     return (
                       <NativeSelectOption key={item.id} value={item.id}>
-                        [{item.item_type === 'service' ? 'Service' : 'Product'}] {item.name}
+                        [{item.item_type === 'service' ? t('Service') : t('Product')}] {item.name}
                         {p ? ` · ${p}` : ''}
                         {stockNote}
                       </NativeSelectOption>
@@ -967,10 +1108,10 @@ function VisitEditorDialog({
                 {activeCatalog
                   .filter((item) => item.tracked_by_unit && freeUnits(item.id).length > 0)
                   .map((item) => (
-                    <NativeSelectOptGroup key={item.id} label={`${item.name}: ${freeUnits(item.id).length} for sale`}>
+                    <NativeSelectOptGroup key={item.id} label={t('{name}: {length} for sale', { name: item.name, length: freeUnits(item.id).length })}>
                       {freeUnits(item.id).map((unit) => (
                         <NativeSelectOption key={unit.id} value={`unit:${unit.id}`}>
-                          {unitOption(unit)}
+                          {unitOption(unit, { t, lang })}
                           {elsewhere(unit.id)}
                         </NativeSelectOption>
                       ))}
@@ -981,16 +1122,16 @@ function VisitEditorDialog({
 
             <div className="mt-2 flex flex-wrap gap-2">
               <NativeSelect
-                aria-label="Custom item type"
+                aria-label={t('Custom item type')}
                 className="w-28"
                 value={customType}
                 onChange={(e) => setCustomType(e.target.value as 'service' | 'product')}
               >
-                <NativeSelectOption value="service">Service</NativeSelectOption>
-                <NativeSelectOption value="product">Product</NativeSelectOption>
+                <NativeSelectOption value="service">{t('Service')}</NativeSelectOption>
+                <NativeSelectOption value="product">{t('Product')}</NativeSelectOption>
               </NativeSelect>
               <Input
-                placeholder="Custom item name…"
+                placeholder={t('Custom item name…')}
                 className="min-w-40 flex-1"
                 value={customName}
                 maxLength={120}
@@ -1000,14 +1141,12 @@ function VisitEditorDialog({
                 type="number"
                 min={0}
                 step={500}
-                placeholder="Price (XAF)"
+                placeholder={t('Price (XAF)')}
                 className="w-28"
                 value={customPrice}
                 onChange={(e) => setCustomPrice(e.target.value)}
               />
-              <Button type="button" variant="outline" onClick={addCustomLine} disabled={!customName.trim()}>
-                Add
-              </Button>
+              <Button type="button" variant="outline" onClick={addCustomLine} disabled={!customName.trim()}>{t('Add')}</Button>
             </div>
 
             {lines.length > 0 ? (
@@ -1015,7 +1154,7 @@ function VisitEditorDialog({
                 {lines.map((line, index) => (
                   <li key={line.key} className="flex flex-wrap items-center gap-2">
                     <Badge variant="secondary" className="text-xs">
-                      {line.item_type === 'service' ? 'Service' : 'Product'}
+                      {line.item_type === 'service' ? t('Service') : t('Product')}
                     </Badge>
                     <span className="min-w-0 flex-1 truncate font-medium">
                       {line.item_name}
@@ -1025,8 +1164,8 @@ function VisitEditorDialog({
                       type="number"
                       min={0}
                       step={500}
-                      aria-label="Unit price (XAF)"
-                      placeholder="Price"
+                      aria-label={t('Unit price (XAF)')}
+                      placeholder={t('Price')}
                       className="h-8 w-24 text-right text-xs"
                       value={line.unit_price !== null ? String(line.unit_price) : ''}
                       onChange={(e) =>
@@ -1043,7 +1182,7 @@ function VisitEditorDialog({
                       type="number"
                       min={1}
                       max={100}
-                      aria-label="Quantity"
+                      aria-label={t('Quantity')}
                       className="h-8 w-16 text-center"
                       disabled={line.product_unit_id !== null || Boolean(catalogItems.find((i) => i.id === line.catalog_item_id)?.tracked_by_unit)}
                       value={String(line.quantity)}
@@ -1065,15 +1204,12 @@ function VisitEditorDialog({
                     {line.product_unit_id &&
                     existing?.status !== 'completed' &&
                     !unitsForSale.some((u) => u.id === line.product_unit_id && u.productId === line.catalog_item_id) ? (
-                      <p className="w-full text-xs text-destructive">
-                        This unit is no longer for sale as this product (sold at another visit, kept back, or moved to another product): remove
-                        the line and choose another one. The visit can still be saved or cancelled.
-                      </p>
+                      <p className="w-full text-xs text-destructive">{t('This unit is no longer for sale as this product (sold at another visit, kept back, or moved to another product): remove the line and choose another one. The visit can still be saved or cancelled.')}</p>
                     ) : null}
                     {/* A product tracked by unit: which one is sold. */}
                     {line.product_unit_id === null && line.catalog_item_id && catalogItems.find((i) => i.id === line.catalog_item_id)?.tracked_by_unit ? (
                       <NativeSelect
-                        aria-label={`Which unit: ${line.item_name}`}
+                        aria-label={t('Which unit: {item_name}', { item_name: line.item_name })}
                         className="h-8 w-full text-xs"
                         value=""
                         onChange={(e) => {
@@ -1081,11 +1217,11 @@ function VisitEditorDialog({
                         }}
                       >
                         <NativeSelectOption value="">
-                          {freeUnits(line.catalog_item_id).length > 0 ? 'Choose which unit is sold…' : 'No unit for sale: add one under Catalog → Units'}
+                          {freeUnits(line.catalog_item_id).length > 0 ? t('Choose which unit is sold…') : t('No unit for sale: add one under Catalog → Units')}
                         </NativeSelectOption>
                         {freeUnits(line.catalog_item_id).map((unit) => (
                           <NativeSelectOption key={unit.id} value={unit.id}>
-                            {unitOption(unit)}
+                            {unitOption(unit, { t, lang })}
                             {elsewhere(unit.id)}
                           </NativeSelectOption>
                         ))}
@@ -1096,24 +1232,24 @@ function VisitEditorDialog({
                       if (covering.length === 0) return null
                       return (
                         <NativeSelect
-                          aria-label={`Paid by a package: ${line.item_name}`}
+                          aria-label={t('Paid by a package: {item_name}', { item_name: line.item_name })}
                           className="h-8 w-full text-xs"
                           value={line.customer_package_id ?? ''}
                           onChange={(e) => {
                             setLines((prev) => prev.map((l, i) => (i === index ? { ...l, customer_package_id: e.target.value || null } : l)))
-                            // What is to pay changed: the amount is worked out again.
-                            setCustomAmountPaid('')
+                            // What is to pay changed: the amount is worked out again (not when they pay the rest later: what was paid now is what was paid).
+                            if (!owes) setCustomAmountPaid('')
                           }}
                         >
-                          <NativeSelectOption value="">Paid at checkout</NativeSelectOption>
+                          <NativeSelectOption value="">{t('Paid at checkout')}</NativeSelectOption>
                           {covering.map((p) => {
                             const current = line.customer_package_id === p.id
                             const left = usesFor(p.id) - assigned(p.id, line.key)
                             const usable = p.state === 'active' || current
                             return (
-                              <NativeSelectOption key={p.id} value={p.id} disabled={!current && (!usable || left < line.quantity)}>
-                                Package “{p.name}”: {p.state === 'active' ? `${Math.max(left, 0)} of ${p.usesTotal} left` : PACKAGE_STATE_LABELS[p.state].toLowerCase()}
-                              </NativeSelectOption>
+                              <NativeSelectOption key={p.id} value={p.id} disabled={!current && (!usable || left < line.quantity)}>{p.state === 'active'
+                                ? t('Package “{name}”: {left} of {total} left', { name: p.name, left: Math.max(left, 0), total: p.usesTotal })
+                                : t('Package “{name}”: {state}', { name: p.name, state: t(PACKAGE_STATE_LABELS[p.state]).toLowerCase() })}</NativeSelectOption>
                             )
                           })}
                         </NativeSelect>
@@ -1126,17 +1262,13 @@ function VisitEditorDialog({
 
             {heldNotForSale.length > 0 ? (
               <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-                {heldNotForSale.map((p) => p.unitLabel ?? 'A unit').join(', ')}: held for them but not for sale now (kept back?). Choose which unit
-                they take, or put that one back on sale first.
-              </p>
+                {t('{join}: held for them but not for sale now (kept back?). Choose which unit they take, or put that one back on sale first.', { join: heldNotForSale.map((p) => p.unitLabel ?? t('A unit')).join(', ') })}</p>
             ) : null}
 
             {setAside.length > 0 ? (
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="flex items-center gap-1 text-muted-foreground">
-                  <ShoppingBagIcon className="size-3.5" />
-                  Set aside for them:
-                </span>
+                  <ShoppingBagIcon className="size-3.5" />{t('Set aside for them:')}</span>
                 {setAside.map((r) => {
                   // A hold of one unit: that unit (when it is still for sale).
                   const heldUnit = r.unitId ? unitsForSale.find((u) => u.id === r.unitId) : undefined
@@ -1159,9 +1291,7 @@ function VisitEditorDialog({
             {goesWell.length > 0 ? (
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="flex items-center gap-1 text-muted-foreground">
-                  <SparklesIcon className="size-3.5" />
-                  Goes well with it:
-                </span>
+                  <SparklesIcon className="size-3.5" />{t('Goes well with it:')}</span>
                 {goesWell.map((p) => {
                   const price = formatCatalogPrice(p.price_display, p.price_amount)
                   return (
@@ -1179,12 +1309,10 @@ function VisitEditorDialog({
           {status === 'completed' ? (
             <div className="flex flex-col gap-3 rounded-xl border bg-muted/20 p-3.5">
               <div className="flex items-center justify-between text-sm">
-                <span className="font-semibold">Checkout &amp; payment</span>
+                <span className="font-semibold">{t('Checkout & payment')}</span>
                 {subtotal !== null ? (
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    Subtotal: {formatXaf(subtotal)}
-                    {packageAmount > 0 ? ` · paid by packages: -${formatXaf(packageAmount)}` : ''}
-                  </span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{t('Subtotal: {amount}', { amount: formatXaf(subtotal, lang) })}
+                    {packageAmount > 0 ? ` · ${t('paid by packages: -{amount}', { amount: formatXaf(packageAmount, lang) })}` : ''}</span>
                 ) : null}
               </div>
 
@@ -1203,18 +1331,16 @@ function VisitEditorDialog({
                       }}
                     />
                     <FieldLabel htmlFor={`visit-reward-${r.id}`} className="flex-col items-start gap-0.5 text-xs">
-                      <span>
-                        Use reward: {rewardText(r.terms, 'en', 'them')} ({r.code})
-                        {rewardId === r.id && off > 0 ? ` · -${formatXaf(off)}` : ''}
-                      </span>
+                      <span>{t('Use reward: {rewardText} ({code})', { rewardText: rewardText(r.terms, lang, 'them'), code: r.code })}
+                        {rewardId === r.id && off > 0 ? ` · -${formatXaf(off, lang)}` : ''}</span>
                       {kept ? (
-                        <span className="font-normal text-muted-foreground">Used on this visit. To give it back, cancel the visit or reopen it.</span>
+                        <span className="font-normal text-muted-foreground">{t('Used on this visit. To give it back, cancel the visit or reopen it.')}</span>
                       ) : r.terms.kind === 'other' ? (
-                        <span className="font-normal text-muted-foreground">Hand it over: nothing comes off the bill.</span>
+                        <span className="font-normal text-muted-foreground">{t('Hand it over: nothing comes off the bill.')}</span>
                       ) : off === 0 ? (
                         <span className="font-normal text-muted-foreground">
-                          {r.terms.kind === 'free_item' ? `Add ${r.terms.item ?? 'the item'} to the visit to take it off the bill.` : 'It takes nothing off this visit yet.'} It is kept for another time.
-                        </span>
+                          {r.terms.kind === 'free_item' ? t('Add {item} to the visit to take it off the bill.', { item: r.terms.item ?? t('the item') }) : t('It takes nothing off this visit yet.')}{' '}
+                          {t('It is kept for another time.')}</span>
                       ) : null}
                     </FieldLabel>
                   </Field>
@@ -1232,30 +1358,48 @@ function VisitEditorDialog({
                       if (c === true) setRewardId(null)
                     }}
                   />
-                  <FieldLabel htmlFor="visit-redeem" className="text-xs">
-                    Redeem {existing.activeOffer.discount_percent}% win-back offer ({existing.activeOffer.code})
-                    {!reward && autoDiscount > 0 ? ` · -${formatXaf(autoDiscount)}` : ''}
-                  </FieldLabel>
+                  <FieldLabel htmlFor="visit-redeem" className="text-xs">{t('Redeem {discount_percent}% win-back offer ({code})', { discount_percent: existing.activeOffer.discount_percent, code: existing.activeOffer.code })}
+                    {!reward && autoDiscount > 0 ? ` · -${formatXaf(autoDiscount, lang)}` : ''}</FieldLabel>
+                </Field>
+              ) : null}
+
+              {resellers.length > 0 || existing?.soldBy ? (
+                <Field data-invalid={Boolean(errors.soldBy)}>
+                  <FieldLabel htmlFor="visit-sold-by">{t('Sold by (optional)')}</FieldLabel>
+                  <NativeSelect id="visit-sold-by" value={soldBy} onChange={(e) => setSoldBy(e.target.value)}>
+                    <NativeSelectOption value="">{t('Nobody: the shop sold it')}</NativeSelectOption>
+                    {resellers.map((r) => (
+                      <NativeSelectOption key={r.id} value={r.id}>
+                        {r.name}
+                      </NativeSelectOption>
+                    ))}
+                    {existing?.soldBy && !resellers.some((r) => r.id === existing.soldBy?.id) ? (
+                      <NativeSelectOption value={existing.soldBy.id}>{t('{name} (no longer a reseller)', { name: existing.soldBy.name })}</NativeSelectOption>
+                    ) : null}
+                  </NativeSelect>
+                  <FieldDescription>{t('A reseller sells for the shop: the sale is recorded under their name for their monthly list and rewards.')}</FieldDescription>
+                  {errors.soldBy ? <FieldError>{errors.soldBy}</FieldError> : null}
                 </Field>
               ) : null}
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field>
-                  <FieldLabel htmlFor="visit-pay-method">Payment method</FieldLabel>
+                  <FieldLabel htmlFor="visit-pay-method">{t('Payment method')}</FieldLabel>
                   <NativeSelect
                     id="visit-pay-method"
-                    value={paymentMethod}
+                    value={mobilePaid ? (mobilePaid.method ?? 'other') : paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value as VisitPaymentMethod)}
+                    disabled={paymentLocked}
                   >
                     {VISIT_PAYMENT_METHODS.map((m) => (
                       <NativeSelectOption key={m} value={m}>
-                        {VISIT_PAYMENT_LABELS[m]}
+                        {t(VISIT_PAYMENT_LABELS[m])}
                       </NativeSelectOption>
                     ))}
                   </NativeSelect>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="visit-discount">Discount (XAF)</FieldLabel>
+                  <FieldLabel htmlFor="visit-discount">{t('Discount (XAF)')}</FieldLabel>
                   <Input
                     id="visit-discount"
                     type="number"
@@ -1266,66 +1410,92 @@ function VisitEditorDialog({
                     onChange={(e) => setCustomDiscount(e.target.value)}
                     aria-invalid={overReward}
                   />
-                  {overReward ? <FieldError>The reward gives at most {formatXaf(rewardOff)} on this visit.</FieldError> : null}
+                  {overReward ? <FieldError>{t('The reward gives at most {amount} on this visit.', { amount: formatXaf(rewardOff, lang) })}</FieldError> : null}
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="visit-paid">Amount paid in all (XAF)</FieldLabel>
+                  <FieldLabel htmlFor="visit-paid">{t('Amount paid in all (XAF)')}</FieldLabel>
                   <Input
                     id="visit-paid"
                     type="number"
                     min={0}
                     step={500}
-                    placeholder={suggestedTotal !== null ? String(Math.max(suggestedTotal, depositAhead)) : '0'}
+                    placeholder={owes ? String(payAhead) : suggestedTotal !== null ? String(Math.max(suggestedTotal, depositAhead)) : '0'}
                     value={customAmountPaid}
                     onChange={(e) => setCustomAmountPaid(e.target.value)}
+                    disabled={paymentLocked}
                   />
                 </Field>
               </div>
 
               {existing?.depositPaid ? (
-                <p className="rounded-md bg-emerald-500/10 px-2.5 py-1.5 text-xs text-emerald-900 dark:text-emerald-200">
-                  Deposit already paid{existing.depositPaid.online ? ' online' : ''}: {formatXaf(existing.depositPaid.amount)}.
+                <p className="rounded-md bg-emerald-500/10 px-2.5 py-1.5 text-xs text-emerald-900 dark:text-emerald-200">{existing.depositPaid.online
+                    ? t('Deposit already paid online: {amount}.', { amount: formatXaf(existing.depositPaid.amount, lang) })
+                    : t('Deposit already paid: {amount}.', { amount: formatXaf(existing.depositPaid.amount, lang) })}
                   {suggestedTotal !== null
-                    ? ` To collect now: ${formatXaf(Math.max((customAmountPaid.trim() !== '' ? Math.max(0, Number(customAmountPaid) || 0) : suggestedTotal) - existing.depositPaid.amount, 0))}.`
+                    ? ` ${t('To collect now: {amount}.', { amount: formatXaf(Math.max((paidInAll ?? 0) - existing.depositPaid.amount, 0), lang) })}`
                     : ''}
-                  {overpaid > 0
-                    ? ` That is ${formatXaf(overpaid)} more than what is due: it is counted as paid; refund it, or note what it goes to.`
-                    : ''}
-                </p>
+                  {overpaid > 0 ? ` ${t('That is {amount} more than what is due: it is counted as paid; refund it, or note what it goes to.', { amount: formatXaf(overpaid, lang) })}` : ''}</p>
               ) : null}
 
+              <PayLater
+                known={owedKnown}
+                owes={owes}
+                onOwes={setOwes}
+                text={owedText}
+                onText={setOwedText}
+                due={owedDue}
+                onDue={setOwedDue}
+                today={today}
+                proposed={owedProposed}
+                amount={owedAmount}
+                paid={paidInAll ?? 0}
+                problem={owedProblem}
+                before={owedFirst?.amount ?? null}
+              />
+
               <Field>
-                <FieldLabel htmlFor="visit-pay-ref">Payment reference / MoMo transaction ID (optional)</FieldLabel>
+                <FieldLabel htmlFor="visit-pay-ref">{t('Payment reference / MoMo transaction ID (optional)')}</FieldLabel>
                 <Input
                   id="visit-pay-ref"
                   maxLength={120}
-                  placeholder="Optional reference…"
-                  value={paymentReference}
+                  placeholder={t('Optional reference…')}
+                  value={mobilePaid ? (mobilePaid.reference ?? '') : paymentReference}
                   onChange={(e) => setPaymentReference(e.target.value)}
+                  disabled={paymentLocked}
                 />
               </Field>
 
+              <MobileMoneyPayment
+                key={contact?.id ?? 'none'}
+                contactId={contact?.id ?? null}
+                collectNow={collectNow}
+                fapshi={mobileMoney}
+                attached={existing?.checkoutPayment ?? null}
+                view={mobileView}
+                onView={(view) => setMobile(view ? { contactId: contact?.id ?? null, view } : null)}
+              />
+
               <Field orientation="horizontal">
                 <Checkbox id="visit-send-receipt" checked={sendReceipt} onCheckedChange={(c) => setSendReceipt(c === true)} />
-                <FieldLabel htmlFor="visit-send-receipt">Send itemized WhatsApp receipt (&amp; aftercare notes) to customer</FieldLabel>
+                <FieldLabel htmlFor="visit-send-receipt">{t('Send itemized WhatsApp receipt (& aftercare notes) to customer')}</FieldLabel>
               </Field>
             </div>
           ) : null}
 
           <Field>
-            <FieldLabel htmlFor="visit-req-notes">Client request / notes</FieldLabel>
+            <FieldLabel htmlFor="visit-req-notes">{t('Client request / notes')}</FieldLabel>
             <Textarea id="visit-req-notes" rows={2} maxLength={2000} value={requestNotes} onChange={(e) => setRequestNotes(e.target.value)} />
           </Field>
 
           <Field>
-            <FieldLabel htmlFor="visit-staff-notes">Internal staff notes</FieldLabel>
+            <FieldLabel htmlFor="visit-staff-notes">{t('Internal staff notes')}</FieldLabel>
             <Textarea id="visit-staff-notes" rows={2} maxLength={2000} value={staffNotes} onChange={(e) => setStaffNotes(e.target.value)} />
           </Field>
         </FieldGroup>
         <DialogFooter>
-          <Button onClick={save} disabled={pending || (status === 'completed' && overReward)}>
+          <Button onClick={save} disabled={pending || (status === 'completed' && (overReward || (owedKnown && Boolean(owedProblem))))}>
             {pending ? <Spinner /> : null}
-            {isCheckout ? 'Complete & save payment' : existing ? 'Save visit' : 'Record visit'}
+            {isCheckout ? t('Complete & save payment') : existing ? t('Save visit') : t('Record visit')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1346,6 +1516,8 @@ function SetAsideCard({
   sold: Set<string>
   onCheckout: (r: Reservation) => void
 }) {
+  const { t, lang } = useT()
+
   const [pending, startTransition] = useTransition()
   const [busy, setBusy] = useState<string | null>(null)
   // Those still held first (soonest last day first), then those past their day.
@@ -1365,10 +1537,8 @@ function SetAsideCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ShoppingBagIcon className="size-4" />
-          Set aside for customers ({reservations.length})
-        </CardTitle>
-        <CardDescription>Paid when picked up. Checking one out records the sale; past its last day, put it back on the shelf.</CardDescription>
+          <ShoppingBagIcon className="size-4" />{t('Set aside for customers ({length})', { length: reservations.length })}</CardTitle>
+        <CardDescription>{t('Paid when picked up. Checking one out records the sale; past its last day, put it back on the shelf.')}</CardDescription>
       </CardHeader>
       <CardContent>
         <ul className="flex flex-col divide-y">
@@ -1380,7 +1550,7 @@ function SetAsideCard({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link href={`/contacts/${r.contactId}`} className="font-medium hover:underline">
-                      {r.customer ?? 'Customer'}
+                      {r.customer ?? t('Customer')}
                     </Link>
                     <span>
                       {r.productName}
@@ -1388,28 +1558,22 @@ function SetAsideCard({
                       {r.unit ? <span className="block text-xs text-muted-foreground">{r.unit}</span> : null}
                     </span>
                     {!onSale ? (
-                      <Badge variant="outline">No longer sold</Badge>
+                      <Badge variant="outline">{t('No longer sold')}</Badge>
                     ) : open ? null : (
-                      <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-400">
-                        Past its last day
-                      </Badge>
+                      <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-400">{t('Past its last day')}</Badge>
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {open ? `Until ${longDay(r.reservedUntil, 'en')}` : `Was kept until ${longDay(r.reservedUntil, 'en')}`} · {r.source === 'staff' ? 'by the team' : r.source === 'assistant' ? 'asked the assistant' : 'tapped “Reserve it”'}
+                    {open ? t('Until {longDay}', { longDay: longDay(r.reservedUntil, lang) }) : t('Was kept until {longDay}', { longDay: longDay(r.reservedUntil, lang) })} · {r.source === 'staff' ? t('by the team') : r.source === 'assistant' ? t('asked the assistant') : t('tapped “Reserve it”')}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
                   {onSale ? (
                     <Button size="sm" variant="outline" onClick={() => onCheckout(r)}>
-                      <ReceiptTextIcon />
-                      Check out
-                    </Button>
+                      <ReceiptTextIcon />{t('Check out')}</Button>
                   ) : null}
                   <Button size="sm" variant="ghost" disabled={pending && busy === r.id} onClick={() => cancel(r)}>
-                    {pending && busy === r.id ? <Spinner /> : null}
-                    Cancel
-                  </Button>
+                    {pending && busy === r.id ? <Spinner /> : null}{t('Cancel')}</Button>
                 </div>
               </li>
             )

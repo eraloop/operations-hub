@@ -107,7 +107,7 @@ begin
   assert t.hint_of(format('select t.rule(null, 3, %L)', '{"reward":"nothing"}')) like '23514:%';
   assert t.hint_of(format('select t.rule(null, 3, %L)', '{"days":0}')) like '23514:%', 'it must last a day at least';
   assert t.hint_of(format('select t.rule(null, 3, %L)', '{"audience":"everyone"}')) like '23514:%';
-  assert t.hint_of(format('select t.rule(null, 3, %L)', '{"kind":"friends"}')) like '23514:%', 'no other kind yet';
+  assert t.hint_of(format('select t.rule(null, 3, %L)', '{"kind":"wat"}')) like '23514:%', 'no other kind';
   assert t.hint_of(format('insert into public.reward_rules (business_id, needed, reward_kind, reward_percent, target_category_id, target_item_id) values (%L, 2, %L, 10, %L, %L)', t.a(), 'percent', cat, item)) like '23514:%', 'a category or an item, not both';
   assert t.hint_of(format('insert into public.reward_rules (business_id, needed, reward_kind, reward_percent, reward_amount) values (%L, 2, %L, 10, 500)', t.a(), 'percent')) like '23514:%', 'a percent has no amount';
   -- Fine ones.

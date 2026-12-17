@@ -54,8 +54,8 @@ export function FrenchPrivacyPolicy({ operator, origin }: { operator: Operator; 
           <li>
             <strong>Comptes de connexion :</strong> adresse e-mail, mot de passe (notre fournisseur de connexion n’en conserve qu’une
             empreinte irréversible, que personne ne peut relire), les entreprises auxquelles une personne appartient et son rôle, et ses
-            dates de connexion. Des cookies maintiennent la connexion et mémorisent l’entreprise dans laquelle la personne travaille, ainsi
-            que l’état du menu latéral. L’application n’utilise aucun cookie publicitaire ou de suivi.
+            dates de connexion. Des cookies maintiennent la connexion et mémorisent l’entreprise dans laquelle la personne travaille, la
+            langue des écrans (anglais ou français), ainsi que l’état du menu latéral. L’application n’utilise aucun cookie publicitaire ou de suivi.
           </li>
           <li>
             <strong>Entreprises :</strong> nom, fuseau horaire, horaires d’ouverture, prestations et réglages ; la façon dont leur numéro
@@ -89,6 +89,50 @@ export function FrenchPrivacyPolicy({ operator, origin }: { operator: Operator; 
             plus tard. Pour empêcher qu’on devine les codes, nous comptons les essais ratés, à l’aide d’une empreinte à clé, à sens unique,
             du réseau de l’adresse internet (jamais l’adresse elle-même), et nous supprimons ces comptes après un jour. Le cookie sert
             uniquement à garder le client connecté ; il n’y a ni cookie publicitaire ni cookie de suivi.
+          </li>
+          <li>
+            <strong>Liens d’invitation</strong> (pour le compte de l’entreprise) : un client d’une entreprise peut avoir un lien d’invitation
+            personnel (un code dans une adresse de l’application de l’entreprise, utilisable aussi sous la forme « REJOINDRE » suivi du code
+            dans un message WhatsApp). Quand une personne nouvelle arrive par ce lien, l’entreprise note qui l’a amenée (le client qui
+            invite, le nouveau client, comment il est arrivé, et quand) et s’il a fait depuis une première visite. Le navigateur de la
+            personne qui ouvre le lien garde le code dans un cookie pendant 30 jours, pour qu’une réservation ou un enregistrement qu’elle
+            fait puisse y être rattaché ; le cookie ne contient rien d’autre et est supprimé dès qu’il a servi. Le client qui invite voit
+            combien de personnes sont venues par son lien et combien ont fait une visite, jamais lesquelles ; l’équipe de l’entreprise voit
+            lesquelles. L’entreprise peut corriger ou supprimer cette trace. Une entreprise peut offrir une récompense pour avoir amené des
+            amis : elle attend l’accord du propriétaire ou d’un gérant, qui voit avec quels amis elle a été gagnée, comment ils sont venus, leurs numéros de
+            téléphone et ce qu’ils ont payé à leur première visite.
+          </li>
+          <li>
+            <strong>Résumé du matin</strong> (pour les propriétaires de l’entreprise) : chaque matin, les propriétaires peuvent recevoir un e-mail avec
+            les chiffres d’hier et d’aujourd’hui (visites, sommes encaissées, rendez-vous, ce qui demande leur attention). Un propriétaire peut aussi
+            donner son propre numéro WhatsApp : il est gardé avec les paramètres de l’entreprise, prouvé par un message envoyé depuis ce téléphone au
+            numéro WhatsApp de l’entreprise, et le même résumé lui est alors envoyé par WhatsApp depuis le numéro de l’entreprise (un modèle de message
+            WhatsApp : Meta le traite comme tout message WhatsApp ; l’entreprise paie Meta pour cela). Il n’est envoyé à personne d’autre et n’est pas
+            gardé dans la boîte de réception de l’entreprise. Un propriétaire peut retirer le numéro ou désactiver l’un ou l’autre canal dans les
+            Paramètres à tout moment.
+          </li>
+          <li>
+            <strong>Historique des modifications</strong> (pour le compte de l’entreprise) : quand un membre connecté de l’équipe d’une entreprise
+            ajoute, modifie ou supprime quelque chose d’important (le catalogue et ses prix, les règles de récompense, les événements, les
+            paramètres, l’équipe et ses rôles, le nom, le consentement ou l’indicateur de revendeur d’un client, une visite annulée ou remisée,
+            un rendez-vous annulé ou déplacé), l’entreprise garde une ligne indiquant qui (son e-mail de connexion à ce moment-là), quand, et ce
+            qui a changé. Le numéro de téléphone et l’e-mail d’un client n’y sont jamais écrits, seulement le fait qu’ils ont changé. Seul le
+            propriétaire de l’entreprise peut le lire. Il est conservé 180 jours puis supprimé, et supprimé avec l’entreprise.
+          </li>
+          <li>
+            <strong>Événements et webinaires</strong> (pour le compte de l’entreprise) : une entreprise peut annoncer un événement, et les
+            personnes s’inscrivent sur une page de l’application de l’entreprise avec leur nom et leur numéro de téléphone (ou, pour un client
+            connecté, d’un seul geste). L’entreprise garde l’inscription (qui, quand, comment), si l’équipe a coché la personne comme
+            présente, et une fiche client faite à partir du nom et du numéro s’il n’y en avait pas. Le lien de la réunion d’un événement en
+            ligne n’est montré qu’aux personnes inscrites. Un client peut partager un événement avec son propre lien d’invitation : une
+            personne nouvelle qui s’inscrit par ce lien est notée comme amenée par lui, comme ci-dessus, et compte quand elle vient. L’équipe
+            de l’entreprise voit la liste ; un client ne voit que ses propres inscriptions.
+          </li>
+          <li>
+            <strong>Revendeurs</strong> (pour le compte de l’entreprise) : une entreprise qui travaille avec des revendeurs les indique comme
+            tels sur leur fiche client, et note à l’encaissement quel revendeur a vendu les articles d’une visite. Nous gardons ce lien (le
+            revendeur, la visite, qui l’a noté et quand). Il sert à la liste mensuelle des ventes de chaque revendeur et aux règles de
+            récompense de l’entreprise pour ses revendeurs ; il n’est jamais montré au client qui a acheté.
           </li>
           <li>
             <strong>Notifications sur un téléphone</strong> (pour le compte de l’entreprise) : un client connecté à l’application d’une
@@ -256,8 +300,9 @@ export function FrenchPrivacyPolicy({ operator, origin }: { operator: Operator; 
             .
           </li>
           <li>
-            <strong>Anthropic</strong>, uniquement pour une entreprise qui active son assistant WhatsApp ou fait rédiger des publications par
-            l’IA : pour rédiger une réponse, les messages récents du client dans cette conversation (texte et photos), son nom, ses visites,
+            <strong>Anthropic</strong>, uniquement pour une entreprise qui active son assistant WhatsApp, fait rédiger des publications par
+            l’IA ou fait lire la photo de sa liste de prix (la photo choisie par le propriétaire est envoyée une fois pour être lue et n’est pas
+            conservée par nous) : pour rédiger une réponse, les messages récents du client dans cette conversation (texte et photos), son nom, ses visites,
             rendez-vous, forfaits prépayés et produits mis de côté chez l’entreprise, ainsi que le catalogue et les notes de l’entreprise sont transmis à l’API Claude
             d’Anthropic ; pour
             rédiger une publication, les photos de la publication (celles de l’entreprise, ou les photos de visite qu’un client a accepté de

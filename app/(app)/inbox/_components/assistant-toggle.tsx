@@ -9,6 +9,8 @@ import { clockTime, dayKey } from '@/lib/inbox/messages'
 import { cn } from '@/lib/utils'
 
 import { setChatAssistant } from '../../assistant/actions'
+import { useT } from '@/components/lang-provider'
+import { localeOf } from '@/lib/i18n'
 
 /**
  * The WhatsApp assistant in this chat: answering, quiet for a while after
@@ -33,15 +35,16 @@ export function AssistantToggle({
   timeZone: string
   onChanged: () => void
 }) {
+  const { t, lang } = useT()
   const [pending, start] = useTransition()
   const stopped = Boolean(handoverAt)
   const paused = !stopped && pausedUntil !== null && Date.parse(pausedUntil) > now
   const quiet = stopped || paused
   const until = pausedUntil
-    ? `${dayKey(pausedUntil, timeZone) === dayKey(now, timeZone) ? '' : `${new Date(pausedUntil).toLocaleDateString('en-GB', { weekday: 'short', timeZone })} `}${clockTime(pausedUntil, timeZone)}`
+    ? `${dayKey(pausedUntil, timeZone) === dayKey(now, timeZone) ? '' : `${new Date(pausedUntil).toLocaleDateString(localeOf(lang), { weekday: 'short', timeZone })} `}${clockTime(pausedUntil, timeZone)}`
     : ''
-  const label = stopped ? 'Assistant stopped' : paused ? `Assistant quiet until ${until}` : (idle ?? 'Assistant on')
-  const action = quiet ? 'Let the assistant answer in this chat' : 'Stop the assistant in this chat'
+  const label = stopped ? t('Assistant stopped') : paused ? t('Assistant quiet until {until}', { until }) : (idle ? t(idle) : t('Assistant on'))
+  const action = quiet ? t('Let the assistant answer in this chat') : t('Stop the assistant in this chat')
 
   return (
     <Button

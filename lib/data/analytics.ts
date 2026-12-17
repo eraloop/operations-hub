@@ -74,6 +74,8 @@ export interface BusinessAnalyticsReport {
   productRevenue: number
   /** Prepaid packages sold in the period (counted when paid, in the totals above). */
   packageRevenue: number
+  /** What customers paid in this period towards money they owed. */
+  owedRevenue: number
   packagesSold: number
   discountsGranted: number
   avgTicket: number | null
@@ -162,6 +164,7 @@ export async function loadBusinessAnalytics(
     lowStockRes,
     team,
     packagesRes,
+    owedRes,
   ] = await Promise.all([
     supabase
       .from('visits')
@@ -227,6 +230,14 @@ export async function loadBusinessAnalytics(
       .from('customer_packages')
       .select('price_paid, refunded_amount, payment_method, sold_at')
       .gte('sold_at', prevStartIso)
+      .limit(5000),
+    // What customers paid towards money they owed, in this period and the one before.
+    supabase
+      .from('owed_entries')
+      .select('amount, method, at')
+      .eq('kind', 'paid')
+      .is('voided_at', null)
+      .gte('at', prevStartIso)
       .limit(5000),
   ])
 
@@ -392,7 +403,25 @@ export async function loadBusinessAnalytics(
   }
   totalRevenue += packageRevenue
   serviceRevenue += packageRevenue
-  const prevTotalRevenue = prevVisits.reduce((acc, v) => acc + effectiveVisitRevenue(v), 0) + prevPackageRevenue
+
+  // Money customers owed: in on the day they paid it (the visit that left it owing counted only what was paid then).
+  let owedRevenue = 0
+  let prevOwedRevenue = 0
+  for (const p of owedRes.data ?? []) {
+    if (Date.parse(p.at) < startMs) {
+      prevOwedRevenue += p.amount
+      continue
+    }
+    owedRevenue += p.amount
+    const label = p.method ? (VISIT_PAYMENT_LABELS[p.method] ?? 'Unspecified') : 'Unspecified'
+    const pay = paymentMap.get(label) ?? { count: 0, amount: 0 }
+    paymentMap.set(label, { count: pay.count + 1, amount: pay.amount + p.amount })
+    const b = bucketKeyOf(p.at)
+    const bucket = bucketMap.get(b.key) ?? { label: b.label, visits: 0, revenue: 0 }
+    bucketMap.set(b.key, { ...bucket, revenue: bucket.revenue + p.amount })
+  }
+  totalRevenue += owedRevenue
+  const prevTotalRevenue = prevVisits.reduce((acc, v) => acc + effectiveVisitRevenue(v), 0) + prevPackageRevenue + prevOwedRevenue
 
   // Win-back ROI
   const offers = offersRes.data ?? []
@@ -526,6 +555,7 @@ export async function loadBusinessAnalytics(
     serviceRevenue,
     productRevenue,
     packageRevenue,
+    owedRevenue,
     packagesSold,
     discountsGranted,
     // Per visit: what visits brought in (a package's price is not one visit's).

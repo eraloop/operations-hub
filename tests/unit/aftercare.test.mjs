@@ -467,7 +467,7 @@ describe('the automation about products', () => {
       authState.role = 'staff'
       const result = await campaigns.setRoutineActive(ROUTINE, true)
       assert.equal(result.ok, false)
-      assert.match(result.message, /ask the owner to turn it on/)
+      assert.match(result.message, /ask the owner or a manager to turn it on/)
       assert.equal(afterTasks.length, 0)
     })
 

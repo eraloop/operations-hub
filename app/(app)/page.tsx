@@ -14,6 +14,8 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { STATUS_LABELS, STATUS_STYLES } from '@/app/(app)/appointments/_components/status'
+import { BookingLinkCard } from '@/components/booking-link-card'
+import { BusinessKindPrompt } from '@/components/business-kind-prompt'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { RealtimeRefresh } from '@/components/realtime-refresh'
 import { Stars } from '@/components/stars'
@@ -33,6 +35,9 @@ import { initials, listTime } from '@/lib/inbox/messages'
 import { formatAverage, needsAttention } from '@/lib/reviews/format'
 import { acceptedTerms } from '@/lib/legal/version'
 import { renderTime } from '@/lib/server/clock'
+import { requestOrigin } from '@/lib/server/origin'
+import { getBusinessKind } from '@/lib/data/business-kind'
+import { bookingsMatter } from '@/lib/business/kind'
 import { SOCIAL_COLUMNS, toSocialConnection } from '@/lib/social/connection'
 import { createSupabaseServerClient, type ServerClient } from '@/lib/supabase/server'
 import { formatDateTime, zonedLocalToUtc } from '@/lib/time'
@@ -51,10 +56,16 @@ export default function OverviewPage() {
         <RealtimeRefresh table="reviews" delayMs={3000} />
         <RealtimeRefresh table="campaigns" delayMs={3000} />
         <Suspense fallback={null}>
+          <BusinessKindPrompt />
+        </Suspense>
+        <Suspense fallback={null}>
           <ConnectionAlert />
         </Suspense>
         <Suspense fallback={null}>
           <LowStockAlert />
+        </Suspense>
+        <Suspense fallback={null}>
+          <BookingLink />
         </Suspense>
         <Suspense fallback={<OverviewSkeleton />}>
           <Overview />
@@ -72,6 +83,37 @@ export default function OverviewPage() {
 
 const DAY_MS = 86_400_000
 const ACTIVE = new Set(['pending', 'confirmed', 'checked_in', 'in_progress'])
+
+/**
+ * The booking page's link and code, in the first two months of a business and until the first booking comes through it (the Visits page keeps
+ * the share window): the first thing a new business can use, with no WhatsApp connection. When online booking is off it says so.
+ */
+async function BookingLink() {
+  const user = await requireStaff()
+  const supabase = await createSupabaseServerClient()
+  // (a shop that sells products takes no appointments: no booking link to hand out, unless it has had bookings after all)
+  const kind = await getBusinessKind(supabase)
+  if (!bookingsMatter(kind, false)) {
+    const had = await supabase.from('appointments').select('id').limit(1)
+    if (!bookingsMatter(kind, !had.error && (had.data?.length ?? 0) > 0)) return null
+  }
+  const [settings, web] = await Promise.all([
+    supabase.from('business_settings').select('checkin_slug, web_booking_enabled, business_name, created_at').maybeSingle(),
+    supabase.from('appointments').select('id').eq('source', 'web').limit(1),
+  ])
+  const slug = settings.data?.checkin_slug
+  // For the first weeks of a business (and only until the first booking through it): later the Visits page keeps the share window.
+  const young = settings.data?.created_at ? renderTime() - Date.parse(settings.data.created_at) < 60 * DAY_MS : false
+  if (!slug || !young || (web.data?.length ?? 0) > 0) return null
+  const origin = await requestOrigin()
+  return (
+    <BookingLinkCard
+      url={`${origin}/book/${slug}`}
+      businessName={settings.data?.business_name?.trim() || user.business.name}
+      enabled={settings.data?.web_booking_enabled ?? false}
+    />
+  )
+}
 
 /** A connection Meta has ended, says something about, or is going to end; a Page still to be chosen. */
 async function ConnectionAlert() {

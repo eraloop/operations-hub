@@ -14,6 +14,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { ImportWizard } from './import-wizard'
 import { PhoneImport } from './phone-import'
+import { T } from '@/components/lang-provider'
 
 export const metadata: Metadata = { title: 'Import contacts' }
 
@@ -21,13 +22,12 @@ export default function ImportPage({ searchParams }: PageProps<'/contacts/import
   return (
     <>
       <PageHeader
+        translated
         title="Import contacts"
         description="From your phone’s contacts, a contacts file (.vcf) or a spreadsheet (CSV)."
         actions={
           <Button variant="ghost" nativeButton={false} render={<Link href="/contacts" />}>
-            <ArrowLeftIcon />
-            Contacts
-          </Button>
+            <ArrowLeftIcon /><T>Contacts</T></Button>
         }
       />
       <PageBody>
@@ -48,8 +48,8 @@ async function Wizard({ searchParams }: { searchParams: PageProps<'/contacts/imp
   return (
     <Tabs defaultValue={defaultTab} className="gap-6">
       <TabsList>
-        <TabsTrigger value="phone">From your phone</TabsTrigger>
-        <TabsTrigger value="csv">From a spreadsheet (CSV)</TabsTrigger>
+        <TabsTrigger value="phone"><T>From your phone</T></TabsTrigger>
+        <TabsTrigger value="csv"><T>From a spreadsheet (CSV)</T></TabsTrigger>
       </TabsList>
       <TabsContent value="phone">
         <PhoneImport defaultRegion={defaultRegion} countries={countries} />

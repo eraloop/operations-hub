@@ -5,6 +5,7 @@
  */
 import { normalizePhone } from '../phone'
 import { MAX_TAGS_PER_CONTACT, splitTags } from './tags'
+import { makeTranslator, msg, type Translator } from '@/lib/i18n'
 
 export const CONTACT_FIELDS = [
   'full_name',
@@ -22,17 +23,17 @@ export const CONTACT_FIELDS = [
 export type ContactField = (typeof CONTACT_FIELDS)[number]
 
 export const FIELD_LABELS: Record<ContactField, string> = {
-  full_name: 'Full name',
-  first_name: 'First name',
-  last_name: 'Last name',
-  phone: 'Phone number',
-  email: 'Email',
-  birth_date: 'Date of birth',
-  special_date: 'Special date',
-  special_date_label: 'Special date label',
-  tags: 'Tags',
-  notes: 'Notes',
-  marketing_opt_in: 'Marketing opt-in',
+  full_name: msg('Full name'),
+  first_name: msg('First name'),
+  last_name: msg('Last name'),
+  phone: msg('Phone number'),
+  email: msg('Email'),
+  birth_date: msg('Date of birth'),
+  special_date: msg('Special date'),
+  special_date_label: msg('Special date label'),
+  tags: msg('Tags'),
+  notes: msg('Notes'),
+  marketing_opt_in: msg('Marketing opt-in'),
 }
 
 const HEADER_ALIASES: Record<ContactField, string[]> = {
@@ -137,6 +138,8 @@ export interface PrepareOptions {
   dateOrder: DateOrder
   /** Added to every imported contact, e.g. "Imported Dec 2026". */
   extraTags?: string[]
+  /** The words of the screen the problems are shown on (English when none is given). */
+  words?: Pick<Translator, 't'>
 }
 
 /**
@@ -146,6 +149,7 @@ export interface PrepareOptions {
  * date) only drop that value and are reported as warnings.
  */
 export function prepareImport(records: string[][], mapping: (ContactField | null)[], options: PrepareOptions): PreparedImport {
+  const { t } = options.words ?? makeTranslator('en', null)
   const rows: PreparedImport['rows'] = []
   const issues: ImportIssue[] = []
   const firstLineByPhone = new Map<string, number>()
@@ -161,12 +165,12 @@ export function prepareImport(records: string[][], mapping: (ContactField | null
 
     const phone = normalizePhone(cell('phone'), options.defaultRegion)
     if (!phone.ok) {
-      issues.push({ line, severity: 'error', message: cell('phone') ? `${phone.error}: "${cell('phone')}"` : 'No phone number' })
+      issues.push({ line, severity: 'error', message: cell('phone') ? t('{error}: "{phone}"', { error: t(phone.error), phone: cell('phone') }) : t('No phone number') })
       return
     }
     const firstLine = firstLineByPhone.get(phone.e164)
     if (firstLine) {
-      issues.push({ line, severity: 'error', message: `Duplicate of line ${firstLine} (${phone.international})` })
+      issues.push({ line, severity: 'error', message: t('Duplicate of line {line} ({phone})', { line: firstLine, phone: phone.international }) })
       return
     }
     firstLineByPhone.set(phone.e164, line)
@@ -175,14 +179,14 @@ export function prepareImport(records: string[][], mapping: (ContactField | null
 
     let email: string | null = cell('email').toLowerCase() || null
     if (email && !EMAIL_PATTERN.test(email)) {
-      issues.push({ line, severity: 'warning', message: `Email "${cell('email')}" ignored: not a valid address` })
+      issues.push({ line, severity: 'warning', message: t('Email "{email}" ignored: not a valid address', { email: cell('email') }) })
       email = null
     }
 
     const date = (field: 'birth_date' | 'special_date') => {
       const raw = cell(field)
       const parsed = raw ? parseDate(raw, options.dateOrder) : null
-      if (raw && !parsed) issues.push({ line, severity: 'warning', message: `${FIELD_LABELS[field]} "${raw}" ignored: unrecognised date` })
+      if (raw && !parsed) issues.push({ line, severity: 'warning', message: t('{field} "{raw}" ignored: unrecognised date', { field: t(FIELD_LABELS[field]), raw }) })
       return parsed
     }
 

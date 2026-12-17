@@ -29,6 +29,7 @@ import {
 import { splitTags } from '@/lib/contacts/tags'
 
 import { finishImport, findExistingPhones, importContactsBatch, type ImportCounts } from '../actions'
+import { useT } from '@/components/lang-provider'
 
 type Step = 'pick' | 'map' | 'review' | 'importing' | 'done'
 
@@ -39,6 +40,8 @@ interface Parsed {
 }
 
 export function ImportWizard({ defaultRegion, countries }: { defaultRegion: string; countries: CountryOption[] }) {
+  const { t } = useT()
+
   const [step, setStep] = useState<Step>('pick')
   const [error, setError] = useState<string | null>(null)
   const [parsed, setParsed] = useState<Parsed | null>(null)
@@ -61,7 +64,7 @@ export function ImportWizard({ defaultRegion, countries }: { defaultRegion: stri
       complete: ({ data, errors }) => {
         const [headers, ...records] = data
         if (!headers?.length || records.length === 0) {
-          setError(errors[0]?.message ?? 'The file has no rows. The first row must contain column names.')
+          setError(errors[0]?.message ?? t('The file has no rows. The first row must contain column names.'))
           return
         }
         setParsed({ fileName: file.name, headers, records })
@@ -82,11 +85,12 @@ export function ImportWizard({ defaultRegion, countries }: { defaultRegion: stri
       defaultRegion: region,
       dateOrder,
       extraTags: splitTags(extraTag),
+      words: { t },
     })
     const found = await findExistingPhones(result.rows.map((r) => r.phone_e164))
     setBusy(false)
     if (!found.ok) {
-      setError(found.message)
+      setError(t(found.message))
       return
     }
     setPrepared(result)
@@ -104,7 +108,7 @@ export function ImportWizard({ defaultRegion, countries }: { defaultRegion: stri
     for (let i = 0; i < rows.length; i += IMPORT_BATCH_SIZE) {
       const batch = await importContactsBatch(rows.slice(i, i + IMPORT_BATCH_SIZE), updateExisting)
       if (!batch.ok || !batch.data) {
-        setError(`Stopped after ${i} rows: ${batch.ok ? 'no result' : batch.message}`)
+        setError(t('Stopped after {i} rows: {reason}', { i, reason: batch.ok ? t('no result') : t(batch.message) }))
         break
       }
       totals.inserted += batch.data.inserted
@@ -130,7 +134,7 @@ export function ImportWizard({ defaultRegion, countries }: { defaultRegion: stri
       {error ? (
         <Alert variant="destructive">
           <TriangleAlertIcon />
-          <AlertTitle>Import problem</AlertTitle>
+          <AlertTitle>{t('Import problem')}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
@@ -138,16 +142,13 @@ export function ImportWizard({ defaultRegion, countries }: { defaultRegion: stri
       {step === 'pick' ? (
         <Card>
           <CardHeader>
-            <CardTitle>1. Choose a CSV file</CardTitle>
-            <CardDescription>
-              The first row must contain column names. A phone number column is required; names, emails, birthdays,
-              tags (separated by commas) and marketing consent (yes/no) are optional.
-            </CardDescription>
+            <CardTitle>{t('1. Choose a CSV file')}</CardTitle>
+            <CardDescription>{t('The first row must contain column names. A phone number column is required; names, emails, birthdays, tags (separated by commas) and marketing consent (yes/no) are optional.')}</CardDescription>
           </CardHeader>
           <CardContent>
             <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-10 text-sm text-muted-foreground hover:bg-muted/50">
               <FileUpIcon className="size-6" />
-              <span>Click to choose a .csv file</span>
+              <span>{t('Click to choose a .csv file')}</span>
               <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
             </label>
           </CardContent>
@@ -157,41 +158,40 @@ export function ImportWizard({ defaultRegion, countries }: { defaultRegion: stri
       {step === 'map' && parsed ? (
         <Card>
           <CardHeader>
-            <CardTitle>2. Match the columns</CardTitle>
+            <CardTitle>{t('2. Match the columns')}</CardTitle>
             <CardDescription>
-              {parsed.fileName}: {parsed.records.length} rows. Check that each column goes to the right field.
-            </CardDescription>
+              {t('{fileName}: {length} rows. Check that each column goes to the right field.', { fileName: parsed.fileName, length: parsed.records.length })}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
             <div className="overflow-hidden rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Column in your file</TableHead>
-                    <TableHead>Example</TableHead>
-                    <TableHead>Import as</TableHead>
+                    <TableHead>{t('Column in your file')}</TableHead>
+                    <TableHead>{t('Example')}</TableHead>
+                    <TableHead>{t('Import as')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {parsed.headers.map((header, column) => (
                     <TableRow key={`${header}-${column}`}>
-                      <TableCell className="font-medium">{header || `Column ${column + 1}`}</TableCell>
+                      <TableCell className="font-medium">{header || t('Column {n}', { n: column + 1 })}</TableCell>
                       <TableCell className="max-w-48 truncate text-muted-foreground">
                         {parsed.records.find((r) => r[column]?.trim())?.[column] ?? ''}
                       </TableCell>
                       <TableCell>
                         <NativeSelect
-                          aria-label={`Field for ${header}`}
+                          aria-label={t('Field for {header}', { header })}
                           value={mapping[column] ?? ''}
                           onChange={(e) => {
                             const field = (e.target.value || null) as ContactField | null
                             setMapping((current) => current.map((f, i) => (i === column ? field : f === field ? null : f)))
                           }}
                         >
-                          <NativeSelectOption value="">Do not import</NativeSelectOption>
+                          <NativeSelectOption value="">{t('Do not import')}</NativeSelectOption>
                           {CONTACT_FIELDS.map((field) => (
                             <NativeSelectOption key={field} value={field}>
-                              {FIELD_LABELS[field]}
+                              {t(FIELD_LABELS[field])}
                             </NativeSelectOption>
                           ))}
                         </NativeSelect>
@@ -204,7 +204,7 @@ export function ImportWizard({ defaultRegion, countries }: { defaultRegion: stri
 
             <div className="grid gap-6 sm:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor="region">Country for local numbers</FieldLabel>
+                <FieldLabel htmlFor="region">{t('Country for local numbers')}</FieldLabel>
                 <NativeSelect id="region" value={region} onChange={(e) => setRegion(e.target.value)}>
                   {countries.map((c) => (
                     <NativeSelectOption key={c.value} value={c.value}>
@@ -212,37 +212,33 @@ export function ImportWizard({ defaultRegion, countries }: { defaultRegion: stri
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
-                <FieldDescription>Numbers without a country code are read as this country.</FieldDescription>
+                <FieldDescription>{t('Numbers without a country code are read as this country.')}</FieldDescription>
               </Field>
               <Field>
-                <FieldLabel htmlFor="date-order">Date format</FieldLabel>
+                <FieldLabel htmlFor="date-order">{t('Date format')}</FieldLabel>
                 <NativeSelect id="date-order" value={dateOrder} onChange={(e) => setDateOrder(e.target.value as DateOrder)}>
-                  <NativeSelectOption value="DMY">Day/Month/Year (31/01/1990)</NativeSelectOption>
-                  <NativeSelectOption value="MDY">Month/Day/Year (01/31/1990)</NativeSelectOption>
-                  <NativeSelectOption value="YMD">Year-Month-Day (1990-01-31)</NativeSelectOption>
+                  <NativeSelectOption value="DMY">{t('Day/Month/Year (31/01/1990)')}</NativeSelectOption>
+                  <NativeSelectOption value="MDY">{t('Month/Day/Year (01/31/1990)')}</NativeSelectOption>
+                  <NativeSelectOption value="YMD">{t('Year-Month-Day (1990-01-31)')}</NativeSelectOption>
                 </NativeSelect>
-                <FieldDescription>Dates written as 1990-01-31 are always understood.</FieldDescription>
+                <FieldDescription>{t('Dates written as 1990-01-31 are always understood.')}</FieldDescription>
               </Field>
               <Field>
-                <FieldLabel htmlFor="extra-tag">Tag every imported contact</FieldLabel>
+                <FieldLabel htmlFor="extra-tag">{t('Tag every imported contact')}</FieldLabel>
                 <Input id="extra-tag" value={extraTag} maxLength={50} onChange={(e) => setExtraTag(e.target.value)} />
-                <FieldDescription>Makes this import easy to find, target or undo. Leave empty for none.</FieldDescription>
+                <FieldDescription>{t('Makes this import easy to find, target or undo. Leave empty for none.')}</FieldDescription>
               </Field>
             </div>
             {!hasPhoneColumn ? (
               <Alert variant="destructive">
-                <AlertDescription>Choose which column holds the phone number.</AlertDescription>
+                <AlertDescription>{t('Choose which column holds the phone number.')}</AlertDescription>
               </Alert>
             ) : null}
           </CardContent>
           <CardFooter className="justify-between">
-            <Button variant="ghost" onClick={reset}>
-              Choose another file
-            </Button>
+            <Button variant="ghost" onClick={reset}>{t('Choose another file')}</Button>
             <Button disabled={!hasPhoneColumn || busy} onClick={review}>
-              {busy ? <Spinner /> : null}
-              Check rows
-            </Button>
+              {busy ? <Spinner /> : null}{t('Check rows')}</Button>
           </CardFooter>
         </Card>
       ) : null}
@@ -261,10 +257,9 @@ export function ImportWizard({ defaultRegion, countries }: { defaultRegion: stri
       {step === 'importing' && prepared ? (
         <Card>
           <CardHeader>
-            <CardTitle>Importing…</CardTitle>
+            <CardTitle>{t('Importing…')}</CardTitle>
             <CardDescription>
-              {progress} of {prepared.rows.length} rows. Keep this page open.
-            </CardDescription>
+              {t('{progress} of {length} rows. Keep this page open.', { progress, length: prepared.rows.length })}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -278,20 +273,13 @@ export function ImportWizard({ defaultRegion, countries }: { defaultRegion: stri
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <CheckCircle2Icon className="size-5 text-emerald-600" />
-              Import finished
-            </CardTitle>
+              <CheckCircle2Icon className="size-5 text-emerald-600" />{t('Import finished')}</CardTitle>
             <CardDescription>
-              {result.inserted} added, {result.updated} updated, {result.skipped} skipped (already in your contacts).
-            </CardDescription>
+              {t('{inserted} added, {updated} updated, {skipped} skipped (already in your contacts).', { inserted: result.inserted, updated: result.updated, skipped: result.skipped })}</CardDescription>
           </CardHeader>
           <CardFooter className="gap-2">
-            <Button nativeButton={false} render={<Link href="/contacts" />}>
-              View contacts
-            </Button>
-            <Button variant="ghost" onClick={reset}>
-              Import another file
-            </Button>
+            <Button nativeButton={false} render={<Link href="/contacts" />}>{t('View contacts')}</Button>
+            <Button variant="ghost" onClick={reset}>{t('Import another file')}</Button>
           </CardFooter>
         </Card>
       ) : null}
@@ -314,6 +302,8 @@ function ReviewCard({
   onBack: () => void
   onImport: () => void
 }) {
+  const { t, tn } = useT()
+
   const errors = useMemo(() => prepared.issues.filter((i) => i.severity === 'error'), [prepared])
   const warnings = useMemo(() => prepared.issues.filter((i) => i.severity === 'warning'), [prepared])
   const duplicates = prepared.rows.filter((r) => existing.has(r.phone_e164)).length
@@ -322,41 +312,34 @@ function ReviewCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>3. Review</CardTitle>
+        <CardTitle>{t('3. Review')}</CardTitle>
         <CardDescription>
-          {fresh} new contact{fresh === 1 ? '' : 's'} to add · {duplicates} already in your contacts · {errors.length} row
-          {errors.length === 1 ? '' : 's'} skipped
-        </CardDescription>
+          {tn(fresh, '{n} new contact to add', '{n} new contacts to add')} · {t('{duplicates} already in your contacts', { duplicates })} · {tn(errors.length, '{n} row skipped', '{n} rows skipped')}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {duplicates > 0 ? (
           <Field orientation="horizontal">
             <Switch id="update-existing" checked={updateExisting} onCheckedChange={onUpdateExisting} />
             <div>
-              <FieldLabel htmlFor="update-existing">Update the {duplicates} existing contacts</FieldLabel>
-              <FieldDescription>
-                Values in the file replace the saved ones and its tags are added. Empty cells keep what is saved; consent
-                changes only where the file says yes or no.
-              </FieldDescription>
+              <FieldLabel htmlFor="update-existing">{t('Update the {duplicates} existing contacts', { duplicates })}</FieldLabel>
+              <FieldDescription>{t('Values in the file replace the saved ones and its tags are added. Empty cells keep what is saved; consent changes only where the file says yes or no.')}</FieldDescription>
             </div>
           </Field>
         ) : null}
-        <IssueList title="Skipped rows" issues={errors} />
-        <IssueList title="Values ignored" issues={warnings} />
+        <IssueList title={t('Skipped rows')} issues={errors} />
+        <IssueList title={t('Values ignored')} issues={warnings} />
       </CardContent>
       <CardFooter className="justify-between">
-        <Button variant="ghost" onClick={onBack}>
-          Back
-        </Button>
-        <Button disabled={prepared.rows.length === 0} onClick={onImport}>
-          Import {updateExisting ? prepared.rows.length : fresh} contact{(updateExisting ? prepared.rows.length : fresh) === 1 ? '' : 's'}
-        </Button>
+        <Button variant="ghost" onClick={onBack}>{t('Back')}</Button>
+        <Button disabled={prepared.rows.length === 0} onClick={onImport}>{tn(updateExisting ? prepared.rows.length : fresh, 'Import {n} contact', 'Import {n} contacts')}</Button>
       </CardFooter>
     </Card>
   )
 }
 
 function IssueList({ title, issues }: { title: string; issues: PreparedImport['issues'] }) {
+  const { t } = useT()
+
   if (issues.length === 0) return null
   return (
     <div className="flex flex-col gap-2">
@@ -366,12 +349,12 @@ function IssueList({ title, issues }: { title: string; issues: PreparedImport['i
       <ul className="max-h-56 overflow-y-auto rounded-lg border text-sm">
         {issues.slice(0, 200).map((issue, i) => (
           <li key={i} className="flex gap-3 border-b px-3 py-1.5 last:border-b-0">
-            <span className="w-16 shrink-0 text-muted-foreground tabular-nums">Line {issue.line}</span>
+            <span className="w-16 shrink-0 text-muted-foreground tabular-nums">{t('Line {line}', { line: issue.line })}</span>
             <span>{issue.message}</span>
           </li>
         ))}
       </ul>
-      {issues.length > 200 ? <p className="text-xs text-muted-foreground">Showing the first 200.</p> : null}
+      {issues.length > 200 ? <p className="text-xs text-muted-foreground">{t('Showing the first 200.')}</p> : null}
     </div>
   )
 }

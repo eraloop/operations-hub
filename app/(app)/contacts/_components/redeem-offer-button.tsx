@@ -7,8 +7,11 @@ import { toast } from 'sonner'
 import { redeemWinbackOfferAction } from '@/app/(app)/visits/actions'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { useT } from '@/components/lang-provider'
 
 export function RedeemOfferButton({ offerId }: { offerId: string }) {
+  const { t } = useT()
+
   const [pending, startTransition] = useTransition()
   return (
     <Button
@@ -23,9 +26,7 @@ export function RedeemOfferButton({ offerId }: { offerId: string }) {
         })
       }
     >
-      {pending ? <Spinner /> : <CheckCircle2Icon />}
-      Mark redeemed
-    </Button>
+      {pending ? <Spinner /> : <CheckCircle2Icon />}{t('Mark redeemed')}</Button>
   )
 }
 

@@ -19,13 +19,16 @@ export interface RewardTerms {
 
 export interface RuleTerms {
   audience: 'customers' | 'resellers'
-  kind: 'visits' | 'items'
+  /** visits (of a service), items bought, sales a reseller made for the shop, or friends brought (each counted with their first visit) */
+  kind: 'visits' | 'items' | 'sales' | 'friends'
   /** The category or item it counts, by name; null: any. */
   target: string | null
   needed: number
   windowKind: 'none' | 'from_first' | 'calendar'
   windowMonths: number | null
   calendarPeriod: 'month' | 'quarter' | 'year' | null
+  /** Friends: what their first visit must have been paid for to count (francs); null: nothing asked. */
+  minSpend?: number | null
   reward: RewardTerms
 }
 
@@ -56,13 +59,25 @@ const periodWords: Record<CustomerLanguage, Record<'month' | 'quarter' | 'year',
 export function goalText(rule: Omit<RuleTerms, 'reward' | 'audience'>, language: CustomerLanguage = 'en'): string {
   const n = rule.needed
   let what: string
+  const paying = rule.minSpend ? (language === 'fr' ? ` (dépensant au moins ${money(rule.minSpend, language)})` : ` (paying at least ${money(rule.minSpend, language)})`) : ''
   if (language === 'fr') {
     what =
       rule.kind === 'visits'
         ? `${n} visite${n > 1 ? 's' : ''}${rule.target ? ` (${rule.target})` : ''}`
-        : `${n} article${n > 1 ? 's' : ''}${rule.target ? ` (${rule.target})` : ''} acheté${n > 1 ? 's' : ''}`
+        : rule.kind === 'sales'
+          ? `${n} vente${n > 1 ? 's' : ''}${rule.target ? ` ${/^[aeiouyàâäéèêëîïôöùûüœ]/i.test(rule.target) ? 'd’' : 'de '}${rule.target}` : ''}`
+          : rule.kind === 'friends'
+            ? `${n} ami${n > 1 ? 's' : ''} amené${n > 1 ? 's' : ''}${paying}`
+            : `${n} article${n > 1 ? 's' : ''}${rule.target ? ` (${rule.target})` : ''} acheté${n > 1 ? 's' : ''}`
   } else {
-    what = rule.kind === 'visits' ? `${n} ${rule.target ? `${rule.target} ` : ''}${n > 1 ? 'visits' : 'visit'}` : `${n} ${rule.target ?? (n > 1 ? 'items' : 'item')} bought`
+    what =
+      rule.kind === 'visits'
+        ? `${n} ${rule.target ? `${rule.target} ` : ''}${n > 1 ? 'visits' : 'visit'}`
+        : rule.kind === 'sales'
+          ? `${n} ${n > 1 ? 'sales' : 'sale'}${rule.target ? ` of ${rule.target}` : ''}`
+          : rule.kind === 'friends'
+            ? `${n} ${n > 1 ? 'friends' : 'friend'} brought${paying}`
+            : `${n} ${rule.target ?? (n > 1 ? 'items' : 'item')} bought`
   }
   if (rule.windowKind === 'from_first' && rule.windowMonths) {
     const m = rule.windowMonths
@@ -74,11 +89,18 @@ export function goalText(rule: Omit<RuleTerms, 'reward' | 'audience'>, language:
   return what
 }
 
-/** The whole rule for the team: "A customer who has 3 Hair visits within 3 months of the first earns a free Nails." */
-export function ruleSentence(rule: RuleTerms): string {
+/** The whole rule for the team: "A customer who has 3 Hair visits within 3 months of the first earns a free Nails." (in French: "Un client qui a 3 visites (Hair) en 3 mois à partir de la première gagne …") */
+export function ruleSentence(rule: RuleTerms, language: CustomerLanguage = 'en'): string {
+  if (language === 'fr') {
+    const who = rule.audience === 'resellers' ? 'Un revendeur' : 'Un client'
+    const verb = rule.kind === 'items' ? 'achète' : rule.kind === 'sales' ? 'fait' : rule.kind === 'friends' ? 'amène' : 'a'
+    const goal = goalText(rule, 'fr').replace(/ achetés?(?= |$)/, '').replace(/ amenés?(?= |$)/, '')
+    const reward = rule.reward.kind === 'free_item' ? `en cadeau : ${rule.reward.item ?? 'un article'}` : rewardText(rule.reward, 'fr', 'them')
+    return `${who} qui ${verb} ${goal} gagne ${reward}.`
+  }
   const who = rule.audience === 'resellers' ? 'A reseller' : 'A customer'
-  const verb = rule.kind === 'items' ? 'buys' : 'has'
-  const goal = goalText(rule, 'en').replace(/ bought$/, '').replace(/ bought (within|in) /, ' $1 ')
+  const verb = rule.kind === 'items' ? 'buys' : rule.kind === 'sales' ? 'makes' : rule.kind === 'friends' ? 'brings' : 'has'
+  const goal = goalText(rule, 'en').replace(/ bought$/, '').replace(/ bought (within|in) /, ' $1 ').replace(/ brought/, '')
   const reward = rewardText(rule.reward, 'en', 'them')
   return `${who} who ${verb} ${goal} earns ${/^[A-Z]/.test(reward) && rule.reward.kind !== 'other' ? reward.charAt(0).toLowerCase() + reward.slice(1) : reward}.`
 }

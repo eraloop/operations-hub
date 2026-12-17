@@ -2,7 +2,7 @@ import 'server-only'
 
 import type { CheckoutReward } from '@/lib/rewards/checkout'
 import type { ReceiptCard, ReceiptReward } from '@/lib/rewards/receipt'
-import { parseBoard, type EarnedReward, type RewardClose, type RewardRule } from '@/lib/rewards/format'
+import { parseBoard, parsePending, type EarnedReward, type PendingReward, type RewardClose, type RewardRule } from '@/lib/rewards/format'
 import type { RewardKind } from '@/lib/rewards/sentence'
 import type { ServerClient } from '@/lib/supabase/server'
 
@@ -20,12 +20,13 @@ export async function listRewardRules(supabase: ServerClient): Promise<RewardRul
     validDays: row.reward_valid_days,
     terms: {
       audience: row.audience === 'resellers' ? 'resellers' : 'customers',
-      kind: row.kind === 'items' ? 'items' : 'visits',
+      kind: row.kind === 'items' || row.kind === 'sales' || row.kind === 'friends' ? row.kind : 'visits',
       target: row.item?.name ?? row.category?.name ?? null,
       needed: row.needed,
       windowKind: row.window_kind === 'from_first' || row.window_kind === 'calendar' ? row.window_kind : 'none',
       windowMonths: row.window_months,
       calendarPeriod: row.calendar_period === 'month' || row.calendar_period === 'quarter' || row.calendar_period === 'year' ? row.calendar_period : null,
+      minSpend: row.min_spend,
       reward: { kind: row.reward_kind as RewardKind, percent: row.reward_percent, amount: row.reward_amount, item: row.gift?.name ?? null, text: row.reward_text },
     },
     ids: { categoryId: row.target_category_id, itemId: row.target_item_id, rewardItemId: row.reward_item_id },
@@ -116,8 +117,15 @@ export async function rewardsForReceipt(
     cards: (progress.data ?? []).flatMap((row) => {
       const terms = byRule.get(row.rule_id)
       if (!terms || row.state !== 'counting') return []
-      const { kind, target, needed, windowKind, windowMonths, calendarPeriod, reward } = terms
-      return [{ counted: row.counted, needed: row.needed, goal: { kind, target, needed, windowKind, windowMonths, calendarPeriod }, reward }]
+      const { kind, target, needed, windowKind, windowMonths, calendarPeriod, minSpend, reward } = terms
+      return [{ counted: row.counted, needed: row.needed, goal: { kind, target, needed, windowKind, windowMonths, calendarPeriod, minSpend }, reward }]
     }),
   }
+}
+
+/** The rewards waiting for the owner's decision, with the friends they were earned with. The owner's: anyone else gets none. */
+export async function getPendingRewards(supabase: ServerClient): Promise<PendingReward[]> {
+  const { data, error } = await supabase.rpc('pending_rewards')
+  if (error) throw new Error(`Could not load the rewards to approve: ${error.message}`)
+  return parsePending(data)
 }

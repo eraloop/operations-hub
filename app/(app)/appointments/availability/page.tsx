@@ -3,7 +3,8 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
-import { APPOINTMENT_TABS, SectionTabs } from '@/components/section-tabs'
+import { SectionTabs } from '@/components/section-tabs'
+import { APPOINTMENT_TABS } from '@/lib/section-tabs'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { localTime } from '@/lib/appointments/calendar'
@@ -19,6 +20,9 @@ import { BookingSettingsForm } from '../_components/booking-settings-form'
 import { ClosedDates } from '../_components/closed-dates'
 import { DepositSettings } from '../_components/deposit-settings'
 import { WaitlistSettings, type OfferTemplateState } from '../_components/waitlist-settings'
+import { isManager } from '@/lib/roles'
+import { msg } from '@/lib/i18n'
+import { Rich, T } from '@/components/lang-provider'
 
 export const metadata: Metadata = { title: 'Availability' }
 
@@ -28,8 +32,8 @@ export const maxDuration = 60
 export default function AvailabilityPage() {
   return (
     <>
-      <PageHeader title="Appointments" description="When customers can book, closed dates and WhatsApp self-booking." />
-      <SectionTabs label="Appointments" tabs={APPOINTMENT_TABS} active="/appointments/availability" />
+      <PageHeader translated title="Appointments" description="When customers can book, closed dates and WhatsApp self-booking." />
+      <SectionTabs label={msg('Appointments')} tabs={APPOINTMENT_TABS} active="/appointments/availability" />
       <PageBody className="max-w-4xl">
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <Availability />
@@ -83,11 +87,8 @@ async function Availability() {
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Booking hours</CardTitle>
-          <CardDescription>
-            When appointments can be booked online or on WhatsApp, cut into slots ({settings.timezone}). A gap after each slot gives you time between
-            customers. Staff can still book any time from the calendar.
-          </CardDescription>
+          <CardTitle><T>Booking hours</T></CardTitle>
+          <CardDescription><T vars={{ timezone: settings.timezone }}>{'When appointments can be booked online or on WhatsApp, cut into slots ({timezone}). A gap after each slot gives you time between customers. Staff can still book any time from the calendar.'}</T></CardDescription>
         </CardHeader>
         <CardContent>
           <AvailabilityEditor rules={rules} openingHours={settings.business_hours as Record<string, { open: string; close: string }[]>} />
@@ -95,8 +96,8 @@ async function Availability() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Closed dates</CardTitle>
-          <CardDescription>Holidays and days off: no slots are offered. Appointments already booked are kept.</CardDescription>
+          <CardTitle><T>Closed dates</T></CardTitle>
+          <CardDescription><T>Holidays and days off: no slots are offered. Appointments already booked are kept.</T></CardDescription>
         </CardHeader>
         <CardContent>
           <ClosedDates closed={closed} today={today} />
@@ -104,23 +105,28 @@ async function Availability() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Online & WhatsApp self-booking</CardTitle>
+          <CardTitle><T>{'Online & WhatsApp self-booking'}</T></CardTitle>
           <CardDescription>
-            Confirmations and notices to customers are set up in{' '}
-            <Link href="/campaigns/automations" className="underline underline-offset-4">
-              Campaigns → Automations
-            </Link>
-            , along with reminders.
+            <Rich
+              text="Confirmations and notices to customers are set up in {automations}, along with reminders."
+              parts={{
+                automations: (
+                  <Link href="/campaigns/automations" className="underline underline-offset-4">
+                    <T>Campaigns → Automations</T>
+                  </Link>
+                ),
+              }}
+            />
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <BookingSettingsForm settings={settings} bookingUrl={bookingUrl} canEdit={user.role === 'owner'} />
+          <BookingSettingsForm settings={settings} bookingUrl={bookingUrl} canEdit={isManager(user.role)} />
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Online deposits</CardTitle>
-          <CardDescription>Fewer no-shows: a deposit paid to your own Fapshi account holds the booking.</CardDescription>
+          <CardTitle><T>Online deposits</T></CardTitle>
+          <CardDescription><T>Fewer no-shows: a deposit paid to your own Fapshi account holds the booking.</T></CardDescription>
         </CardHeader>
         <CardContent>
           <DepositSettings
@@ -134,8 +140,8 @@ async function Availability() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Waitlist</CardTitle>
-          <CardDescription>Fill the times that open up: customers wait for a full day and get the first free time offered on WhatsApp.</CardDescription>
+          <CardTitle><T>Waitlist</T></CardTitle>
+          <CardDescription><T>Fill the times that open up: customers wait for a full day and get the first free time offered on WhatsApp.</T></CardDescription>
         </CardHeader>
         <CardContent>
           <WaitlistSettings
@@ -144,7 +150,7 @@ async function Availability() {
               waitlist_offer_minutes: depositSettingsRes.data?.waitlist_offer_minutes ?? 20,
             }}
             template={offerTemplate}
-            canEdit={user.role === 'owner'}
+            canEdit={isManager(user.role)}
           />
         </CardContent>
       </Card>

@@ -7,11 +7,12 @@ import { longDay } from '@/lib/appointments/calendar'
 import type { PriceDisplay } from '@/lib/catalog/format'
 import type { CustomerLanguage } from '@/lib/customer-language.mjs'
 import { formatXaf } from '@/lib/plans'
+import { msg } from '@/lib/i18n'
 
 export type ReservationStatus = 'reserved' | 'collected' | 'cancelled'
 export type ReservationSource = 'whatsapp' | 'assistant' | 'staff'
 
-export const RESERVATION_SOURCE_LABELS: Record<ReservationSource, string> = { whatsapp: 'WhatsApp button', assistant: 'Assistant', staff: 'Team' }
+export const RESERVATION_SOURCE_LABELS: Record<ReservationSource, string> = { whatsapp: msg('WhatsApp button'), assistant: msg('Assistant'), staff: msg('Team') }
 
 /** A product set aside for a customer. */
 export interface Reservation {

@@ -1,3 +1,4 @@
+import { msg } from '@/lib/i18n'
 import { isSupportedCountry, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/max'
 
 /** Same rule as the contacts_phone_e164_format check constraint. */
@@ -16,7 +17,7 @@ export function isCountryCode(value: string | null | undefined): value is Countr
  */
 export function normalizePhone(input: string, defaultRegion?: string | null): PhoneResult {
   const raw = input.trim()
-  if (!raw) return { ok: false, error: 'Enter a phone number' }
+  if (!raw) return { ok: false, error: msg('Enter a phone number') }
 
   const value = raw.startsWith('00') ? `+${raw.slice(2)}` : raw
   const region = isCountryCode(defaultRegion) ? defaultRegion : undefined
@@ -26,7 +27,7 @@ export function normalizePhone(input: string, defaultRegion?: string | null): Ph
     const international = value.startsWith('+')
     return {
       ok: false,
-      error: international || region ? 'Not a valid phone number' : 'Include the country code, e.g. +44 7700 900123',
+      error: international || region ? msg('Not a valid phone number') : msg('Include the country code, e.g. +44 7700 900123'),
     }
   }
   return { ok: true, e164: phone.number, international: phone.formatInternational() }

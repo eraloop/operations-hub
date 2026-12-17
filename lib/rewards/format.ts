@@ -27,8 +27,9 @@ export interface EarnedReward {
   contactId: string
   name: string | null
   ruleId: string | null
+  /** Empty while it waits for the owner. */
   code: string
-  status: 'available' | 'used' | 'withdrawn'
+  status: 'pending' | 'available' | 'used' | 'withdrawn'
   /** The day it was earned (business time). */
   earnedOn: string
   validUntil: string
@@ -58,8 +59,9 @@ export function parseBoard(data: unknown): { close: RewardClose[]; earned: Earne
     ),
     earned: array(board.earned).flatMap((row) => {
       const kind = kinds.find((k) => k === row.reward_kind)
-      const status = row.status === 'available' || row.status === 'used' || row.status === 'withdrawn' ? row.status : null
-      if (!string(row.id) || !string(row.contact_id) || !string(row.code) || !kind || !status) return []
+      const status = row.status === 'pending' || row.status === 'available' || row.status === 'used' || row.status === 'withdrawn' ? row.status : null
+      // (a reward that waits for the owner has no code to show yet)
+      if (!string(row.id) || !string(row.contact_id) || (!string(row.code) && status !== 'pending') || !kind || !status) return []
       return [
         {
           id: string(row.id) ?? '',
@@ -77,4 +79,58 @@ export function parseBoard(data: unknown): { close: RewardClose[]; earned: Earne
       ]
     }),
   }
+}
+
+/** A friend a reward waiting for approval was earned with. */
+export interface PendingFriend {
+  contactId: string
+  name: string
+  /** How they came: whatsapp, booking, check_in, an event, or recorded by the team (staff). */
+  via: string
+  /** The day of the visit (or of the event) they count by (business time). */
+  at: string
+  /** Their phone number, to tell real people from invented ones. */
+  phone: string | null
+  /** What they paid at it (francs); nothing for an event. */
+  paid: number | null
+  /** The event they count by, when it was an event they came to rather than a visit. */
+  event: string | null
+}
+
+/** A reward earned and waiting for the owner to approve or decline. */
+export interface PendingReward {
+  id: string
+  contactId: string
+  name: string
+  ruleId: string | null
+  earnedAt: string
+  /** The customer's number. */
+  phone: string | null
+  reward: EarnedReward['reward']
+  friends: PendingFriend[]
+}
+
+/** What pending_rewards() says, read defensively. */
+export function parsePending(data: unknown): PendingReward[] {
+  if (!Array.isArray(data)) return []
+  return data.flatMap((raw): PendingReward[] => {
+    const row = object(raw)
+    const kind = kinds.find((k) => k === object(row.reward).kind)
+    if (!string(row.id) || !string(row.contact_id) || !kind) return []
+    const reward = object(row.reward)
+    return [
+      {
+        id: string(row.id) ?? '',
+        contactId: string(row.contact_id) ?? '',
+        name: string(row.name) ?? 'A customer',
+        ruleId: string(row.rule_id),
+        earnedAt: date(row.earned_on) ?? string(row.earned_at) ?? '',
+        phone: string(row.phone),
+        reward: { kind, percent: number(reward.percent), amount: number(reward.amount), item: string(reward.item), text: string(reward.text) },
+        friends: array(row.friends).flatMap((f): PendingFriend[] =>
+          string(f.contact_id) ? [{ contactId: string(f.contact_id) ?? '', name: string(f.name) ?? 'A customer', via: string(f.via) ?? 'staff', at: date(f.on) ?? string(f.at) ?? '', phone: string(f.phone), paid: number(f.paid), event: string(f.event) }] : [],
+        ),
+      },
+    ]
+  })
 }

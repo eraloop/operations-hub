@@ -16,6 +16,10 @@ import { createSupabaseServerClient, type ServerClient } from '@/lib/supabase/se
 
 import { DeleteGroupButton } from './_components/delete-group-button'
 import { SmartGroupDialog, type RuleChoices } from './_components/group-dialog'
+import { isManager } from '@/lib/roles'
+import { T } from '@/components/lang-provider'
+import { getT } from '@/lib/i18n/server'
+import { localeOf } from '@/lib/i18n'
 
 export const metadata: Metadata = { title: 'Smart groups' }
 
@@ -23,15 +27,14 @@ export default function SmartGroupsPage() {
   return (
     <>
       <PageHeader
+        translated
         title="Smart groups"
         description="Your customers, grouped by themselves from what they buy and how often they come back. Use a group to find them, send them a campaign, or message them automatically."
         actions={
           <>
             <Button variant="ghost" nativeButton={false} render={<Link href="/contacts" />}>
-              <ArrowLeftIcon />
-              Contacts
-            </Button>
-            <Suspense fallback={<Button disabled>New group</Button>}>
+              <ArrowLeftIcon /><T>Contacts</T></Button>
+            <Suspense fallback={<Button disabled><T>New group</T></Button>}>
               <NewGroupButton />
             </Suspense>
           </>
@@ -76,12 +79,13 @@ async function ruleChoices(supabase: ServerClient, rules: SmartGroupRules[] = []
 async function NewGroupButton() {
   const user = await requireStaff()
   const supabase = await createSupabaseServerClient()
-  return <SmartGroupDialog choices={await ruleChoices(supabase)} canUseSpending={user.role === 'owner'} />
+  return <SmartGroupDialog choices={await ruleChoices(supabase)} canUseSpending={isManager(user.role)} />
 }
 
 async function Groups() {
   const user = await requireStaff()
-  const owner = user.role === 'owner'
+  const { t: words, tn, lang } = await getT()
+  const owner = isManager(user.role)
   const supabase = await createSupabaseServerClient()
   const groups = await listSmartGroups(supabase)
   const choices = await ruleChoices(
@@ -92,7 +96,7 @@ async function Groups() {
     categories: new Map(choices.categories.map((c) => [c.id, c.name])),
     items: new Map(choices.items.map((i) => [i.id, i.name])),
     // Amounts are the owner's to see.
-    money: owner ? formatXaf : undefined,
+    money: owner ? (amount: number) => formatXaf(amount, lang) : undefined,
   }
   const builtin = groups.filter((g) => g.key)
   const custom = groups.filter((g) => g.id)
@@ -101,33 +105,28 @@ async function Groups() {
     <>
       <section className="flex flex-col gap-3">
         <div>
-          <h2 className="text-base font-semibold">Ready-made</h2>
-          <p className="text-sm text-muted-foreground">
-            From each customer&rsquo;s visits: how much they spent in the last 12 months, and how their time since the last visit compares with
-            their usual time between visits. Updated after every visit or booking, and every night.
-          </p>
+          <h2 className="text-base font-semibold"><T>Ready-made</T></h2>
+          <p className="text-sm text-muted-foreground"><T>{'From each customer’s visits: how much they spent in the last 12 months, and how their time since the last visit compares with their usual time between visits. Updated after every visit or booking, and every night.'}</T></p>
         </div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {builtin.map((group) => (
-            <GroupCard key={group.value} group={group} lines={[group.description ?? '']} />
+            <GroupCard key={group.value} group={{ ...group, name: words(group.name) }} lines={[group.description ? words(group.description) : '']} />
           ))}
         </div>
       </section>
 
       <section className="flex flex-col gap-3">
         <div>
-          <h2 className="text-base font-semibold">Your groups</h2>
-          <p className="text-sm text-muted-foreground">
-            Your own rules, for example everyone who bought a laptop 330 to 365 days ago, or VIPs tagged Walk-In.
-          </p>
+          <h2 className="text-base font-semibold"><T>Your groups</T></h2>
+          <p className="text-sm text-muted-foreground"><T>Your own rules, for example everyone who bought a laptop 330 to 365 days ago, or VIPs tagged Walk-In.</T></p>
         </div>
-        {custom.length === 0 ? <p className="text-sm text-muted-foreground">None yet: use “New group”.</p> : null}
+        {custom.length === 0 ? <p className="text-sm text-muted-foreground"><T>None yet: use “New group”.</T></p> : null}
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {custom.map((group) => (
             <GroupCard
               key={group.value}
               group={group}
-              lines={describeRules(group.rules ?? {}, names)}
+              lines={describeRules(group.rules ?? {}, names, { t: words, tn })}
               actions={
                 <>
                   <SmartGroupDialog group={{ id: group.id!, name: group.name, rules: group.rules ?? {} }} choices={choices} canUseSpending={owner} />
@@ -142,7 +141,8 @@ async function Groups() {
   )
 }
 
-function GroupCard({ group, lines, actions }: { group: SmartGroupWithCounts; lines: string[]; actions?: React.ReactNode }) {
+async function GroupCard({ group, lines, actions }: { group: SmartGroupWithCounts; lines: string[]; actions?: React.ReactNode }) {
+  const { t: words, lang } = await getT()
   return (
     <Card>
       <CardHeader>
@@ -158,22 +158,18 @@ function GroupCard({ group, lines, actions }: { group: SmartGroupWithCounts; lin
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
         {group.contacts === null ? (
-          <p className="text-muted-foreground">Could not count them just now.</p>
+          <p className="text-muted-foreground"><T>Could not count them just now.</T></p>
         ) : (
           <p>
-            <strong className="tabular-nums">{group.contacts.toLocaleString('en-GB')}</strong> contact{group.contacts === 1 ? '' : 's'}
-            <span className="text-muted-foreground"> · {(group.reachable ?? 0).toLocaleString('en-GB')} with marketing consent</span>
+            <strong className="tabular-nums">{group.contacts.toLocaleString(localeOf(lang))}</strong> {group.contacts === 1 ? words('contact') : words('contacts')}
+            <span className="text-muted-foreground"> {words('· {count} with marketing consent', { count: (group.reachable ?? 0).toLocaleString(localeOf(lang)) })}</span>
           </p>
         )}
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/contacts?group=${group.value}`} />}>
-            <UsersIcon />
-            See them
-          </Button>
+            <UsersIcon /><T>See them</T></Button>
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/campaigns/new?group=${group.value}`} />}>
-            <MegaphoneIcon />
-            Send a campaign
-          </Button>
+            <MegaphoneIcon /><T>Send a campaign</T></Button>
         </div>
       </CardContent>
     </Card>

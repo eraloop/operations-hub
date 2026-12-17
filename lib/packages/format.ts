@@ -6,13 +6,19 @@
 import type { CustomerLanguage } from '@/lib/customer-language.mjs'
 import { formatXaf } from '@/lib/plans'
 
+import { makeTranslator, msg, type Translator } from '@/lib/i18n'
+
+/** The words of the screen (English when none is given). */
+type Words = Pick<Translator, 't' | 'tn' | 'lang'>
+const ENGLISH: Words = makeTranslator('en', null)
+
 export type PackageState = 'active' | 'used_up' | 'expired' | 'cancelled'
 
 export const PACKAGE_STATE_LABELS: Record<PackageState, string> = {
-  active: 'Active',
-  used_up: 'Used up',
-  expired: 'Expired',
-  cancelled: 'Cancelled',
+  active: msg('Active'),
+  used_up: msg('Used up'),
+  expired: msg('Expired'),
+  cancelled: msg('Cancelled'),
 }
 
 /** A package of the catalogue (what the salon sells). */
@@ -42,11 +48,18 @@ export interface CustomerPackage {
   expiresOn: string
   state: PackageState
   pricePaid: number
+  /** How it was paid (cash, mtn_momo, ...): the refund goes back that way unless the owner says otherwise. */
+  paymentMethod: string | null
   soldAt: string
   cancelledAt: string | null
   cancelNote: string | null
   /** What the customer got back when it was cancelled. */
   refundedAmount: number | null
+}
+
+/** What a package covers, in the language of the screen (the loader writes "Any <category>" in English). */
+export function coversText(pkg: { categoryId: string | null; covers: string | null }, { t }: Pick<Words, 't'>): string | null {
+  return pkg.categoryId && pkg.covers?.startsWith('Any ') ? t('Any {name}', { name: pkg.covers.slice(4) }) : pkg.covers
 }
 
 /** Default refund when cancelling: the unused part of the price. */
@@ -73,15 +86,16 @@ export function packageCovers(
 }
 
 /** "5 uses · 80,000 XAF · 6 months" */
-export function offerSummary(offer: Pick<PackageOffer, 'uses' | 'priceAmount' | 'validDays'>): string {
-  return `${offer.uses} use${offer.uses === 1 ? '' : 's'} · ${formatXaf(offer.priceAmount)} · ${validity(offer.validDays)}`
+export function offerSummary(offer: Pick<PackageOffer, 'uses' | 'priceAmount' | 'validDays'>, words: Words = ENGLISH): string {
+  const { tn, lang } = words
+  return `${tn(offer.uses, '{n} use', '{n} uses')} · ${formatXaf(offer.priceAmount, lang)} · ${validity(offer.validDays, words)}`
 }
 
 /** "6 months", "90 days", "1 year" */
-export function validity(days: number): string {
-  if (days % 365 === 0) return `${days / 365} year${days === 365 ? '' : 's'}`
-  if (days % 30 === 0) return `${days / 30} month${days === 30 ? '' : 's'}`
-  return `${days} days`
+export function validity(days: number, { t, tn }: Words = ENGLISH): string {
+  if (days % 365 === 0) return tn(days / 365, '{n} year', '{n} years')
+  if (days % 30 === 0) return tn(days / 30, '{n} month', '{n} months')
+  return t('{n} days', { n: days })
 }
 
 /** The validity choices of the editor (in days). */
@@ -127,9 +141,9 @@ export function packageSoldText(
 
 /** Why checkout refused a line paid by a package (the database's hint), for the team. */
 export const PACKAGE_REFUSALS: Record<string, string> = {
-  package_unusable: 'A package on this visit cannot be used (another customer’s, or cancelled). Choose again.',
-  package_not_covering: 'A package can only pay for its own service. Choose again.',
-  package_expired: 'A package on this visit has expired. Take it off the line, or ask the owner to extend it.',
-  package_used_up: 'A package on this visit has no uses left for that. Take it off a line.',
-  package_later: 'A package sold after this visit can’t pay for it. Take it off the line.',
+  package_unusable: msg('A package on this visit cannot be used (another customer’s, or cancelled). Choose again.'),
+  package_not_covering: msg('A package can only pay for its own service. Choose again.'),
+  package_expired: msg('A package on this visit has expired. Take it off the line, or ask the owner to extend it.'),
+  package_used_up: msg('A package on this visit has no uses left for that. Take it off a line.'),
+  package_later: msg('A package sold after this visit can’t pay for it. Take it off the line.'),
 }

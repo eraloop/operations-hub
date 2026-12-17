@@ -7,6 +7,7 @@
 import { z } from 'zod'
 
 import type { Tables } from '@/lib/supabase/database.types'
+import { makeTranslator, msg, type Translator } from '@/lib/i18n'
 
 export type CustomerInsight = Tables<'customer_insights'>
 
@@ -16,43 +17,43 @@ export type RiskLevel = (typeof RISK_LEVELS)[number]
 export type Tone = 'info' | 'success' | 'warning' | 'danger' | 'muted'
 
 export const RISK_LABELS: Record<RiskLevel, { label: string; tone: Tone; meaning: string }> = {
-  booked: { label: 'Booked', tone: 'info', meaning: 'A visit is booked, or they are here now.' },
-  on_track: { label: 'On track', tone: 'success', meaning: 'Coming back as usual.' },
-  due: { label: 'Due back', tone: 'warning', meaning: 'Past their usual time between visits, nothing booked.' },
-  at_risk: { label: 'About to leave', tone: 'danger', meaning: 'Half as long again past their usual time, nothing booked.' },
-  lost: { label: 'Lost', tone: 'muted', meaning: 'Away three times their usual time, or two years.' },
+  booked: { label: msg('Booked'), tone: 'info', meaning: msg('A visit is booked, or they are here now.') },
+  on_track: { label: msg('On track'), tone: 'success', meaning: msg('Coming back as usual.') },
+  due: { label: msg('Due back'), tone: 'warning', meaning: msg('Past their usual time between visits, nothing booked.') },
+  at_risk: { label: msg('About to leave'), tone: 'danger', meaning: msg('Half as long again past their usual time, nothing booked.') },
+  lost: { label: msg('Lost'), tone: 'muted', meaning: msg('Away three times their usual time, or two years.') },
 }
 
 export const VALUE_TIERS = ['vip', 'high', 'medium', 'low'] as const
 export type ValueTier = (typeof VALUE_TIERS)[number]
 
 export const VALUE_LABELS: Record<ValueTier, string> = {
-  vip: 'VIP',
-  high: 'High value',
-  medium: 'Medium value',
-  low: 'Low value',
+  vip: msg('VIP'),
+  high: msg('High value'),
+  medium: msg('Medium value'),
+  low: msg('Low value'),
 }
 
 export const GAP_BASIS_LABELS: Record<CustomerInsight['gap_basis'], string> = {
-  personal: 'from their own visits',
-  catalog: 'from the rebooking days of their last service in the catalog',
-  category: 'from the return cycle of its category in the catalog',
-  business: 'as your customers usually come back (they have too few visits of their own)',
-  default: 'a starting value until they come back more (6 weeks for services, 3 months for products)',
+  personal: msg('from their own visits'),
+  catalog: msg('from the rebooking days of their last service in the catalog'),
+  category: msg('from the return cycle of its category in the catalog'),
+  business: msg('as your customers usually come back (they have too few visits of their own)'),
+  default: msg('a starting value until they come back more (6 weeks for services, 3 months for products)'),
 }
 
 export const GROUP_KEYS = ['vip', 'regular', 'new', 'due', 'at_risk', 'lost', 'never', 'community'] as const
 export type GroupKey = (typeof GROUP_KEYS)[number]
 
 export const BUILTIN_GROUPS: Record<GroupKey, { name: string; description: string }> = {
-  vip: { name: 'VIP', description: 'The top 10% by spending in the last 12 months.' },
-  regular: { name: 'Regulars', description: '3 or more visits in the last 12 months, and still coming.' },
-  new: { name: 'New customers', description: 'First visit in the last 30 days.' },
-  due: { name: 'Due back', description: 'Past their usual time between visits, with nothing booked.' },
-  at_risk: { name: 'About to leave', description: 'Half as long again past their usual time, with nothing booked.' },
-  lost: { name: 'Lost', description: 'Away three times their usual time between visits, or two years.' },
-  never: { name: 'Never visited', description: 'Contacts with no visit yet, such as people who only messaged.' },
-  community: { name: 'Community members', description: 'People who joined your WhatsApp community (Campaigns → Community).' },
+  vip: { name: msg('VIP'), description: msg('The top 10% by spending in the last 12 months.') },
+  regular: { name: msg('Regulars'), description: msg('3 or more visits in the last 12 months, and still coming.') },
+  new: { name: msg('New customers'), description: msg('First visit in the last 30 days.') },
+  due: { name: msg('Due back'), description: msg('Past their usual time between visits, with nothing booked.') },
+  at_risk: { name: msg('About to leave'), description: msg('Half as long again past their usual time, with nothing booked.') },
+  lost: { name: msg('Lost'), description: msg('Away three times their usual time between visits, or two years.') },
+  never: { name: msg('Never visited'), description: msg('Contacts with no visit yet, such as people who only messaged.') },
+  community: { name: msg('Community members'), description: msg('People who joined your WhatsApp community (Campaigns → Community).') },
 }
 
 export const isGroupKey = (value: unknown): value is GroupKey => typeof value === 'string' && (GROUP_KEYS as readonly string[]).includes(value)
@@ -78,14 +79,11 @@ export function targetGroupName(target: { target_group: string | null; target_gr
 }
 
 /** "every 10 days", "every 6 weeks", "every 3 months". */
-export function rhythmText(days: number): string {
-  if (days < 14) return `every ${days} day${days === 1 ? '' : 's'}`
-  if (days < 60) {
-    const weeks = Math.round(days / 7)
-    return `every ${weeks} weeks`
-  }
+export function rhythmText(days: number, { t, tn }: Pick<Translator, 't' | 'tn'> = makeTranslator('en', null)): string {
+  if (days < 14) return tn(days, 'every {n} day', 'every {n} days')
+  if (days < 60) return t('every {n} weeks', { n: Math.round(days / 7) })
   const months = Math.round(days / 30)
-  return months >= 12 ? 'about once a year' : `every ${months} months`
+  return months >= 12 ? t('about once a year') : t('every {n} months', { n: months })
 }
 
 // -----------------------------------------------------------------------------
@@ -138,40 +136,54 @@ export function readRules(value: unknown): SmartGroupRules {
   return parsed.success ? parsed.data : {}
 }
 
-const range = (min: number | undefined, max: number | undefined): string =>
+type Words = Pick<Translator, 't' | 'tn'>
+const ENGLISH: Words = makeTranslator('en', null)
+
+const range = (min: number | undefined, max: number | undefined, { t }: Words): string =>
   min !== undefined && max !== undefined
-    ? `${min}–${max} days ago`
+    ? t('{min}–{max} days ago', { min, max })
     : min !== undefined
-      ? `${min} or more days ago`
-      : `in the last ${max} days`
+      ? t('{min} or more days ago', { min })
+      : t('in the last {max} days', { max: max ?? 0 })
 
-const listed = (values: string[]) => (values.length <= 2 ? values.join(' or ') : `${values.slice(0, -1).join(', ')} or ${values.at(-1)}`)
+const listed = (values: string[], { t }: Words) =>
+  values.length <= 2 ? values.join(` ${t('or')} `) : `${values.slice(0, -1).join(', ')} ${t('or')} ${values.at(-1)}`
 
-/** The rules in words, one line each. */
+/** Where a customer came from, as the screens say it: the few places the system names itself (the rest is the business's own words). */
+const SOURCE_NAMES: Record<string, string> = { walk_in: msg('walk in'), whatsapp: msg('whatsapp'), manual: msg('manual') }
+export const sourceName = (source: string, t: Words['t']): string => (Object.hasOwn(SOURCE_NAMES, source) ? t(SOURCE_NAMES[source]) : source.replace(/_/g, ' '))
+
+/** The rules in words, one line each (in the language of the screen when it gives its words). */
 export function describeRules(
   rules: SmartGroupRules,
   names: { categories?: Map<string, string>; items?: Map<string, string>; money?: (amount: number) => string } = {},
+  words: Words = ENGLISH,
 ): string[] {
+  const { t, tn } = words
   const lines: string[] = []
   if (rules.visited_min_days !== undefined || rules.visited_max_days !== undefined) {
-    lines.push(`Last visit ${range(rules.visited_min_days, rules.visited_max_days)}`)
+    lines.push(t('Last visit {range}', { range: range(rules.visited_min_days, rules.visited_max_days, words) }))
   }
   const bought = [
-    ...(rules.bought_category_ids ?? []).map((id) => names.categories?.get(id) ?? 'a removed category'),
-    ...(rules.bought_item_ids ?? []).map((id) => names.items?.get(id) ?? 'a removed item'),
+    ...(rules.bought_category_ids ?? []).map((id) => names.categories?.get(id) ?? t('a removed category')),
+    ...(rules.bought_item_ids ?? []).map((id) => names.items?.get(id) ?? t('a removed item')),
   ]
   if (bought.length) {
-    const when = rules.bought_min_days !== undefined || rules.bought_max_days !== undefined ? ` ${range(rules.bought_min_days, rules.bought_max_days)}` : ''
-    lines.push(`Bought ${listed(bought)}${when}`)
+    const what = listed(bought, words)
+    lines.push(
+      rules.bought_min_days !== undefined || rules.bought_max_days !== undefined
+        ? t('Bought {what} {range}', { what, range: range(rules.bought_min_days, rules.bought_max_days, words) })
+        : t('Bought {what}', { what }),
+    )
   }
-  if (rules.min_visits !== undefined) lines.push(`${rules.min_visits}+ visit${rules.min_visits === 1 ? '' : 's'} in all`)
+  if (rules.min_visits !== undefined) lines.push(tn(rules.min_visits, '{n}+ visit in all', '{n}+ visits in all'))
   if (rules.min_spend_12m !== undefined) {
     // Without a way to show money (staff), the amount stays the owner's.
-    lines.push(`Spent ${names.money ? names.money(rules.min_spend_12m) : 'a set amount'} or more in the last 12 months`)
+    lines.push(t('Spent {amount} or more in the last 12 months', { amount: names.money ? names.money(rules.min_spend_12m) : t('a set amount') }))
   }
-  if (rules.value_tiers) lines.push(`Value: ${listed(rules.value_tiers.map((tier) => VALUE_LABELS[tier]))}`)
-  if (rules.risk_levels) lines.push(`Now: ${listed(rules.risk_levels.map((level) => RISK_LABELS[level].label))}`)
-  if (rules.tags) lines.push(`Tagged ${listed(rules.tags)}`)
-  if (rules.sources) lines.push(`Came from ${listed(rules.sources.map((source) => source.replace(/_/g, ' ')))}`)
+  if (rules.value_tiers) lines.push(t('Value: {list}', { list: listed(rules.value_tiers.map((tier) => t(VALUE_LABELS[tier])), words) }))
+  if (rules.risk_levels) lines.push(t('Now: {list}', { list: listed(rules.risk_levels.map((level) => t(RISK_LABELS[level].label)), words) }))
+  if (rules.tags) lines.push(t('Tagged {list}', { list: listed(rules.tags, words) }))
+  if (rules.sources) lines.push(t('Came from {list}', { list: listed(rules.sources.map((source) => sourceName(source, t)), words) }))
   return lines
 }

@@ -28,11 +28,12 @@ import { syncWhatsAppTemplates } from '@/lib/server/template-sync'
 import { sendAndRecord, type OutboxMessage } from '@/lib/server/whatsapp-outbox'
 import { createSupabaseServerClient, type ServerClient } from '@/lib/supabase/server'
 import { describeMetaError } from '@/supabase/functions/_shared/jobs/send'
+import { msg } from '@/lib/i18n'
 
 export type SendResult = ActionResult<{ messageId: string }>
 
-const WINDOW_CLOSED = 'The 24-hour reply window is closed. Send an approved template to restart the conversation.'
-const NOT_CONNECTED = 'Connect WhatsApp in Settings before sending messages.'
+const WINDOW_CLOSED = msg('The 24-hour reply window is closed. Send an approved template to restart the conversation.')
+const NOT_CONNECTED = msg('Connect WhatsApp in Settings before sending messages.')
 const noMarketingConsent = (conversation: InboxConversation) =>
   `${conversation.display_name} has not agreed to marketing messages, so marketing templates cannot be sent.`
 
@@ -52,10 +53,10 @@ async function target(conversationId: unknown): Promise<Target | ActionResult<ne
   const user = await authorize()
   if (isActionResult(user)) return user
   const id = uuid.safeParse(conversationId)
-  if (!id.success) return fail('Conversation not found.')
+  if (!id.success) return fail(msg('Conversation not found.'))
   const supabase = await createSupabaseServerClient(user.business.id)
   const conversation = await fetchConversation(supabase, id.data)
-  if (!conversation) return fail('Conversation not found.')
+  if (!conversation) return fail(msg('Conversation not found.'))
   return {
     businessId: user.business.id,
     userId: user.id,
@@ -84,7 +85,7 @@ async function deliver(input: OutboxMessage): Promise<SendResult> {
       after(() => pauseAssistantForTeam(input.businessId, input.conversationId))
       return ok(undefined, { messageId: result.messageId })
     }
-    return fail(result.duplicate ? 'This message was already sent.' : `WhatsApp did not accept the message: ${result.error}`)
+    return fail(result.duplicate ? msg('This message was already sent.') : `WhatsApp did not accept the message: ${result.error}`)
   } catch (error) {
     console.error('[inbox] send failed', error)
     return fail(errorMessage(error))
@@ -101,16 +102,16 @@ async function uploadAttachment(
   allowed: UploadKind[],
   filename: string,
 ): Promise<{ ok: true; kind: UploadKind; mediaId: string; path: string } | { ok: false; message: string }> {
-  if (typeof path !== 'string' || !isOutboundMediaPath(t.businessId, t.conversation.id, path)) return { ok: false, message: 'Attachment not found.' }
+  if (typeof path !== 'string' || !isOutboundMediaPath(t.businessId, t.conversation.id, path)) return { ok: false, message: msg('Attachment not found.') }
   const bucket = t.supabase.storage.from(MEDIA_BUCKET)
   const { data: file, error } = await bucket.download(path)
-  if (error || !file) return { ok: false, message: 'Attachment not found. Attach the file again.' }
+  if (error || !file) return { ok: false, message: msg('Attachment not found. Attach the file again.') }
 
   const kind = uploadKindOf(file.type, allowed)
-  const problem = kind ? checkUpload(kind, file) : 'This file type cannot be sent here.'
+  const problem = kind ? checkUpload(kind, file) : msg('This file type cannot be sent here.')
   if (!kind || problem) {
     await bucket.remove([path])
-    return { ok: false, message: problem ?? 'This file type cannot be sent here.' }
+    return { ok: false, message: problem ?? msg('This file type cannot be sent here.') }
   }
   try {
     const mediaId = await (await getWhatsAppApi(t.businessId)).uploadMedia(file, filename)
@@ -149,9 +150,9 @@ const buttonsSchema = z.object({
   body: z.string().trim().min(1, 'Type the message the buttons belong to.').max(1024, 'With buttons, messages are limited to 1,024 characters.'),
   titles: z
     .array(z.string().trim().min(1, 'Buttons need a title.').max(20, 'Button titles are limited to 20 characters.'))
-    .min(1, 'Add at least one button.')
-    .max(3, 'WhatsApp allows up to three buttons.')
-    .refine((titles) => new Set(titles.map((t) => t.toLowerCase())).size === titles.length, 'Button titles must be different.'),
+    .min(1, msg('Add at least one button.'))
+    .max(3, msg('WhatsApp allows up to three buttons.'))
+    .refine((titles) => new Set(titles.map((t) => t.toLowerCase())).size === titles.length, msg('Button titles must be different.')),
 })
 
 /** A message with up to three quick-reply buttons; the customer's tap comes back as a reply. */
@@ -239,7 +240,7 @@ export async function sendTemplate(
     .eq('id', parsed.data.templateId)
     .maybeSingle()
   if (error) return fail(error.message)
-  if (!template || template.status !== 'approved') return fail('This template is not approved (any more). Sync templates and pick another.')
+  if (!template || template.status !== 'approved') return fail(msg('This template is not approved (any more). Sync templates and pick another.'))
   if (template.category === 'marketing' && !t.conversation.marketing_opt_in) return fail(noMarketingConsent(t.conversation))
 
   const variables = template.variables as unknown as TemplateVariable[]
@@ -251,7 +252,7 @@ export async function sendTemplate(
   const mediaVariable = variables.find((v) => v.component === 'header' && v.key === 'media')
   let mediaPath: string | null = null
   if (mediaVariable) {
-    if (!parsed.data.headerMediaPath) return fail('Attach the header file this template needs.', { 'header.media': 'Required' })
+    if (!parsed.data.headerMediaPath) return fail(msg('Attach the header file this template needs.'), { 'header.media': 'Required' })
     let attachment
     try {
       attachment = await uploadAttachment(t, parsed.data.headerMediaPath, [mediaVariable.kind as UploadKind], 'header')
@@ -269,7 +270,7 @@ export async function sendTemplate(
   } catch (valuesError) {
     if (valuesError instanceof TemplateValuesError) {
       return fail(
-        'Fill in every value the template needs.',
+        msg('Fill in every value the template needs.'),
         Object.fromEntries(valuesError.missing.map((v) => [`${v.component}.${v.key}`, 'Required'])),
       )
     }
@@ -294,14 +295,14 @@ export async function retryMessage(messageId: string): Promise<SendResult> {
   const user = await authorize()
   if (isActionResult(user)) return user
   const id = uuid.safeParse(messageId)
-  if (!id.success) return fail('Message not found.')
+  if (!id.success) return fail(msg('Message not found.'))
   const supabase = await createSupabaseServerClient(user.business.id)
   const { data, error } = await supabase.from('messages').select(MESSAGE_COLUMNS).eq('id', id.data).maybeSingle()
   if (error) return fail(error.message)
   const message = data as InboxMessage | null
-  if (!message || message.direction !== 'outbound' || message.status !== 'failed') return fail('Only failed messages can be sent again.')
+  if (!message || message.direction !== 'outbound' || message.status !== 'failed') return fail(msg('Only failed messages can be sent again.'))
   if (message.campaign_id || message.automation_routine_id || message.appointment_id || message.dedupe_key) {
-    return fail('Automatic messages are retried by their campaign or routine, not from the inbox.')
+    return fail(msg('Automatic messages are retried by their campaign or routine, not from the inbox.'))
   }
 
   const t = await target(message.conversation_id)
@@ -336,7 +337,7 @@ export async function markConversationRead(conversationId: string): Promise<Acti
   const user = await authorize()
   if (isActionResult(user)) return user
   const id = uuid.safeParse(conversationId)
-  if (!id.success) return fail('Conversation not found.')
+  if (!id.success) return fail(msg('Conversation not found.'))
   const supabase = await createSupabaseServerClient(user.business.id)
   const { data: wamid, error } = await supabase.rpc('mark_conversation_read', { p_conversation_id: id.data })
   if (error) return fail(error.message)
@@ -357,12 +358,12 @@ export async function setArchived(conversationId: string, archived: boolean): Pr
   const user = await authorize()
   if (isActionResult(user)) return user
   const id = uuid.safeParse(conversationId)
-  if (!id.success) return fail('Conversation not found.')
+  if (!id.success) return fail(msg('Conversation not found.'))
   const supabase = await createSupabaseServerClient(user.business.id)
   const { data, error } = await supabase.from('conversations').update({ is_archived: archived }).eq('id', id.data).select('id')
   if (error) return fail(error.message)
-  if (!data?.length) return fail('Conversation not found.')
-  return ok(archived ? 'Conversation archived. It comes back when the customer writes again.' : 'Conversation moved back to the inbox.')
+  if (!data?.length) return fail(msg('Conversation not found.'))
+  return ok(archived ? msg('Conversation archived. It comes back when the customer writes again.') : msg('Conversation moved back to the inbox.'))
 }
 
 /** Opens (creating when needed) the contact's thread. For forms on contact pages. */
@@ -370,10 +371,10 @@ export async function startConversation(contactId: string): Promise<ActionResult
   const user = await authorize()
   if (isActionResult(user)) return user
   const id = uuid.safeParse(contactId)
-  if (!id.success) return fail('Contact not found.')
+  if (!id.success) return fail(msg('Contact not found.'))
   const supabase = await createSupabaseServerClient(user.business.id)
   const { data: conversationId, error } = await supabase.rpc('ensure_conversation', { p_contact_id: id.data })
-  if (error) return fail(error.code === '23503' ? 'Contact not found.' : error.message)
+  if (error) return fail(error.code === '23503' ? msg('Contact not found.') : error.message)
   redirect(`/inbox/${conversationId}`)
 }
 
@@ -398,9 +399,9 @@ export async function assignConversationAction(conversationId: string, assignedT
   const user = await authorize()
   if (isActionResult(user)) return user
   const id = uuid.safeParse(conversationId)
-  if (!id.success) return fail('Conversation not found.')
+  if (!id.success) return fail(msg('Conversation not found.'))
   const assignee = assignedTo ? uuid.safeParse(assignedTo) : null
-  if (assignee && !assignee.success) return fail('Invalid team member.')
+  if (assignee && !assignee.success) return fail(msg('Invalid team member.'))
 
   const supabase = await createSupabaseServerClient(user.business.id)
   const { data, error } = await supabase
@@ -409,9 +410,9 @@ export async function assignConversationAction(conversationId: string, assignedT
     .eq('id', id.data)
     .select('id')
   if (error) return fail(error.message)
-  if (!data?.length) return fail('Conversation not found.')
+  if (!data?.length) return fail(msg('Conversation not found.'))
   refresh()
-  return ok(assignee ? 'Conversation assigned.' : 'Conversation unassigned.')
+  return ok(assignee ? msg('Conversation assigned.') : msg('Conversation unassigned.'))
 }
 
 const quickReplySchema = z.object({
@@ -449,19 +450,19 @@ export async function saveQuickReplyAction(input: z.input<typeof quickReplySchem
     return fail(error.message)
   }
   refresh()
-  return ok('Quick reply saved.', data)
+  return ok(msg('Quick reply saved.'), data)
 }
 
 export async function deleteQuickReplyAction(replyId: string): Promise<ActionResult> {
   const user = await authorize()
   if (isActionResult(user)) return user
   const id = uuid.safeParse(replyId)
-  if (!id.success) return fail('Quick reply not found.')
+  if (!id.success) return fail(msg('Quick reply not found.'))
   const supabase = await createSupabaseServerClient(user.business.id)
   const { error } = await supabase.from('quick_replies').delete().eq('id', id.data)
   if (error) return fail(error.message)
   refresh()
-  return ok('Quick reply deleted.')
+  return ok(msg('Quick reply deleted.'))
 }
 
 const noteSchema = z.object({
@@ -489,17 +490,17 @@ export async function addConversationNoteAction(conversationId: string, body: st
     .single()
   if (error) return fail(error.message)
   refresh()
-  return ok('Note added.', data)
+  return ok(msg('Note added.'), data)
 }
 
 export async function deleteConversationNoteAction(noteId: string): Promise<ActionResult> {
   const user = await authorize()
   if (isActionResult(user)) return user
   const id = uuid.safeParse(noteId)
-  if (!id.success) return fail('Note not found.')
+  if (!id.success) return fail(msg('Note not found.'))
   const supabase = await createSupabaseServerClient(user.business.id)
   const { error } = await supabase.from('conversation_notes').delete().eq('id', id.data)
   if (error) return fail(error.message)
   refresh()
-  return ok('Note removed.')
+  return ok(msg('Note removed.'))
 }

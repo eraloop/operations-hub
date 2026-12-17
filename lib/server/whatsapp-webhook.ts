@@ -33,6 +33,7 @@ import { answerWaitlist, mayBeWaitlist } from './waitlist'
 import { answerWanted, mayBeWanted } from './wanted'
 import { answerCommunity, mayBeCommunity } from './community'
 import { answerCard, mayBeCard } from './customer-card'
+import { answerSummary, mayBeSummary } from './owner-summary'
 import { continueBooking, mayBeBooking } from './whatsapp-booking'
 import { sendAndRecord } from './whatsapp-outbox'
 import { captureComment, ratingOf, recordRating, thankForRating } from './whatsapp-reviews'
@@ -242,7 +243,10 @@ export function queueAnswers(
   const joining = mayBeCommunity(event)
   // The card word ("MY CARD"): they get their link, not the welcome.
   const asking = mayBeCard(event)
-  if (stored.contactCreated && !joining && !asking) result.followUps.push(welcome)
+  // The summary word (the owner proving their number, or asking for the summary now): the owner gets that, not the welcome.
+  const summarising = mayBeSummary(event)
+  if (stored.contactCreated && !joining && !asking && !summarising) result.followUps.push(welcome)
+  if (summarising) result.followUps.push(() => answerSummary(event, { businessId, conversationId, recipient }))
   if (asking) {
     result.followUps.push(() =>
       answerCard(event, { businessId, contactId, conversationId, recipient }, { messageId: stored.messageId, whenOff: stored.contactCreated ? welcome : undefined }),

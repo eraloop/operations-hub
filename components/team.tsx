@@ -4,6 +4,7 @@ import { MailIcon, MoreHorizontalIcon, UserMinusIcon, UserPlusIcon } from 'lucid
 import { useActionState, useOptimistic, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 
+import { useT } from '@/components/lang-provider'
 import { SubmitButton } from '@/components/submit-button'
 import {
   AlertDialog,
@@ -26,8 +27,9 @@ import { useActionToast } from '@/components/use-action-toast'
 import { useKeepTyped } from '@/components/use-keep-typed'
 import { attempt } from '@/lib/attempt'
 import type { ActionResult } from '@/lib/forms'
+import { ROLE_HELP, roleLabel, type HubRole } from '@/lib/roles'
 
-type Role = 'owner' | 'staff'
+type Role = HubRole
 
 export interface Person {
   user_id: string
@@ -45,11 +47,12 @@ export interface TeamActions {
 }
 
 export function TeamCard({ people, you, actions, description }: { people: Person[]; you: string; actions: TeamActions | null; description: string }) {
+  const { t } = useT()
   return (
     <Card>
       <CardHeader>
-        <CardTitle>People</CardTitle>
-        <CardDescription>{description}</CardDescription>
+        <CardTitle>{t('People')}</CardTitle>
+        <CardDescription>{t(description)}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {people.length > 0 ? (
@@ -59,7 +62,7 @@ export function TeamCard({ people, you, actions, description }: { people: Person
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">Nobody yet.</p>
+          <p className="text-sm text-muted-foreground">{t('Nobody yet.')}</p>
         )}
         {actions ? <InviteForm invite={actions.invite} /> : null}
       </CardContent>
@@ -68,6 +71,7 @@ export function TeamCard({ people, you, actions, description }: { people: Person
 }
 
 function PersonRow({ person, isYou, actions }: { person: Person; isYou: boolean; actions: TeamActions | null }) {
+  const { t } = useT()
   const [pending, startTransition] = useTransition()
   const [role, showRole] = useOptimistic(person.role)
   const [removing, setRemoving] = useState(false)
@@ -83,13 +87,13 @@ function PersonRow({ person, isYou, actions }: { person: Person; isYou: boolean;
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">
           {person.email}
-          {isYou ? <span className="font-normal text-muted-foreground"> (you)</span> : null}
+          {isYou ? <span className="font-normal text-muted-foreground"> ({t('you')})</span> : null}
         </p>
       </div>
-      {person.joined ? null : <Badge variant="outline">Invited</Badge>}
+      {person.joined ? null : <Badge variant="outline">{t('Invited')}</Badge>}
       {actions && !isYou ? (
         <NativeSelect
-          aria-label={`Role of ${person.email}`}
+          aria-label={t('Role of {email}', { email: person.email })}
           value={role}
           disabled={pending}
           onChange={(event) => {
@@ -100,41 +104,42 @@ function PersonRow({ person, isYou, actions }: { person: Person; isYou: boolean;
             })
           }}
         >
-          <NativeSelectOption value="owner">Owner</NativeSelectOption>
-          <NativeSelectOption value="staff">Staff</NativeSelectOption>
+          <NativeSelectOption value="owner">{t('Owner')}</NativeSelectOption>
+          <NativeSelectOption value="manager">{t('Manager')}</NativeSelectOption>
+          <NativeSelectOption value="staff">{t('Staff')}</NativeSelectOption>
         </NativeSelect>
       ) : (
-        <span className="text-sm capitalize text-muted-foreground">{person.role}</span>
+        <span className="text-sm text-muted-foreground">{t(roleLabel(person.role))}</span>
       )}
       {actions ? (
         <>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" disabled={pending} aria-label={`More for ${person.email}`} />}>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" disabled={pending} aria-label={t('More for {email}', { email: person.email })} />}>
               <MoreHorizontalIcon />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-56">
               {person.joined ? null : (
                 <DropdownMenuItem onClick={() => act(() => actions.resend(person.user_id))}>
                   <MailIcon />
-                  Send the invitation again
+                  {t('Send the invitation again')}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem variant="destructive" onClick={() => setRemoving(true)}>
                 <UserMinusIcon />
-                Remove
+                {t('Remove')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <AlertDialog open={removing} onOpenChange={setRemoving}>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Remove {isYou ? 'yourself' : person.email}?</AlertDialogTitle>
+                <AlertDialogTitle>{isYou ? t('Remove yourself?') : t('Remove {email}?', { email: person.email })}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  {isYou ? 'You lose access at once.' : 'They lose access at once.'} Everything they did stays.
+                  {isYou ? t('You lose access at once.') : t('They lose access at once.')} {t('Everything they did stays.')}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
                 <AlertDialogAction
                   variant="destructive"
                   onClick={() => {
@@ -142,7 +147,7 @@ function PersonRow({ person, isYou, actions }: { person: Person; isYou: boolean;
                     act(() => actions.remove(person.user_id))
                   }}
                 >
-                  Remove
+                  {t('Remove')}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
@@ -154,6 +159,7 @@ function PersonRow({ person, isYou, actions }: { person: Person; isYou: boolean;
 }
 
 function InviteForm({ invite }: { invite: TeamActions['invite'] }) {
+  const { t, lang } = useT()
   const [state, action] = useActionState(invite, null)
   useActionToast(state)
   const keepTyped = useKeepTyped(state)
@@ -161,7 +167,7 @@ function InviteForm({ invite }: { invite: TeamActions['invite'] }) {
   return (
     <form ref={keepTyped} action={action}>
       <Field data-invalid={Boolean(errors.email)}>
-        <FieldLabel htmlFor="invite-email">Add someone</FieldLabel>
+        <FieldLabel htmlFor="invite-email">{t('Add someone')}</FieldLabel>
         <div className="flex flex-wrap items-center gap-3">
           <Input
             id="invite-email"
@@ -173,17 +179,28 @@ function InviteForm({ invite }: { invite: TeamActions['invite'] }) {
             maxLength={254}
             className="w-auto min-w-56 flex-1"
           />
-          <NativeSelect name="role" defaultValue="staff" aria-label="Role" className="text-foreground">
-            <NativeSelectOption value="staff">Staff</NativeSelectOption>
-            <NativeSelectOption value="owner">Owner</NativeSelectOption>
+          <NativeSelect name="role" defaultValue="staff" aria-label={t('Role')} className="text-foreground">
+            <NativeSelectOption value="staff">{t('Staff')}</NativeSelectOption>
+            <NativeSelectOption value="manager">{t('Manager')}</NativeSelectOption>
+            <NativeSelectOption value="owner">{t('Owner')}</NativeSelectOption>
           </NativeSelect>
-          <SubmitButton pendingLabel="Adding…">
+          <SubmitButton pendingLabel={t('Adding…')}>
             <UserPlusIcon />
-            Add
+            {t('Add')}
           </SubmitButton>
         </div>
         {errors.email ? <FieldError>{errors.email}</FieldError> : null}
       </Field>
+      <ul className="mt-3 flex flex-col gap-1 text-xs text-muted-foreground">
+        {(['owner', 'manager', 'staff'] as const).map((role) => (
+          <li key={role}>
+            <span className="font-medium text-foreground">{t(roleLabel(role))}</span>
+            {/* (French puts a space before a colon) */}
+            {lang === 'fr' ? ' : ' : ': '}
+            {t(ROLE_HELP[role])}
+          </li>
+        ))}
+      </ul>
     </form>
   )
 }

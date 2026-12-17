@@ -30,9 +30,10 @@ import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { ACCEPT_CATALOG_IMAGES, MediaError, uploadCatalogPhoto } from '@/lib/catalog/browser-media'
+import { mediaErrorText } from '@/lib/social/browser-media'
 import {
   CATALOG_KIND_LABELS,
-  formatCatalogPrice,
+  catalogPriceText,
   formatDuration,
   ITEM_TYPE_LABELS,
   type CatalogCategory,
@@ -51,6 +52,8 @@ import {
   toggleCatalogItemFlag,
 } from '../actions'
 import { SuggestionsDialog } from './suggestions-dialog'
+import { useT } from '@/components/lang-provider'
+import { msg } from '@/lib/i18n'
 
 export function CatalogManager({
   categories,
@@ -64,6 +67,8 @@ export function CatalogManager({
   suggestions?: Record<string, string[]>
   canEdit: boolean
 }) {
+  const { t, tn, lang } = useT()
+
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const [typeFilter, setTypeFilter] = useState<'all' | CatalogItemType | 'archived'>('all')
   const [categoryDialog, setCategoryDialog] = useState<{ open: true; category: CatalogCategory | null } | null>(null)
@@ -112,14 +117,13 @@ export function CatalogManager({
         <Alert>
           <AlertTriangleIcon />
           <AlertTitle>
-            {lowStockProducts.length} product{lowStockProducts.length === 1 ? ' is' : 's are'} low or out of stock
-          </AlertTitle>
+            {tn(lowStockProducts.length, '{n} product is low or out of stock', '{n} products are low or out of stock')}</AlertTitle>
           <AlertDescription>
             {lowStockProducts
               .slice(0, 6)
-              .map((p) => `${p.name} (${p.stock_quantity} left)`)
+              .map((p) => t('{name} ({n} left)', { name: p.name, n: p.stock_quantity ?? 0 }))
               .join(', ')}
-            {lowStockProducts.length > 6 ? ` and ${lowStockProducts.length - 6} more` : ''}.
+            {lowStockProducts.length > 6 ? ` ${t('and {length} more', { length: lowStockProducts.length - 6 })}` : ''}.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -128,10 +132,10 @@ export function CatalogManager({
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              ['all', 'All active'],
-              ['service', 'Services'],
-              ['product', 'Products'],
-              ['archived', 'Archived'],
+              ['all', msg('All active')],
+              ['service', msg('Services')],
+              ['product', msg('Products')],
+              ['archived', msg('Archived')],
             ] as const
           ).map(([key, label]) => (
             <Button
@@ -140,24 +144,20 @@ export function CatalogManager({
               variant={typeFilter === key ? 'default' : 'outline'}
               onClick={() => setTypeFilter(key)}
             >
-              {label}
+              {t(label)}
             </Button>
           ))}
         </div>
         {canEdit ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => setCategoryDialog({ open: true, category: null })}>
-              <FolderPlusIcon />
-              New category
-            </Button>
+              <FolderPlusIcon />{t('New category')}</Button>
             <Button
               size="sm"
               disabled={categories.length === 0}
               onClick={() => setItemDialog({ open: true, item: null, defaultType: typeFilter === 'product' ? 'product' : 'service' })}
             >
-              <PlusIcon />
-              Add service or product
-            </Button>
+              <PlusIcon />{t('Add service or product')}</Button>
           </div>
         ) : null}
       </div>
@@ -170,9 +170,7 @@ export function CatalogManager({
           className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
             selectedCategory === 'all' ? 'border-primary bg-primary/10 text-foreground' : 'text-muted-foreground hover:text-foreground'
           }`}
-        >
-          All categories ({categories.length})
-        </button>
+        >{t('All categories ({length})', { length: categories.length })}</button>
         {categories.map((cat) => (
           <div
             key={cat.id}
@@ -182,12 +180,12 @@ export function CatalogManager({
           >
             <button type="button" onClick={() => setSelectedCategory(cat.id)} className="flex items-center gap-1.5">
               <span>{cat.name}</span>
-              {!cat.is_active ? <span className="opacity-60">(hidden)</span> : null}
+              {!cat.is_active ? <span className="opacity-60">{t('(hidden)')}</span> : null}
             </button>
             {canEdit ? (
               <button
                 type="button"
-                aria-label={`Edit category ${cat.name}`}
+                aria-label={t('Edit category {name}', { name: cat.name })}
                 onClick={() => setCategoryDialog({ open: true, category: cat })}
                 className="ml-0.5 rounded p-0.5 hover:bg-muted"
               >
@@ -201,17 +199,13 @@ export function CatalogManager({
       {categories.length === 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Start your service & product catalog</CardTitle>
-            <CardDescription>
-              Create at least one category (for example “Hair Braiding”, “Nail Care” or “Hair Care Products”), then add services and products with photos and descriptions.
-            </CardDescription>
+            <CardTitle>{t('Start your service & product catalog')}</CardTitle>
+            <CardDescription>{t('Create at least one category (for example “Hair Braiding”, “Nail Care” or “Hair Care Products”), then add services and products with photos and descriptions.')}</CardDescription>
           </CardHeader>
           {canEdit ? (
             <CardContent>
               <Button onClick={() => setCategoryDialog({ open: true, category: null })}>
-                <FolderPlusIcon />
-                Create first category
-              </Button>
+                <FolderPlusIcon />{t('Create first category')}</Button>
             </CardContent>
           ) : null}
         </Card>
@@ -219,15 +213,15 @@ export function CatalogManager({
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
             {typeFilter === 'archived'
-              ? 'No archived catalog items.'
-              : 'No items match this filter yet. Add services or products so clients can select them when checking in.'}
+              ? t('No archived catalog items.')
+              : t('No items match this filter yet. Add services or products so clients can select them when checking in.')}
           </CardContent>
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {visibleItems.map((item) => {
             const category = categoryMap.get(item.category_id)
-            const price = formatCatalogPrice(item.price_display, item.price_amount)
+            const price = catalogPriceText(item.price_display, item.price_amount, { t, lang })
             const duration = formatDuration(item.duration_mins)
             const cover = item.image_urls[0] ?? null
             return (
@@ -248,30 +242,30 @@ export function CatalogManager({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant="secondary" className="gap-1">
                         {item.item_type === 'service' ? <ScissorsIcon className="size-3" /> : <PackageIcon className="size-3" />}
-                        {ITEM_TYPE_LABELS[item.item_type]}
+                        {t(ITEM_TYPE_LABELS[item.item_type])}
                       </Badge>
                       {category ? <Badge variant="outline">{category.name}</Badge> : null}
-                      {!item.is_active ? <Badge variant="outline">Hidden</Badge> : null}
-                      {item.item_type === 'product' && !item.in_stock ? <Badge variant="destructive">Out of stock</Badge> : null}
+                      {!item.is_active ? <Badge variant="outline">{t('Hidden')}</Badge> : null}
+                      {item.item_type === 'product' && !item.in_stock ? <Badge variant="destructive">{t('Out of stock')}</Badge> : null}
                       {item.item_type === 'product' && item.stock_quantity !== null && item.in_stock ? (
                         <Badge variant={item.stock_quantity <= item.low_stock_threshold ? 'destructive' : 'outline'}>
-                          {item.tracked_by_unit ? `${item.stock_quantity} unit${item.stock_quantity === 1 ? '' : 's'} for sale` : `${item.stock_quantity} in stock`}
+                          {item.tracked_by_unit ? tn(item.stock_quantity, '{n} unit for sale', '{n} units for sale') : t('{stock_quantity} in stock', { stock_quantity: item.stock_quantity })}
                         </Badge>
                       ) : null}
-                      {item.tracked_by_unit ? <Badge variant="secondary">By unit</Badge> : null}
+                      {item.tracked_by_unit ? <Badge variant="secondary">{t('By unit')}</Badge> : null}
                       {item.item_type === 'service' && item.deposit_amount ? (
-                        <Badge variant="outline">Deposit {formatXaf(item.deposit_amount)}</Badge>
+                        <Badge variant="outline">{t('Deposit {amount}', { amount: formatXaf(item.deposit_amount, lang) })}</Badge>
                       ) : null}
                     </div>
                     {canEdit ? (
                       <div className="flex shrink-0 items-center gap-1">
-                        <Button variant="ghost" size="icon-sm" aria-label={`Edit ${item.name}`} onClick={() => setItemDialog({ open: true, item })}>
+                        <Button variant="ghost" size="icon-sm" aria-label={t('Edit {name}', { name: item.name })} onClick={() => setItemDialog({ open: true, item })}>
                           <PencilIcon />
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={item.archived_at ? `Restore ${item.name}` : `Archive ${item.name}`}
+                          aria-label={item.archived_at ? t('Restore {name}', { name: item.name }) : t('Archive {name}', { name: item.name })}
                           disabled={pending}
                           onClick={() => archiveItem(item.id, item.archived_at === null)}
                         >
@@ -291,22 +285,19 @@ export function CatalogManager({
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       <SparklesIcon className="size-3.5" />
                       {(suggestions[item.id] ?? []).length > 0 ? (
-                        <span>
-                          Goes well with{' '}
-                          {(suggestions[item.id] ?? [])
+                        <span>{t('Goes well with {join}', { join: (suggestions[item.id] ?? [])
                             .map((id) => itemMap.get(id))
                             .filter((p): p is CatalogItem => Boolean(p))
                             .map((p) =>
-                              p.archived_at ? `${p.name} (archived)` : p.in_stock && p.is_active ? p.name : `${p.name} (${p.is_active ? 'out of stock' : 'hidden'})`,
+                              p.archived_at ? t('{name} (archived)', { name: p.name }) : p.in_stock && p.is_active ? p.name : p.is_active ? t('{name} (out of stock)', { name: p.name }) : t('{name} (hidden)', { name: p.name }),
                             )
-                            .join(', ')}
-                        </span>
+                            .join(', ') })}</span>
                       ) : (
-                        <span>No products suggested with it</span>
+                        <span>{t('No products suggested with it')}</span>
                       )}
                       {canEdit ? (
                         <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setSuggestionsFor(item)}>
-                          {(suggestions[item.id] ?? []).length > 0 ? 'Change' : 'Choose'}
+                          {(suggestions[item.id] ?? []).length > 0 ? t('Change') : t('Choose')}
                         </Button>
                       ) : null}
                     </div>
@@ -319,22 +310,18 @@ export function CatalogManager({
                         checked={item.is_active}
                         disabled={pending}
                         onCheckedChange={(checked) => quickToggle(item.id, 'is_active', checked)}
-                      />
-                      Active
-                    </label>
+                      />{t('Active')}</label>
                     {item.item_type === 'product' && item.tracked_by_unit ? (
-                      <span>Stock: its units for sale (Units)</span>
+                      <span>{t('Stock: its units for sale (Units)')}</span>
                     ) : item.item_type === 'product' ? (
                       <label className="flex items-center gap-1.5">
                         <Switch
                           checked={item.in_stock}
                           disabled={pending}
                           onCheckedChange={(checked) => quickToggle(item.id, 'in_stock', checked)}
-                        />
-                        In stock
-                      </label>
+                        />{t('In stock')}</label>
                     ) : (
-                      <span>{item.bookable_on_whatsapp ? 'WhatsApp bookable' : 'Check-in only'}</span>
+                      <span>{item.bookable_on_whatsapp ? t('WhatsApp bookable') : t('Check-in only')}</span>
                     )}
                   </CardContent>
                 ) : null}
@@ -385,6 +372,8 @@ function CategoryDialog({
   defaultSortOrder: number
   onClose: () => void
 }) {
+  const { t } = useT()
+
   const [name, setName] = useState(category?.name ?? '')
   const [kind, setKind] = useState<CatalogKind>(category?.kind ?? 'service')
   const [messageLabel, setMessageLabel] = useState(category?.message_label ?? '')
@@ -435,89 +424,83 @@ function CategoryDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{category ? 'Edit category' : 'New category'}</DialogTitle>
-          <DialogDescription>
-            Categories group items on your client check-in form and provide clean labels for WhatsApp win-back messages.
-          </DialogDescription>
+          <DialogTitle>{category ? t('Edit category') : t('New category')}</DialogTitle>
+          <DialogDescription>{t('Categories group items on your client check-in form and provide clean labels for WhatsApp win-back messages.')}</DialogDescription>
         </DialogHeader>
         <FieldGroup>
           <Field data-invalid={Boolean(errors.name)}>
-            <FieldLabel htmlFor="cat-name">Category name</FieldLabel>
-            <Input id="cat-name" value={name} maxLength={80} placeholder="e.g. Hair Braiding or Hair Care Products" onChange={(e) => setName(e.target.value)} />
+            <FieldLabel htmlFor="cat-name">{t('Category name')}</FieldLabel>
+            <Input id="cat-name" value={name} maxLength={80} placeholder={t('e.g. Hair Braiding or Hair Care Products')} onChange={(e) => setName(e.target.value)} />
             {errors.name ? <FieldError>{errors.name}</FieldError> : null}
           </Field>
 
           <Field>
-            <FieldLabel htmlFor="cat-kind">Contains</FieldLabel>
+            <FieldLabel htmlFor="cat-kind">{t('Contains')}</FieldLabel>
             <NativeSelect id="cat-kind" value={kind} onChange={(e) => setKind(e.target.value as CatalogKind)}>
               {(Object.keys(CATALOG_KIND_LABELS) as CatalogKind[]).map((k) => (
                 <NativeSelectOption key={k} value={k}>
-                  {CATALOG_KIND_LABELS[k]}
+                  {t(CATALOG_KIND_LABELS[k])}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
           </Field>
 
           <Field data-invalid={Boolean(errors.messageLabel)}>
-            <FieldLabel htmlFor="cat-msg-label">WhatsApp message phrase (optional)</FieldLabel>
+            <FieldLabel htmlFor="cat-msg-label">{t('WhatsApp message phrase (optional)')}</FieldLabel>
             <Input
               id="cat-msg-label"
               value={messageLabel}
               maxLength={80}
-              placeholder="e.g. hair braiding appointment"
+              placeholder={t('e.g. hair braiding appointment')}
               onChange={(e) => setMessageLabel(e.target.value)}
             />
-            <FieldDescription>
-              Used when personalizing win-back discount messages by category (especially for products). Defaults to the category name.
-            </FieldDescription>
+            <FieldDescription>{t('Used when personalizing win-back discount messages by category (especially for products). Defaults to the category name.')}</FieldDescription>
             {errors.messageLabel ? <FieldError>{errors.messageLabel}</FieldError> : null}
           </Field>
 
           <Field data-invalid={Boolean(errors.description)}>
-            <FieldLabel htmlFor="cat-desc">Description (optional)</FieldLabel>
+            <FieldLabel htmlFor="cat-desc">{t('Description (optional)')}</FieldLabel>
             <Textarea id="cat-desc" rows={2} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
 
           <Field data-invalid={Boolean(errors.inactivityDays)}>
-            <FieldLabel htmlFor="cat-inactivity">Custom return cycle in days (optional)</FieldLabel>
+            <FieldLabel htmlFor="cat-inactivity">{t('Custom return cycle in days (optional)')}</FieldLabel>
             <Input
               id="cat-inactivity"
               type="number"
               min={7}
               max={365}
-              placeholder="Leave blank to use default win-back threshold"
+              placeholder={t('Leave blank to use default win-back threshold')}
               value={inactivityDays}
               onChange={(e) => setInactivityDays(e.target.value)}
             />
-            <FieldDescription>For example, 30 days for trims/nails or 60 days for braids.</FieldDescription>
+            <FieldDescription>{t('For example, 30 days for trims/nails or 60 days for braids.')}</FieldDescription>
             {errors.inactivityDays ? <FieldError>{errors.inactivityDays}</FieldError> : null}
           </Field>
 
           <Field orientation="horizontal">
             <Checkbox id="cat-winback" checked={winbackEligible} onCheckedChange={(c) => setWinbackEligible(c === true)} />
             <div>
-              <FieldLabel htmlFor="cat-winback">Include in automated win-back offers</FieldLabel>
-              <FieldDescription>Turn off if visits in this category should not qualify for inactivity discounts.</FieldDescription>
+              <FieldLabel htmlFor="cat-winback">{t('Include in automated win-back offers')}</FieldLabel>
+              <FieldDescription>{t('Turn off if visits in this category should not qualify for inactivity discounts.')}</FieldDescription>
             </div>
           </Field>
 
           <Field orientation="horizontal">
             <Checkbox id="cat-active" checked={isActive} onCheckedChange={(c) => setIsActive(c === true)} />
-            <FieldLabel htmlFor="cat-active">Show category on client check-in form</FieldLabel>
+            <FieldLabel htmlFor="cat-active">{t('Show category on client check-in form')}</FieldLabel>
           </Field>
         </FieldGroup>
         <DialogFooter className="justify-between">
           {category ? (
             <Button type="button" variant="ghost" className="text-destructive" disabled={pending} onClick={remove}>
-              <Trash2Icon />
-              Delete
-            </Button>
+              <Trash2Icon />{t('Delete')}</Button>
           ) : (
             <span />
           )}
           <Button onClick={save} disabled={pending}>
             {pending ? <Spinner /> : null}
-            {category ? 'Save changes' : 'Create category'}
+            {category ? t('Save changes') : t('Create category')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -540,6 +523,8 @@ function CatalogItemDialog({
   defaultSortOrder: number
   onClose: () => void
 }) {
+  const { t } = useT()
+
   const [itemType, setItemType] = useState<CatalogItemType>(item?.item_type ?? defaultType)
   const [categoryId, setCategoryId] = useState(item?.category_id ?? defaultCategoryId)
   const [name, setName] = useState(item?.name ?? '')
@@ -584,7 +569,7 @@ function CatalogItemDialog({
       }
       setImageUrls((prev) => [...prev, ...uploaded])
     } catch (error) {
-      toast.error(error instanceof MediaError ? error.message : 'Could not upload photo.')
+      toast.error(error instanceof MediaError ? mediaErrorText(error, t) : t('Could not upload photo.'))
     } finally {
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -632,20 +617,20 @@ function CatalogItemDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{item ? `Edit ${item.name}` : 'Add service or product'}</DialogTitle>
-          <DialogDescription>Add photos and a clear description so clients can see exactly what you offer.</DialogDescription>
+          <DialogTitle>{item ? t('Edit {name}', { name: item.name }) : t('Add service or product')}</DialogTitle>
+          <DialogDescription>{t('Add photos and a clear description so clients can see exactly what you offer.')}</DialogDescription>
         </DialogHeader>
         <FieldGroup>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
-              <FieldLabel htmlFor="item-type">Type</FieldLabel>
+              <FieldLabel htmlFor="item-type">{t('Type')}</FieldLabel>
               <NativeSelect id="item-type" value={itemType} onChange={(e) => setItemType(e.target.value as CatalogItemType)}>
-                <NativeSelectOption value="service">Service</NativeSelectOption>
-                <NativeSelectOption value="product">Product</NativeSelectOption>
+                <NativeSelectOption value="service">{t('Service')}</NativeSelectOption>
+                <NativeSelectOption value="product">{t('Product')}</NativeSelectOption>
               </NativeSelect>
             </Field>
             <Field data-invalid={Boolean(errors.categoryId)}>
-              <FieldLabel htmlFor="item-category">Category</FieldLabel>
+              <FieldLabel htmlFor="item-category">{t('Category')}</FieldLabel>
               <NativeSelect id="item-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 {categories.map((cat) => (
                   <NativeSelectOption key={cat.id} value={cat.id}>
@@ -658,27 +643,27 @@ function CatalogItemDialog({
           </div>
 
           <Field data-invalid={Boolean(errors.name)}>
-            <FieldLabel htmlFor="item-name">Name</FieldLabel>
+            <FieldLabel htmlFor="item-name">{t('Name')}</FieldLabel>
             <Input
               id="item-name"
               value={name}
               maxLength={100}
-              placeholder={itemType === 'service' ? 'e.g. Medium Knotless Braids' : 'e.g. Argan Scalp Oil (250ml)'}
+              placeholder={itemType === 'service' ? t('e.g. Medium Knotless Braids') : t('e.g. Argan Scalp Oil (250ml)')}
               onChange={(e) => setName(e.target.value)}
             />
             {errors.name ? <FieldError>{errors.name}</FieldError> : null}
           </Field>
 
           <Field data-invalid={Boolean(errors.description)}>
-            <FieldLabel htmlFor="item-desc">Description</FieldLabel>
+            <FieldLabel htmlFor="item-desc">{t('Description')}</FieldLabel>
             <Textarea
               id="item-desc"
               rows={3}
               maxLength={1000}
               placeholder={
                 itemType === 'service'
-                  ? 'What is included, hair length/extensions details, or how clients should prepare…'
-                  : 'Key ingredients, size, or what hair/skin type it suits…'
+                  ? t('What is included, hair length/extensions details, or how clients should prepare…')
+                  : t('Key ingredients, size, or what hair/skin type it suits…')
               }
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -687,7 +672,7 @@ function CatalogItemDialog({
           </Field>
 
           <Field>
-            <FieldLabel>Photos (up to 4)</FieldLabel>
+            <FieldLabel>{t('Photos (up to 4)')}</FieldLabel>
             <div className="flex flex-wrap items-center gap-2.5">
               {imageUrls.map((url, idx) => (
                 <div key={url} className="relative size-20 overflow-hidden rounded-lg border bg-muted">
@@ -695,7 +680,7 @@ function CatalogItemDialog({
                   <img src={url} alt="" className="size-full object-cover" />
                   <button
                     type="button"
-                    aria-label="Remove photo"
+                    aria-label={t('Remove photo')}
                     onClick={() => setImageUrls((prev) => prev.filter((_, i) => i !== idx))}
                     className="absolute top-1 right-1 rounded-full bg-background/90 p-0.5 shadow"
                   >
@@ -721,7 +706,7 @@ function CatalogItemDialog({
                     onClick={() => fileInputRef.current?.click()}
                   >
                     {uploading ? <Spinner /> : <ImagePlusIcon className="size-5" />}
-                    {uploading ? 'Uploading…' : 'Add photo'}
+                    {uploading ? t('Uploading…') : t('Add photo')}
                   </Button>
                 </>
               ) : null}
@@ -730,16 +715,16 @@ function CatalogItemDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
-              <FieldLabel htmlFor="item-price-mode">Price display</FieldLabel>
+              <FieldLabel htmlFor="item-price-mode">{t('Price display')}</FieldLabel>
               <NativeSelect id="item-price-mode" value={priceDisplay} onChange={(e) => setPriceDisplay(e.target.value as PriceDisplay)}>
-                <NativeSelectOption value="hidden">Price on consultation / hidden</NativeSelectOption>
-                <NativeSelectOption value="fixed">Fixed price</NativeSelectOption>
-                <NativeSelectOption value="from">Starting from…</NativeSelectOption>
+                <NativeSelectOption value="hidden">{t('Price on consultation / hidden')}</NativeSelectOption>
+                <NativeSelectOption value="fixed">{t('Fixed price')}</NativeSelectOption>
+                <NativeSelectOption value="from">{t('Starting from…')}</NativeSelectOption>
               </NativeSelect>
             </Field>
             {priceDisplay !== 'hidden' ? (
               <Field data-invalid={Boolean(errors.priceAmount)}>
-                <FieldLabel htmlFor="item-price">Amount (XAF)</FieldLabel>
+                <FieldLabel htmlFor="item-price">{t('Amount (XAF)')}</FieldLabel>
                 <Input
                   id="item-price"
                   type="number"
@@ -758,7 +743,7 @@ function CatalogItemDialog({
             <>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field data-invalid={Boolean(errors.durationMins)}>
-                  <FieldLabel htmlFor="item-duration">Typical duration (minutes)</FieldLabel>
+                  <FieldLabel htmlFor="item-duration">{t('Typical duration (minutes)')}</FieldLabel>
                   <Input
                     id="item-duration"
                     type="number"
@@ -771,7 +756,7 @@ function CatalogItemDialog({
                   {errors.durationMins ? <FieldError>{errors.durationMins}</FieldError> : null}
                 </Field>
                 <Field data-invalid={Boolean(errors.bufferMins)}>
-                  <FieldLabel htmlFor="item-buffer">Prep / clean-up buffer (min)</FieldLabel>
+                  <FieldLabel htmlFor="item-buffer">{t('Prep / clean-up buffer (min)')}</FieldLabel>
                   <Input
                     id="item-buffer"
                     type="number"
@@ -785,7 +770,7 @@ function CatalogItemDialog({
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field data-invalid={Boolean(errors.depositAmount)}>
-                  <FieldLabel htmlFor="item-deposit">Booking deposit (XAF, optional)</FieldLabel>
+                  <FieldLabel htmlFor="item-deposit">{t('Booking deposit (XAF, optional)')}</FieldLabel>
                   <Input
                     id="item-deposit"
                     type="number"
@@ -795,11 +780,11 @@ function CatalogItemDialog({
                     value={depositAmount}
                     onChange={(e) => setDepositAmount(e.target.value)}
                   />
-                  <FieldDescription>Shown on web &amp; WhatsApp booking confirmations.</FieldDescription>
+                  <FieldDescription>{t('Shown on web & WhatsApp booking confirmations.')}</FieldDescription>
                   {errors.depositAmount ? <FieldError>{errors.depositAmount}</FieldError> : null}
                 </Field>
                 <Field data-invalid={Boolean(errors.rebookDays)}>
-                  <FieldLabel htmlFor="item-rebook">Recommended re-book cycle (days)</FieldLabel>
+                  <FieldLabel htmlFor="item-rebook">{t('Recommended re-book cycle (days)')}</FieldLabel>
                   <Input
                     id="item-rebook"
                     type="number"
@@ -818,18 +803,15 @@ function CatalogItemDialog({
             <Field orientation="horizontal" data-invalid={Boolean(errors.trackedByUnit)}>
               <Checkbox id="item-by-unit" checked={trackedByUnit} onCheckedChange={(c) => setTrackedByUnit(c === true)} />
               <div className="flex flex-col gap-0.5">
-                <FieldLabel htmlFor="item-by-unit">Track stock by unit</FieldLabel>
-                <FieldDescription>
-                  Each item in stock is its own record (serial number, grade, battery, its price and photos), added under Units. Checkout sells a
-                  chosen unit; the stock count is the units for sale. Once it has units, it stays tracked by unit.
-                </FieldDescription>
+                <FieldLabel htmlFor="item-by-unit">{t('Track stock by unit')}</FieldLabel>
+                <FieldDescription>{t('Each item in stock is its own record (serial number, grade, battery, its price and photos), added under Units. Checkout sells a chosen unit; the stock count is the units for sale. Once it has units, it stays tracked by unit.')}</FieldDescription>
                 {errors.trackedByUnit ? <FieldError>{errors.trackedByUnit}</FieldError> : null}
               </div>
             </Field>
             {trackedByUnit ? (
               <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={Boolean(errors.warrantyDays)}>
-                <FieldLabel htmlFor="item-warranty">Warranty (days)</FieldLabel>
+                <FieldLabel htmlFor="item-warranty">{t('Warranty (days)')}</FieldLabel>
                 <Input
                   id="item-warranty"
                   type="number"
@@ -841,10 +823,10 @@ function CatalogItemDialog({
                   value={warrantyDays}
                   onChange={(e) => setWarrantyDays(e.target.value)}
                 />
-                {errors.warrantyDays ? <FieldError>{errors.warrantyDays}</FieldError> : <FieldDescription>From the day it is sold; blank for none.</FieldDescription>}
+                {errors.warrantyDays ? <FieldError>{errors.warrantyDays}</FieldError> : <FieldDescription>{t('From the day it is sold; blank for none.')}</FieldDescription>}
               </Field>
               <Field data-invalid={Boolean(errors.lowStockThreshold)}>
-                <FieldLabel htmlFor="item-low-stock-units">Low-stock alert at</FieldLabel>
+                <FieldLabel htmlFor="item-low-stock-units">{t('Low-stock alert at')}</FieldLabel>
                 <Input
                   id="item-low-stock-units"
                   type="number"
@@ -853,27 +835,27 @@ function CatalogItemDialog({
                   value={lowStockThreshold}
                   onChange={(e) => setLowStockThreshold(e.target.value)}
                 />
-                {errors.lowStockThreshold ? <FieldError>{errors.lowStockThreshold}</FieldError> : <FieldDescription>Units for sale; 0 for no alert until none is left.</FieldDescription>}
+                {errors.lowStockThreshold ? <FieldError>{errors.lowStockThreshold}</FieldError> : <FieldDescription>{t('Units for sale; 0 for no alert until none is left.')}</FieldDescription>}
               </Field>
               </div>
             ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={Boolean(errors.stockQuantity)}>
-                <FieldLabel htmlFor="item-stock-qty">Stock quantity (optional)</FieldLabel>
+                <FieldLabel htmlFor="item-stock-qty">{t('Stock quantity (optional)')}</FieldLabel>
                 <Input
                   id="item-stock-qty"
                   type="number"
                   min={0}
                   step={1}
-                  placeholder="Leave blank if unlimited"
+                  placeholder={t('Leave blank if unlimited')}
                   value={stockQuantity}
                   onChange={(e) => setStockQuantity(e.target.value)}
                 />
-                <FieldDescription>Automatically deducted when visits complete.</FieldDescription>
+                <FieldDescription>{t('Automatically deducted when visits complete.')}</FieldDescription>
                 {errors.stockQuantity ? <FieldError>{errors.stockQuantity}</FieldError> : null}
               </Field>
               <Field data-invalid={Boolean(errors.lowStockThreshold)}>
-                <FieldLabel htmlFor="item-low-stock">Low-stock alert at</FieldLabel>
+                <FieldLabel htmlFor="item-low-stock">{t('Low-stock alert at')}</FieldLabel>
                 <Input
                   id="item-low-stock"
                   type="number"
@@ -890,12 +872,12 @@ function CatalogItemDialog({
           )}
 
           <Field data-invalid={Boolean(errors.aftercareNotes)}>
-            <FieldLabel htmlFor="item-aftercare">Post-visit care / usage tips (optional)</FieldLabel>
+            <FieldLabel htmlFor="item-aftercare">{t('Post-visit care / usage tips (optional)')}</FieldLabel>
             <Textarea
               id="item-aftercare"
               rows={2}
               maxLength={1000}
-              placeholder="Included automatically on digital WhatsApp receipts when a client completes this service or buys this product…"
+              placeholder={t('Included automatically on digital WhatsApp receipts when a client completes this service or buys this product…')}
               value={aftercareNotes}
               onChange={(e) => setAftercareNotes(e.target.value)}
             />
@@ -905,29 +887,29 @@ function CatalogItemDialog({
           <div className="flex flex-col gap-2.5 pt-1">
             <Field orientation="horizontal">
               <Checkbox id="item-checkin" checked={visibleOnCheckin} onCheckedChange={(c) => setVisibleOnCheckin(c === true)} />
-              <FieldLabel htmlFor="item-checkin">Selectable on the client check-in form</FieldLabel>
+              <FieldLabel htmlFor="item-checkin">{t('Selectable on the client check-in form')}</FieldLabel>
             </Field>
             {itemType === 'service' ? (
               <Field orientation="horizontal">
                 <Checkbox id="item-wa" checked={bookableOnWhatsapp} onCheckedChange={(c) => setBookableOnWhatsapp(c === true)} />
-                <FieldLabel htmlFor="item-wa">Selectable when booking appointments on WhatsApp</FieldLabel>
+                <FieldLabel htmlFor="item-wa">{t('Selectable when booking appointments on WhatsApp')}</FieldLabel>
               </Field>
             ) : trackedByUnit ? null : (
               <Field orientation="horizontal">
                 <Checkbox id="item-stock" checked={inStock} onCheckedChange={(c) => setInStock(c === true)} />
-                <FieldLabel htmlFor="item-stock">Currently in stock</FieldLabel>
+                <FieldLabel htmlFor="item-stock">{t('Currently in stock')}</FieldLabel>
               </Field>
             )}
             <Field orientation="horizontal">
               <Checkbox id="item-active" checked={isActive} onCheckedChange={(c) => setIsActive(c === true)} />
-              <FieldLabel htmlFor="item-active">Active in catalog</FieldLabel>
+              <FieldLabel htmlFor="item-active">{t('Active in catalog')}</FieldLabel>
             </Field>
           </div>
         </FieldGroup>
         <DialogFooter>
           <Button onClick={save} disabled={pending || uploading}>
             {pending ? <Spinner /> : null}
-            {item ? 'Save changes' : itemType === 'service' ? 'Add service' : 'Add product'}
+            {item ? t('Save changes') : itemType === 'service' ? t('Add service') : t('Add product')}
           </Button>
         </DialogFooter>
       </DialogContent>

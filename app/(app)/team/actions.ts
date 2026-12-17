@@ -15,7 +15,7 @@ export async function invitePerson(_previous: ActionResult | null, formData: For
   return result
 }
 
-export async function changeRole(userId: string, role: 'owner' | 'staff'): Promise<ActionResult> {
+export async function changeRole(userId: string, role: 'owner' | 'manager' | 'staff'): Promise<ActionResult> {
   const user = await authorize('owner')
   if (isActionResult(user)) return user
   const result = await setMemberRole(await createSupabaseServerClient(user.business.id), user.business.id, userId, role)

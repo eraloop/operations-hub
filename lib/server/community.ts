@@ -1,11 +1,12 @@
 import 'server-only'
 
-import { COMMUNITY_TEXTS, communityName, decodeJoinReply, encodeJoinReply, isJoinWord, joinWord, joinWordLanguage, leaveWord } from '@/lib/community/format'
+import { COMMUNITY_TEXTS, communityName, decodeJoinReply, encodeJoinReply, isJoinWord, joinCode, joinWord, joinWordLanguage, leaveWord } from '@/lib/community/format'
 import type { CustomerLanguage } from '@/lib/customer-language.mjs'
 import type { InboundMessageEvent } from '@/lib/meta/webhook'
 import { messages, type OutboundMessage } from '@/lib/meta/whatsapp'
 
 import { businessDb } from './business-db'
+import { recordInvite } from './invites'
 import { supabaseAdmin } from './supabase-admin'
 import type { Target } from './whatsapp-booking'
 import { sendAndRecord } from './whatsapp-outbox'
@@ -17,7 +18,8 @@ export function mayBeCommunity(event: InboundMessageEvent): boolean {
 
 /**
  * Answers the community's messages, in the language of the word they sent:
- * - a join word: where the business keeps a community, the question naming
+ * - a join word (with or without a friend's personal code, which records who brought a new
+ *   customer): where the business keeps a community, the question naming
  *   it ("Yes, join" / "No, thanks"), or "already a member"; where it does not,
  *   `whenOff` (a new customer's usual welcome);
  * - "Yes, join": they join (that tap is their agreement) and are welcomed;
@@ -46,6 +48,9 @@ export async function answerCommunity(
       sendAndRecord({ ...target, message, type: message.type === 'interactive' ? 'interactive' : 'text', content, dedupeKey: `community:${messageId}` })
 
     if (!tap) {
+      // A friend's code in the message ("JOIN K7M2Q9XA"): the new person it brings is recorded, whatever the community does next.
+      const friend = event.type === 'text' ? joinCode(event.content) : null
+      if (friend) await recordInvite({ businessId: target.businessId, code: friend, contactId: target.contactId, via: 'whatsapp' })
       if (!settings.community_enabled) {
         await whenOff?.()
         return

@@ -24,6 +24,13 @@ describe('where a message goes', () => {
     assert.equal(answers('MY CARD', { created: true }), 1, 'a new customer gets their card, not the welcome')
   })
 
+  test('the summary word: one answer (the owner proving their number, or asking for the summary); no welcome, no comment, no assistant', () => {
+    assert.equal(answers('MY SUMMARY'), 1)
+    assert.equal(answers('Mon résumé'), 1)
+    assert.equal(answers('MY SUMMARY', { created: true }), 1, 'a number that writes for the first time gets the summary, not the welcome')
+    assert.equal(answers('MY SUMMARY', { active: false }), 0)
+  })
+
   test('the join word: still one answer, the community’s', () => {
     assert.equal(answers('JOIN'), 1)
     assert.equal(answers('JOIN', { created: true }), 1)
@@ -49,6 +56,8 @@ describe('what the assistant leaves alone', () => {
     assert.equal(nothingForTheAssistant([message('MY CARD')], data), true)
     assert.equal(nothingForTheAssistant([message('ma carte !')], data), true)
     assert.equal(nothingForTheAssistant([message('JOIN'), message('MY CARD')], data), true)
+    assert.equal(nothingForTheAssistant([message('my summary')], data), true)
+    assert.equal(nothingForTheAssistant([message('MY SUMMARY'), message('MY CARD')], data), true)
   })
 
   test('with anything else in the wait, it answers', () => {

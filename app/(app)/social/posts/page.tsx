@@ -5,12 +5,14 @@ import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
 import { RealtimeRefresh } from '@/components/realtime-refresh'
-import { SectionTabs, SOCIAL_TABS } from '@/components/section-tabs'
+import { SectionTabs } from '@/components/section-tabs'
+import { SOCIAL_TABS } from '@/lib/section-tabs'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
 import { getSocialSettings, listPosts, postCounts, POSTS_PAGE_SIZE, QUEUE_VIEWS, type QueueView } from '@/lib/data/social'
+import { APPROVAL_LABELS, toApproval } from '@/lib/social/kit'
 import { captionExcerpt, platformErrors, postTime } from '@/lib/social/format'
 import { PLATFORMS } from '@/lib/social/rules'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -18,6 +20,7 @@ import { formatDateTime } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 import { PlatformMarks, PostThumb, StatusBadge } from '../_components/post-bits'
+import { msg } from '@/lib/i18n'
 
 export const metadata: Metadata = { title: 'Social posts' }
 
@@ -34,7 +37,7 @@ export default function SocialPostsPage({ searchParams }: PageProps<'/social/pos
           </Button>
         }
       />
-      <SectionTabs label="Social media" tabs={SOCIAL_TABS} active="/social/posts" />
+      <SectionTabs label={msg('Social media')} tabs={SOCIAL_TABS} active="/social/posts" />
       <PageBody>
         <RealtimeRefresh table="social_posts" />
         <Suspense fallback={<ListSkeleton />}>
@@ -113,6 +116,7 @@ async function PostQueue({ searchParams }: { searchParams: PageProps<'/social/po
           {posts.map((post) => {
             const at = postTime(post)
             const errors = PLATFORMS.flatMap((platform) => platformErrors(post.error_log, platform))
+            const approval = settings.postApproval && (post.status === 'draft' || post.status === 'failed') ? toApproval(post.approval) : null
             return (
               <li key={post.id}>
                 <Link href={`/social/${post.id}`} className="flex items-center gap-3 p-3 hover:bg-muted/50">
@@ -125,15 +129,16 @@ async function PostQueue({ searchParams }: { searchParams: PageProps<'/social/po
                       <PlatformMarks platforms={post.platforms} />
                       {at ? (
                         <span>
-                          {post.status === 'published' ? 'Published' : post.status === 'draft' ? 'Planned for' : 'For'} {formatDateTime(at, settings.timeZone)}
+                          {post.status === 'published' ? (post.posted_by_hand ? 'Posted' : 'Published') : post.status === 'draft' ? 'Planned for' : 'For'} {formatDateTime(at, settings.timeZone)}
                         </span>
                       ) : (
                         <span>No date</span>
                       )}
+                      {approval ? <span className={approval === 'approved' ? '' : 'font-medium text-amber-700 dark:text-amber-400'}>{APPROVAL_LABELS[approval]}</span> : null}
                       {post.status === 'failed' && errors[0] ? <span className="truncate text-destructive">{errors[0]}</span> : null}
                     </span>
                   </span>
-                  <StatusBadge status={post.status} />
+                  <StatusBadge status={post.status} byHand={post.posted_by_hand} />
                 </Link>
               </li>
             )

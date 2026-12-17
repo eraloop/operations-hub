@@ -43,6 +43,63 @@ describe('the reward rule actions', () => {
   })
   const written = () => state.calls.filter((call) => call.table === 'reward_rules')
 
+  test('a rule of friends: no category or item, a minimum spend only here; written as asked', async () => {
+    state.tables.reward_rules = () => ({ data: [{ id: RULE }], error: null })
+    const result = await actions.saveRewardRule(good({ kind: 'friends', categoryId: null, itemId: null, minSpend: 20000, rewardKind: 'percent', rewardPercent: 10, rewardItemId: null }))
+    assert.equal(result.ok, true, result.message)
+    assert.equal(written()[0].values.kind, 'friends')
+    assert.equal(written()[0].values.min_spend, 20000)
+    assert.equal(written()[0].values.target_category_id, null)
+    const without = await actions.saveRewardRule(good({ kind: 'friends', categoryId: null, itemId: null, rewardKind: 'percent', rewardPercent: 10, rewardItemId: null }))
+    assert.equal(without.ok, true)
+    assert.equal(written().at(-1).values.min_spend, null, 'nothing asked')
+  })
+
+  describe('the owner decides what friends earned', () => {
+    test('approved or declined, the database is told, with the owner’s words; the answers in words', async () => {
+      const asked = []
+      state.rpc.decide_pending_reward = (args) => (asked.push(args), { data: true, error: null })
+      assert.deepEqual(await actions.decideReward(GRANT, true), { ok: true, message: 'Approved: the customer can use it, and is told.', data: undefined })
+      assert.deepEqual(asked.at(-1), { p_grant_id: GRANT, p_approve: true, p_reason: undefined })
+      const declined = await actions.decideReward(GRANT, false, '  The same person  ')
+      assert.equal(declined.message, 'Declined. The friends it was earned with are not counted again.')
+      assert.equal(asked.at(-1).p_reason, 'The same person')
+      assert.equal(asked.at(-1).p_approve, false)
+    })
+
+    test('only the owner; a reward decided already, or gone, is said so', async () => {
+      state.rpc.decide_pending_reward = () => assert.fail('asked')
+      authState.role = 'staff'
+      assert.equal((await actions.decideReward(GRANT, true)).ok, false)
+      authState.role = 'owner'
+      assert.equal((await actions.decideReward('nope', true)).ok, false)
+      state.rpc.decide_pending_reward = () => ({ data: null, error: { code: '23514', hint: 'not_pending', message: 'raw' } })
+      assert.match((await actions.decideReward(GRANT, true)).message, /decided already/)
+      state.rpc.decide_pending_reward = () => ({ data: null, error: { code: 'P0002', message: 'x' } })
+      assert.match((await actions.decideReward(GRANT, false)).message, /does not exist any more/)
+    })
+
+    test('a reward that went away when it was looked at again: nothing was approved, and it is said so', async () => {
+      state.rpc.decide_pending_reward = () => ({ data: false, error: null })
+      const result = await actions.decideReward(GRANT, true)
+      assert.equal(result.ok, false)
+      assert.match(result.message, /does not count any more/)
+      assert.match(result.message, /Nothing was approved/)
+    })
+  })
+
+  test('sales are counted for resellers only: the owner cannot write a rule of sales for customers', async () => {
+    state.tables.reward_rules = () => ({ data: [{ id: RULE }], error: null })
+    const refused = await actions.saveRewardRule(good({ audience: 'customers', kind: 'sales' }))
+    assert.equal(refused.ok, false)
+    assert.deepEqual(refused.fieldErrors, { kind: 'Sales are counted for resellers only' })
+    assert.deepEqual(written(), [], 'nothing was written')
+    const accepted = await actions.saveRewardRule(good({ audience: 'resellers', kind: 'sales' }))
+    assert.equal(accepted.ok, true, accepted.message)
+    assert.equal(written()[0].values.kind, 'sales')
+    assert.equal(written()[0].values.audience, 'resellers')
+  })
+
   test('a new rule: what the owner wrote, in the database’s words, and nothing of the other rewards', async () => {
     state.tables.reward_rules = () => ({ data: [{ id: RULE }], error: null })
     const result = await actions.saveRewardRule(good())
@@ -50,7 +107,7 @@ describe('the reward rule actions', () => {
     const [call] = written()
     assert.equal(call.action, 'insert')
     assert.deepEqual(call.values, {
-      audience: 'customers', kind: 'visits', target_category_id: CAT, target_item_id: null, needed: 3,
+      audience: 'customers', kind: 'visits', target_category_id: CAT, target_item_id: null, needed: 3, min_spend: null,
       window_kind: 'from_first', window_months: 3, calendar_period: null,
       reward_kind: 'free_item', reward_percent: null, reward_amount: null, reward_item_id: ITEM, reward_text: null, reward_valid_days: 60,
     })
@@ -92,7 +149,10 @@ describe('the reward rule actions', () => {
       [good({ validDays: 0 }), 'validDays'],
       [good({ validDays: 731 }), 'validDays'],
       [good({ audience: 'everyone' }), 'audience'],
-      [good({ kind: 'friends' }), 'kind'],
+      [good({ kind: 'wat' }), 'kind'],
+      [good({ kind: 'friends' }), 'itemId'],
+      [good({ kind: 'friends', categoryId: null, minSpend: 0 }), 'minSpend'],
+      [good({ minSpend: 5000 }), 'minSpend'],
       [good({ categoryId: 'not-an-id' }), 'categoryId'],
     ]
     for (const [input, field] of cases) {
@@ -105,12 +165,12 @@ describe('the reward rule actions', () => {
 
   test('only the owner writes rules; if the database lets nothing through, that is said too', async () => {
     authState.role = 'staff'
-    assert.deepEqual(await actions.saveRewardRule(good()), { ok: false, message: 'Only the business owner can do this.' })
+    assert.deepEqual(await actions.saveRewardRule(good()), { ok: false, message: 'Only the business owner or a manager can do this.' })
     authState.role = 'owner'
     state.tables.reward_rules = () => ({ data: [], error: null })
-    assert.equal((await actions.saveRewardRule(good())).message, 'Only the business owner can change reward rules.')
-    assert.equal((await actions.setRewardRuleActive(RULE, true)).message, 'Only the business owner can change reward rules.')
-    assert.equal((await actions.deleteRewardRule(RULE)).message, 'Only the business owner can delete reward rules.')
+    assert.equal((await actions.saveRewardRule(good())).message, 'Only the business owner or a manager can change reward rules.')
+    assert.equal((await actions.setRewardRuleActive(RULE, true)).message, 'Only the business owner or a manager can change reward rules.')
+    assert.equal((await actions.deleteRewardRule(RULE)).message, 'Only the business owner or a manager can delete reward rules.')
   })
 
   test('the database’s refusals are said in plain words', async () => {

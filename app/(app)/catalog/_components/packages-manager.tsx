@@ -15,10 +15,11 @@ import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { attempt } from '@/lib/attempt'
 import type { CatalogCategory, CatalogItem } from '@/lib/catalog/format'
-import { offerSummary, VALIDITY_CHOICES, validity, type PackageOffer } from '@/lib/packages/format'
+import { coversText, offerSummary, VALIDITY_CHOICES, validity, type PackageOffer } from '@/lib/packages/format'
 import { formatXaf } from '@/lib/plans'
 
 import { deletePackage, savePackage } from '../package-actions'
+import { useT } from '@/components/lang-provider'
 
 /**
  * The packages a salon sells ahead: a number of visits for one service (or any
@@ -36,6 +37,8 @@ export function PackagesManager({
   items: CatalogItem[]
   canEdit: boolean
 }) {
+  const { t, tn, lang } = useT()
+
   const [editing, setEditing] = useState<{ pkg: PackageOffer | null } | null>(null)
   const services = items.filter((i) => i.item_type === 'service' && i.is_active && !i.archived_at)
   const serviceCategories = categories.filter((c) => c.kind !== 'product')
@@ -43,24 +46,19 @@ export function PackagesManager({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Prepaid packages</CardTitle>
-        <CardDescription>
-          Sell visits ahead, for example 5 knotless braids for the price of 4. The team sells them on a customer’s page; at checkout a package pays for
-          its service, and the receipt shows what is left. Bookings it covers need no deposit.
-        </CardDescription>
+        <CardTitle>{t('Prepaid packages')}</CardTitle>
+        <CardDescription>{t('Sell visits ahead, for example 5 knotless braids for the price of 4. The team sells them on a customer’s page; at checkout a package pays for its service, and the receipt shows what is left. Bookings it covers need no deposit.')}</CardDescription>
         {canEdit ? (
           <CardAction>
             <Button size="sm" onClick={() => setEditing({ pkg: null })} disabled={services.length === 0}>
-              <PlusIcon />
-              New package
-            </Button>
+              <PlusIcon />{t('New package')}</Button>
           </CardAction>
         ) : null}
       </CardHeader>
       <CardContent>
         {packages.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {services.length === 0 ? 'Add a service to the catalogue first.' : 'No packages yet.'}
+            {services.length === 0 ? t('Add a service to the catalogue first.') : t('No packages yet.')}
           </p>
         ) : (
           <ul className="flex flex-col divide-y text-sm">
@@ -71,17 +69,15 @@ export function PackagesManager({
                   <span className="min-w-0">
                     <span className="font-medium">{pkg.name}</span>
                     {!pkg.isActive ? (
-                      <Badge variant="outline" className="ml-2">
-                        Not sold now
-                      </Badge>
+                      <Badge variant="outline" className="ml-2">{t('Not sold now')}</Badge>
                     ) : null}
                     <span className="block text-xs text-muted-foreground">
-                      {pkg.covers} · {offerSummary(pkg)}
+                      {coversText(pkg, { t })} · {offerSummary(pkg, { t, tn, lang })}
                     </span>
                   </span>
                 </span>
                 {canEdit ? (
-                  <Button variant="ghost" size="icon-sm" aria-label={`Edit ${pkg.name}`} onClick={() => setEditing({ pkg })}>
+                  <Button variant="ghost" size="icon-sm" aria-label={t('Edit {name}', { name: pkg.name })} onClick={() => setEditing({ pkg })}>
                     <PencilIcon />
                   </Button>
                 ) : null}
@@ -106,6 +102,8 @@ function PackageDialog({
   categories: CatalogCategory[]
   onClose: () => void
 }) {
+  const { t, tn, lang } = useT()
+
   const [name, setName] = useState(pkg?.name ?? '')
   const [covers, setCovers] = useState<'item' | 'category'>(pkg?.categoryId ? 'category' : 'item')
   const [itemId, setItemId] = useState(pkg?.catalogItemId ?? services[0]?.id ?? '')
@@ -161,35 +159,33 @@ function PackageDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{pkg ? 'Edit package' : 'New package'}</DialogTitle>
-          <DialogDescription>Changes apply to packages sold from now on; those already sold keep what they were sold as.</DialogDescription>
+          <DialogTitle>{pkg ? t('Edit package') : t('New package')}</DialogTitle>
+          <DialogDescription>{t('Changes apply to packages sold from now on; those already sold keep what they were sold as.')}</DialogDescription>
         </DialogHeader>
         <FieldGroup>
           <Field data-invalid={Boolean(errors.name)}>
-            <FieldLabel htmlFor="pkg-name">Name</FieldLabel>
-            <Input id="pkg-name" value={name} maxLength={100} placeholder="e.g. 5 knotless braids" onChange={(e) => setName(e.target.value)} />
-            <FieldDescription>Customers see it on their receipt and messages.</FieldDescription>
+            <FieldLabel htmlFor="pkg-name">{t('Name')}</FieldLabel>
+            <Input id="pkg-name" value={name} maxLength={100} placeholder={t('e.g. 5 knotless braids')} onChange={(e) => setName(e.target.value)} />
+            <FieldDescription>{t('Customers see it on their receipt and messages.')}</FieldDescription>
             {errors.name ? <FieldError>{errors.name}</FieldError> : null}
           </Field>
           <Field data-invalid={Boolean(errors.catalogItemId)}>
-            <FieldLabel htmlFor="pkg-covers">Pays for</FieldLabel>
+            <FieldLabel htmlFor="pkg-covers">{t('Pays for')}</FieldLabel>
             <NativeSelect id="pkg-covers" value={covers} onChange={(e) => setCovers(e.target.value as 'item' | 'category')}>
-              <NativeSelectOption value="item">One service</NativeSelectOption>
-              <NativeSelectOption value="category" disabled={categories.length === 0}>
-                Any service of a category
-              </NativeSelectOption>
+              <NativeSelectOption value="item">{t('One service')}</NativeSelectOption>
+              <NativeSelectOption value="category" disabled={categories.length === 0}>{t('Any service of a category')}</NativeSelectOption>
             </NativeSelect>
             {covers === 'item' ? (
-              <NativeSelect aria-label="Service" value={itemId} onChange={(e) => setItemId(e.target.value)}>
+              <NativeSelect aria-label={t('Service')} value={itemId} onChange={(e) => setItemId(e.target.value)}>
                 {services.map((s) => (
                   <NativeSelectOption key={s.id} value={s.id}>
                     {s.name}
-                    {s.price_amount ? ` · ${formatXaf(s.price_amount)}` : ''}
+                    {s.price_amount ? ` · ${formatXaf(s.price_amount, lang)}` : ''}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
             ) : (
-              <NativeSelect aria-label="Category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <NativeSelect aria-label={t('Category')} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 {categories.map((c) => (
                   <NativeSelectOption key={c.id} value={c.id}>
                     {c.name}
@@ -197,26 +193,26 @@ function PackageDialog({
                 ))}
               </NativeSelect>
             )}
-            <FieldDescription>Each use pays for one of these services in full, whatever its price.</FieldDescription>
+            <FieldDescription>{t('Each use pays for one of these services in full, whatever its price.')}</FieldDescription>
             {errors.catalogItemId ? <FieldError>{errors.catalogItemId}</FieldError> : null}
           </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field data-invalid={Boolean(errors.uses)}>
-              <FieldLabel htmlFor="pkg-uses">Visits</FieldLabel>
+              <FieldLabel htmlFor="pkg-uses">{t('Visits')}</FieldLabel>
               <Input id="pkg-uses" type="number" min={1} max={100} value={uses} onChange={(e) => setUses(e.target.value)} />
               {errors.uses ? <FieldError>{errors.uses}</FieldError> : null}
             </Field>
             <Field data-invalid={Boolean(errors.priceAmount)}>
-              <FieldLabel htmlFor="pkg-price">Price (XAF)</FieldLabel>
+              <FieldLabel htmlFor="pkg-price">{t('Price (XAF)')}</FieldLabel>
               <Input id="pkg-price" type="number" min={0} step={500} value={price} onChange={(e) => setPrice(e.target.value)} />
               {errors.priceAmount ? <FieldError>{errors.priceAmount}</FieldError> : null}
             </Field>
             <Field>
-              <FieldLabel htmlFor="pkg-valid">Valid for</FieldLabel>
+              <FieldLabel htmlFor="pkg-valid">{t('Valid for')}</FieldLabel>
               <NativeSelect id="pkg-valid" value={validDays} onChange={(e) => setValidDays(e.target.value)}>
                 {days.map((d) => (
                   <NativeSelectOption key={d} value={String(d)}>
-                    {validity(d)}
+                    {validity(d, { t, tn, lang })}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
@@ -224,26 +220,21 @@ function PackageDialog({
           </div>
           {fullPrice && Number(price) < fullPrice ? (
             <p className="text-sm text-muted-foreground">
-              {formatXaf(fullPrice - Number(price))} less than {uses} visits at the full price ({formatXaf(fullPrice)}).
-            </p>
+              {t('{saving} less than {uses} visits at the full price ({full}).', { saving: formatXaf(fullPrice - Number(price), lang), uses, full: formatXaf(fullPrice, lang) })}</p>
           ) : null}
           <Field orientation="horizontal">
             <Switch id="pkg-active" checked={isActive} onCheckedChange={setIsActive} />
-            <FieldLabel htmlFor="pkg-active">Sold now</FieldLabel>
+            <FieldLabel htmlFor="pkg-active">{t('Sold now')}</FieldLabel>
           </Field>
         </FieldGroup>
         <DialogFooter className="gap-2 sm:justify-between">
           {pkg ? (
-            <Button type="button" variant="ghost" className="text-destructive" onClick={remove} disabled={pending}>
-              Remove
-            </Button>
+            <Button type="button" variant="ghost" className="text-destructive" onClick={remove} disabled={pending}>{t('Remove')}</Button>
           ) : (
             <span />
           )}
           <Button onClick={save} disabled={pending || !name.trim() || price.trim() === ''}>
-            {pending ? <Spinner /> : null}
-            Save package
-          </Button>
+            {pending ? <Spinner /> : null}{t('Save package')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

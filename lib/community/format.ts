@@ -12,16 +12,43 @@ export const fold = (text: string) =>
     .trim()
     .toUpperCase()
 
-/** The whole message is a join word ("Join!" joins, "join us" does not). */
-export function isJoinWord(text: string | null | undefined): boolean {
-  if (!text) return false
-  const folded = fold(text)
-  return (JOIN_WORDS as readonly string[]).includes(folded)
+/** A personal invite code: eight letters and digits without the look-alikes (I, L, O, U). */
+export const INVITE_CODE = /^[0-9A-HJKMNP-TV-Z]{8}$/
+
+/** A code as typed or read off a screen: upper case, no spaces or dashes, O for a zero, I or L for a one. Null when it cannot be one. */
+export function normalizeInviteCode(typed: string): string | null {
+  const code = typed.toUpperCase().replace(/[\s-]+/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')
+  return INVITE_CODE.test(code) ? code : null
 }
+
+/**
+ * A join message: the word on its own, or the word and the personal code of the customer who sent them
+ * ("JOIN K7M2Q9XA", "Rejoindre k7m2-q9xa"). Anything else ("join us", "joined", "join tomorrow") is not one.
+ */
+export function parseJoin(text: string | null | undefined): { word: 'JOIN' | 'REJOINDRE'; code: string | null } | null {
+  if (!text) return null
+  const match = /^(JOIN|REJOINDRE)(?: ([0-9A-Z ]+))?$/.exec(fold(text))
+  if (!match) return null
+  const word = match[1] as 'JOIN' | 'REJOINDRE'
+  if (match[2] === undefined) return { word, code: null }
+  // A code has digits (the database makes none without two): a word of eight letters (WORKSHOP, TOMORROW, BIRTHDAY) is not one,
+  // whatever letters O, I and L could stand for.
+  if ((match[2].match(/[0-9]/g)?.length ?? 0) < 2) return null
+  const code = normalizeInviteCode(match[2])
+  return code ? { word, code } : null
+}
+
+/** The whole message is a join word ("Join!" joins, "join us" does not), with or without a friend's code. */
+export function isJoinWord(text: string | null | undefined): boolean {
+  return parseJoin(text) !== null
+}
+
+/** The friend's code in a join message, or null. */
+export const joinCode = (text: string | null | undefined): string | null => parseJoin(text)?.code ?? null
 
 /** The language of the join word they sent (the question and the answers follow it). */
 export function joinWordLanguage(text: string | null | undefined): CustomerLanguage {
-  return text && fold(text) === 'REJOINDRE' ? 'fr' : 'en'
+  return parseJoin(text)?.word === 'REJOINDRE' ? 'fr' : 'en'
 }
 
 /**
@@ -47,6 +74,13 @@ export function joinLink(displayNumber: string | null | undefined, language: Cus
   const digits = (displayNumber ?? '').replace(/\D/g, '')
   if (digits.length < 7) return null
   return `https://wa.me/${digits}?text=${encodeURIComponent(joinWord(language))}`
+}
+
+/** Opens a chat with the business with the join word and a friend's code filled in (null without a connected number). */
+export function inviteChatLink(displayNumber: string | null | undefined, language: CustomerLanguage, code: string): string | null {
+  const digits = (displayNumber ?? '').replace(/\D/g, '')
+  if (digits.length < 7) return null
+  return `https://wa.me/${digits}?text=${encodeURIComponent(`${joinWord(language)} ${code}`)}`
 }
 
 /** What the community is called: the owner's name for it, else the business's. */

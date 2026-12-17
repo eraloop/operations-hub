@@ -9,7 +9,7 @@ import type { RewardKind, RewardTerms, RuleTerms } from '@/lib/rewards/sentence'
 
 /** Where a customer stands on one reward rule. */
 export interface RewardCardView {
-  state: 'counting' | 'waiting' | 'idle'
+  state: 'counting' | 'waiting' | 'idle' | 'pending'
   counted: number
   needed: number
   windowEnd: string | null
@@ -114,7 +114,7 @@ export function parseRewards(data: unknown): CustomerRewards {
   return {
     cards: list(rewards.cards).flatMap((card) => {
       const reward = rewardOf(card.reward)
-      const state = card.state === 'counting' || card.state === 'waiting' || card.state === 'idle' ? card.state : null
+      const state = card.state === 'counting' || card.state === 'waiting' || card.state === 'idle' || card.state === 'pending' ? card.state : null
       const needed = whole(card.needed)
       if (!reward || !state || !needed) return []
       return [
@@ -124,12 +124,13 @@ export function parseRewards(data: unknown): CustomerRewards {
           needed,
           windowEnd: day(card.window_end),
           goal: {
-            kind: card.kind === 'items' ? 'items' : 'visits',
+            kind: card.kind === 'items' || card.kind === 'sales' || card.kind === 'friends' ? card.kind : 'visits',
             target: text(card.target),
             needed,
             windowKind: card.window_kind === 'from_first' || card.window_kind === 'calendar' ? card.window_kind : 'none',
             windowMonths: whole(card.window_months),
             calendarPeriod: card.calendar_period === 'month' || card.calendar_period === 'quarter' || card.calendar_period === 'year' ? card.calendar_period : null,
+            minSpend: whole(card.min_spend),
           },
           reward,
         } satisfies RewardCardView,
@@ -146,6 +147,8 @@ export interface HomeTexts {
   rewardsTitle: string
   rewardsWaiting: string
   rewardIdle: string
+  /** Everything counted: the business is looking at it before it is theirs. */
+  rewardPending: string
   rewardEnds: (date: string) => string
   rewardProgress: (counted: number, needed: number) => string
   newsTitle: string
@@ -170,6 +173,7 @@ export const HOME_TEXTS: Record<CustomerLanguage, HomeTexts> = {
     rewardsTitle: 'Your rewards',
     rewardsWaiting: 'Waiting for you',
     rewardIdle: 'Starts with your next visit',
+    rewardPending: 'All counted: we are checking it, and it is yours once we have.',
     rewardEnds: (date) => `Finish by ${date}`,
     rewardProgress: (counted, needed) => `${counted} of ${needed}`,
     nextTitle: 'Your next visit',
@@ -191,6 +195,7 @@ export const HOME_TEXTS: Record<CustomerLanguage, HomeTexts> = {
     rewardsTitle: 'Vos récompenses',
     rewardsWaiting: 'Une récompense vous attend',
     rewardIdle: 'Commence à votre prochaine visite',
+    rewardPending: 'Tout est compté : nous le vérifions, et il est à vous dès que c’est fait.',
     rewardEnds: (date) => `À terminer avant le ${date}`,
     rewardProgress: (counted, needed) => `${counted} sur ${needed}`,
     nextTitle: 'Votre prochain rendez-vous',

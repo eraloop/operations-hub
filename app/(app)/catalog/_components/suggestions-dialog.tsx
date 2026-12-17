@@ -8,11 +8,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
-import { formatCatalogPrice, type CatalogItem } from '@/lib/catalog/format'
+import { catalogPriceText, type CatalogItem } from '@/lib/catalog/format'
 
 import { saveSuggestionsAction } from '../suggestion-actions'
+import { useT } from '@/components/lang-provider'
+import { msg } from '@/lib/i18n'
 
-const PLACES = ['First', 'Second', 'Third'] as const
+const PLACES = [msg('First'), msg('Second'), msg('Third')] as const
 
 /** "Goes well with": up to three products for a service, best first. */
 export function SuggestionsDialog({
@@ -28,6 +30,8 @@ export function SuggestionsDialog({
   products: CatalogItem[]
   onClose: () => void
 }) {
+  const { t, lang } = useT()
+
   // An archived product is never suggested: it is left out here, and so on saving.
   const [picked, setPicked] = useState<string[]>(() => [...chosen.filter((id) => products.some((p) => p.id === id)), '', '', ''].slice(0, 3))
   const [pending, startTransition] = useTransition()
@@ -48,50 +52,43 @@ export function SuggestionsDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Goes well with {service.name}</DialogTitle>
-          <DialogDescription>
-            Products to keep the result looking good. They are suggested at checkout and on the receipt, and the “after a visit” automation about products offers
-            to set them aside. Only those in stock are suggested.
-          </DialogDescription>
+          <DialogTitle>{t('Goes well with {name}', { name: service.name })}</DialogTitle>
+          <DialogDescription>{t('Products to keep the result looking good. They are suggested at checkout and on the receipt, and the “after a visit” automation about products offers to set them aside. Only those in stock are suggested.')}</DialogDescription>
         </DialogHeader>
         {products.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Add products to your catalog first.</p>
+          <p className="text-sm text-muted-foreground">{t('Add products to your catalog first.')}</p>
         ) : (
           <FieldGroup>
             {PLACES.map((place, index) => (
               <Field key={place}>
-                <FieldLabel htmlFor={`suggestion-${service.id}-${index}`}>{place}</FieldLabel>
+                <FieldLabel htmlFor={`suggestion-${service.id}-${index}`}>{t(place)}</FieldLabel>
                 <NativeSelect
                   id={`suggestion-${service.id}-${index}`}
                   value={picked[index]}
                   disabled={index > 0 && !picked[index - 1] && !picked[index]}
                   onChange={(e) => setPicked((prev) => prev.map((value, i) => (i === index ? e.target.value : value)))}
                 >
-                  <NativeSelectOption value="">{index === 0 ? 'Nothing suggested' : 'None'}</NativeSelectOption>
+                  <NativeSelectOption value="">{index === 0 ? t('Nothing suggested') : t('None')}</NativeSelectOption>
                   {products.map((product) => {
-                    const price = formatCatalogPrice(product.price_display, product.price_amount)
+                    const price = catalogPriceText(product.price_display, product.price_amount, { t, lang })
                     return (
                       <NativeSelectOption key={product.id} value={product.id} disabled={picked.includes(product.id) && picked[index] !== product.id}>
                         {product.name}
                         {price ? ` · ${price}` : ''}
-                        {!product.is_active ? ' (hidden)' : !product.in_stock ? ' (out of stock)' : ''}
+                        {!product.is_active ? ` ${t('(hidden)')}` : !product.in_stock ? ` ${t('(out of stock)')}` : ''}
                       </NativeSelectOption>
                     )
                   })}
                 </NativeSelect>
               </Field>
             ))}
-            <FieldDescription>The first one comes first in the message.</FieldDescription>
+            <FieldDescription>{t('The first one comes first in the message.')}</FieldDescription>
           </FieldGroup>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <Button variant="outline" onClick={onClose}>{t('Cancel')}</Button>
           <Button onClick={save} disabled={pending || products.length === 0}>
-            {pending ? <Spinner /> : null}
-            Save
-          </Button>
+            {pending ? <Spinner /> : null}{t('Save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

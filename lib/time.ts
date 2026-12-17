@@ -5,6 +5,8 @@
  * server render and the browser agree.
  */
 
+import { localeOf, type Lang } from '@/lib/i18n'
+
 const LOCALE = 'en-GB'
 
 function zoneParts(instant: number, timeZone: string) {
@@ -59,8 +61,8 @@ export function utcToZonedLocal(instant: string | number | Date, timeZone: strin
 }
 
 /** "Thu 24 Dec 2026, 09:00" */
-export function formatDateTime(instant: string | number | Date, timeZone: string): string {
-  return new Date(instant).toLocaleString(LOCALE, {
+export function formatDateTime(instant: string | number | Date, timeZone: string, lang: Lang = 'en'): string {
+  return new Date(instant).toLocaleString(lang === 'fr' ? localeOf(lang) : LOCALE, {
     timeZone,
     weekday: 'short',
     day: 'numeric',

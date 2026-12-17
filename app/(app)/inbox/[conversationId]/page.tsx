@@ -25,6 +25,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { ConversationView } from '../_components/conversation-view'
 import { ReviewAlert } from '../_components/review-alert'
 import { ThreadSkeleton } from '../_components/skeletons'
+import { isManager } from '@/lib/roles'
+import { msg } from '@/lib/i18n'
 
 export const metadata: Metadata = { title: 'Inbox' }
 
@@ -59,7 +61,7 @@ async function Thread({ params }: { params: PageProps<'/inbox/[conversationId]'>
       supabase,
       messages.map((message) => message.media_url).filter((path): path is string => Boolean(path)),
     ),
-    fetchContactContext(supabase, conversation.contact_id, user.role === 'owner'),
+    fetchContactContext(supabase, conversation.contact_id, isManager(user.role)),
   ])
 
   const slug = settings.data?.checkin_slug
@@ -94,7 +96,7 @@ async function Thread({ params }: { params: PageProps<'/inbox/[conversationId]'>
       checkinUrl={checkinUrl}
       assistantEnabled={settings.data?.assistant_enabled ?? false}
       assistantIdle={
-        !plan ? null : !plan.aiReady ? 'Assistant not set up yet' : aiRepliesLeft(plan) === 0 ? 'Assistant: no answers left this month' : null
+        !plan ? null : !plan.aiReady ? msg('Assistant not set up yet') : aiRepliesLeft(plan) === 0 ? msg('Assistant: no answers left this month') : null
       }
       banner={
         <>

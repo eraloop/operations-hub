@@ -7,10 +7,13 @@ import { PageBody, PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { isDate } from '@/lib/appointments/calendar'
 import { requireStaff } from '@/lib/auth'
+import { customerLanguage } from '@/lib/customer-language.mjs'
 import { getSocialSettings } from '@/lib/data/social'
 import { loadStudioSetup } from '@/lib/data/studio'
+import { isManager } from '@/lib/roles'
 import { renderTime } from '@/lib/server/clock'
 import { commentRepliesFrom } from '@/lib/social/comment-replies'
+import { ideaText } from '@/lib/social/kit'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { ComposerSkeleton } from '../_components/composer-skeleton'
@@ -26,7 +29,7 @@ export default function NewPostPage({ searchParams }: PageProps<'/social/new'>) 
     <>
       <PageHeader
         title="New post"
-        description="Write once and publish to Facebook, Instagram, TikTok, LinkedIn, or your website blog."
+        description="Write it once. Share it from your phone, or have the app publish it to your connected accounts."
         actions={
           <Button variant="ghost" nativeButton={false} render={<Link href="/social" />}>
             <ArrowLeftIcon />
@@ -56,6 +59,8 @@ async function NewComposer({ searchParams }: { searchParams: PageProps<'/social/
       timeZone={settings.timeZone}
       renderedAt={renderTime()}
       defaultDate={isDate(params.date) ? params.date : null}
+      initialCaption={ideaText(params.idea, customerLanguage(settings.commentReplies.language), settings.businessName ?? user.business.name)}
+      needsApproval={settings.postApproval && !isManager(user.role)}
       commentReplies={{
         value: commentRepliesFrom(null, settings.commentReplies.language),
         context: { whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed },

@@ -23,7 +23,7 @@ import type { SocialPostStatus } from '@/lib/social/format'
 import { deletePost, duplicatePost, publishPostNow, unschedulePost } from '../actions'
 
 /** What can be done with a post in its current state. */
-export function PostActions({ id, status }: { id: string; status: SocialPostStatus }) {
+export function PostActions({ id, status, byHand = false, mayPublish = true }: { id: string; status: SocialPostStatus; /** Shared by somebody themselves. */ byHand?: boolean; /** False while a manager has to approve it first. */ mayPublish?: boolean }) {
   const [pending, startTransition] = useTransition()
   const run = (action: () => Promise<ActionResult | undefined>) =>
     startTransition(async () => {
@@ -64,7 +64,9 @@ export function PostActions({ id, status }: { id: string; status: SocialPostStat
               <AlertDialogTitle>Delete this post?</AlertDialogTitle>
               <AlertDialogDescription>
                 {status === 'published'
-                  ? 'It is removed from this app only: it stays on Facebook and Instagram. Delete it there if you need to.'
+                  ? byHand
+                    ? 'It is removed from this app only: it stays where you posted it. Delete it there if you need to.'
+                    : 'It is removed from this app only: it stays on Facebook and Instagram. Delete it there if you need to.'
                   : 'It will not be published. Its photos and videos are deleted unless another post uses them.'}
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -77,7 +79,7 @@ export function PostActions({ id, status }: { id: string; status: SocialPostStat
           </AlertDialogContent>
         </AlertDialog>
       ) : null}
-      {status === 'failed' ? (
+      {!mayPublish ? null : status === 'failed' ? (
         <Button disabled={pending} onClick={() => run(() => publishPostNow(id))}>
           <RotateCcwIcon />
           Try again

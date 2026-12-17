@@ -1,5 +1,6 @@
 import type { DepositView } from '@/lib/appointments/deposits'
 import type { Database } from '@/lib/supabase/database.types'
+import { msg } from '@/lib/i18n'
 
 export type AppointmentStatus = Database['public']['Enums']['appointment_status']
 /** A row of appointments_in_range() enriched with catalog, staff assignment and deposit metadata. */
@@ -7,6 +8,7 @@ type RawCalendarItem = Database['public']['Functions']['appointments_in_range'][
 export interface CalendarItem extends RawCalendarItem {
   catalog_item_id: string | null
   assigned_to: string | null
+  stylist_id: string | null
   quoted_price: number | null
   deposit_amount: number | null
   deposit_paid: boolean
@@ -15,13 +17,13 @@ export interface CalendarItem extends RawCalendarItem {
 }
 
 export const STATUS_LABELS: Record<AppointmentStatus, string> = {
-  pending: 'Pending',
-  confirmed: 'Confirmed',
-  checked_in: 'Checked in',
-  in_progress: 'In progress',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-  no_show: 'No-show',
+  pending: msg('Pending'),
+  confirmed: msg('Confirmed'),
+  checked_in: msg('Checked in'),
+  in_progress: msg('In progress'),
+  completed: msg('Completed'),
+  cancelled: msg('Cancelled'),
+  no_show: msg('No-show'),
 }
 
 export const STATUS_STYLES: Record<AppointmentStatus, string> = {

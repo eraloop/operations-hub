@@ -7,16 +7,22 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { APP_TEXTS, appPath, whatsappLink } from '@/lib/app/format'
-import { NOTIFY_TEXTS, SIGN_IN_TEXTS } from '@/lib/customers/texts'
+import { inviteCardWords, invitePath } from '@/lib/invites/format'
+import { notifyWords, SIGN_IN_TEXTS } from '@/lib/customers/texts'
 import { cardWord } from '@/lib/customers/words'
 import { loadApp } from '@/lib/server/customer-app'
 import { loadHome } from '@/lib/server/customer-home'
+import { loadMyEvents } from '@/lib/server/events'
+import { loadMyInvites } from '@/lib/server/invites'
 import { loadNews } from '@/lib/server/customer-news'
 import { currentCustomer } from '@/lib/server/customer-session'
+import { requestOrigin } from '@/lib/server/origin'
 import { publicPushKey } from '@/lib/server/push'
 
 import { AppOpened } from './app-opened'
+import { EventsCard } from './events-card'
 import { InstallCard } from './install-card'
+import { InviteCard } from './invite-card'
 import { MySpace } from './my-space'
 import { NotificationsCard } from './notifications-card'
 import { AppCodeCard, SignOutButton } from './sign-in-forms'
@@ -52,9 +58,16 @@ async function AppContent({ params, install }: { params: Promise<{ key: string }
   const s = SIGN_IN_TEXTS[app.language]
   const chat = whatsappLink(app.whatsappNumber)
   const customer = await currentCustomer(app.businessId, app.signIn)
-  const [home, pushKey, news] = customer
-    ? await Promise.all([loadHome(app.businessId, customer.contactId), publicPushKey(), loadNews(app.businessId)])
-    : [null, null, []]
+  const [home, pushKey, news, invites, events] = customer
+    ? await Promise.all([
+        loadHome(app.businessId, customer.contactId),
+        publicPushKey(),
+        loadNews(app.businessId),
+        loadMyInvites(app.businessId, customer.contactId),
+        loadMyEvents(app.businessId, customer.contactId),
+      ])
+    : [null, null, [], null, []]
+  const origin = invites ? await requestOrigin() : null
 
   return (
     <BrandScope branding={app.branding}>
@@ -91,9 +104,16 @@ async function AppContent({ params, install }: { params: Promise<{ key: string }
               appKey={app.key}
               words={{ title: s.appCodeTitle, lead: s.appCodeLead, button: s.appCodeButton, again: s.appCodeAgain, valid: s.appCodeValid }}
             />
-            {pushKey ? <NotificationsCard appKey={app.key} publicKey={pushKey} businessName={app.name} words={NOTIFY_TEXTS[app.language]} /> : null}
+            {pushKey ? <NotificationsCard appKey={app.key} publicKey={pushKey} words={notifyWords(app.language, app.name)} /> : null}
             <AppOpened appKey={app.key} />
             {home ? <MySpace home={home} language={app.language} news={news} /> : null}
+            <EventsCard appKey={app.key} events={events} language={app.language} />
+            {invites && origin ? (
+              <InviteCard
+                url={`${origin}${invitePath(app.key, invites.code)}`}
+                words={inviteCardWords(app.language, app.name, `${origin}${invitePath(app.key, invites.code)}`, invites.brought, invites.visited)}
+              />
+            ) : null}
           </>
         ) : app.signIn ? (
           <Card>

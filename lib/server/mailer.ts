@@ -32,6 +32,7 @@ export async function sendEmail(email: Email): Promise<void> {
   const user = process.env.GMAIL_USER
   const password = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, '')
   if (!user || !password) throw new Error('No email sender: set GMAIL_USER and GMAIL_APP_PASSWORD')
-  transport ??= nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass: password } })
+  // (pooled: a morning of emails to many owners reuses a connection instead of opening one for each)
+  transport ??= nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, pool: true, maxConnections: 2, auth: { user, pass: password } })
   await transport.sendMail({ from: { name: 'Operations Hub', address: user }, to: email.to, subject: email.subject, text: email.text })
 }

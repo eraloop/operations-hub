@@ -80,10 +80,12 @@ export type Database = {
           updated_at: string
           catalog_item_id: string | null
           assigned_to: string | null
+          stylist_id: string | null
           quoted_price: number | null
           deposit_amount: number | null
           deposit_paid: boolean
           acquisition_source: string | null
+          confirmed_at: string | null
         }
         Insert: {
           id?: string
@@ -101,10 +103,12 @@ export type Database = {
           updated_at?: string
           catalog_item_id?: string | null
           assigned_to?: string | null
+          stylist_id?: string | null
           quoted_price?: number | null
           deposit_amount?: number | null
           deposit_paid?: boolean
           acquisition_source?: string | null
+          confirmed_at?: string | null
         }
         Update: {
           id?: string
@@ -122,10 +126,12 @@ export type Database = {
           updated_at?: string
           catalog_item_id?: string | null
           assigned_to?: string | null
+          stylist_id?: string | null
           quoted_price?: number | null
           deposit_amount?: number | null
           deposit_paid?: boolean
           acquisition_source?: string | null
+          confirmed_at?: string | null
         }
         Relationships: [
           {
@@ -237,6 +243,788 @@ export type Database = {
             referencedColumns: ["business_id", "id"]
           },
         ]
+      }
+      events: {
+        Row: {
+          id: string
+          business_id: string
+          event_key: string
+          title: string
+          description: string | null
+          kind: string
+          location: string | null
+          online_url: string | null
+          starts_at: string
+          ends_at: string
+          capacity: number | null
+          status: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          event_key?: string
+          title: string
+          description?: string | null
+          kind?: string
+          location?: string | null
+          online_url?: string | null
+          starts_at: string
+          ends_at: string
+          capacity?: number | null
+          status?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          event_key?: string
+          title?: string
+          description?: string | null
+          kind?: string
+          location?: string | null
+          online_url?: string | null
+          starts_at?: string
+          ends_at?: string
+          capacity?: number | null
+          status?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      checkout_payments: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string | null
+          visit_id: string | null
+          amount: number
+          status: string
+          mode: string
+          account_ref: string
+          fapshi_trans_id: string | null
+          link: string | null
+          medium: string | null
+          method: Database["public"]["Enums"]["visit_payment_method"] | null
+          fapshi_status: string | null
+          asked_at: string | null
+          swept_at: string | null
+          last_error: string | null
+          created_by: string | null
+          created_at: string
+          paid_at: string | null
+          closed_at: string | null
+          deposit_ahead: number | null
+          second_look_done: boolean
+          sorted_at: string | null
+          sorted_by: string | null
+          sorted_note: string | null
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          contact_id?: string | null
+          visit_id?: string | null
+          amount: number
+          status?: string
+          mode: string
+          account_ref: string
+          fapshi_trans_id?: string | null
+          link?: string | null
+          medium?: string | null
+          method?: Database["public"]["Enums"]["visit_payment_method"] | null
+          fapshi_status?: string | null
+          asked_at?: string | null
+          swept_at?: string | null
+          last_error?: string | null
+          created_by?: string | null
+          created_at?: string
+          paid_at?: string | null
+          closed_at?: string | null
+          deposit_ahead?: number | null
+          second_look_done?: boolean
+          sorted_at?: string | null
+          sorted_by?: string | null
+          sorted_note?: string | null
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string | null
+          visit_id?: string | null
+          amount?: number
+          status?: string
+          mode?: string
+          account_ref?: string
+          fapshi_trans_id?: string | null
+          link?: string | null
+          medium?: string | null
+          method?: Database["public"]["Enums"]["visit_payment_method"] | null
+          fapshi_status?: string | null
+          asked_at?: string | null
+          swept_at?: string | null
+          last_error?: string | null
+          created_by?: string | null
+          created_at?: string
+          paid_at?: string | null
+          closed_at?: string | null
+          deposit_ahead?: number | null
+          second_look_done?: boolean
+          sorted_at?: string | null
+          sorted_by?: string | null
+          sorted_note?: string | null
+        }
+        Relationships: []
+      }
+      day_closes: {
+        Row: {
+          id: string
+          business_id: string
+          day: string
+          version: number
+          opening_cash: number
+          cash_paid_out: number
+          paid_out_expenses: number
+          cash_left: number | null
+          note: string | null
+          counted_by: string | null
+          counted_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          day: string
+          version: number
+          opening_cash?: number
+          cash_paid_out?: number
+          paid_out_expenses?: number
+          cash_left?: number | null
+          note?: string | null
+          counted_by?: string | null
+          counted_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          day?: string
+          version?: number
+          opening_cash?: number
+          cash_paid_out?: number
+          paid_out_expenses?: number
+          cash_left?: number | null
+          note?: string | null
+          counted_by?: string | null
+          counted_at?: string
+        }
+        Relationships: []
+      }
+      day_close_lines: {
+        Row: {
+          close_id: string
+          business_id: string
+          method: string
+          takings: number
+          expected: number
+          counted: number | null
+        }
+        Insert: {
+          close_id: string
+          business_id: string
+          method: string
+          takings: number
+          expected: number
+          counted?: number | null
+        }
+        Update: {
+          close_id?: string
+          business_id?: string
+          method?: string
+          takings?: number
+          expected?: number
+          counted?: number | null
+        }
+        Relationships: []
+      }
+      event_signups: {
+        Row: {
+          id: string
+          business_id: string
+          event_id: string
+          contact_id: string
+          status: string
+          via: string
+          attended_at: string | null
+          first_attended_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          event_id: string
+          contact_id: string
+          status?: string
+          via: string
+          attended_at?: string | null
+          first_attended_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          event_id?: string
+          contact_id?: string
+          status?: string
+          via?: string
+          attended_at?: string | null
+          first_attended_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      owner_summary_whatsapp: {
+        Row: {
+          business_id: string
+          phone_e164: string
+          enabled: boolean
+          verified_at: string | null
+          set_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          business_id: string
+          phone_e164: string
+          enabled?: boolean
+        }
+        Update: {
+          phone_e164?: string
+          enabled?: boolean
+        }
+        Relationships: []
+      }
+      expenses: {
+        Row: {
+          id: string
+          business_id: string
+          day: string
+          amount: number
+          category: string
+          paid_from: string
+          note: string | null
+          created_at: string
+          recorded_by: string | null
+          voided_at: string | null
+          voided_by: string | null
+          request_id: string | null
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          day: string
+          amount: number
+          category: string
+          paid_from: string
+          note?: string | null
+          created_at?: string
+          recorded_by?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          request_id?: string | null
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          day?: string
+          amount?: number
+          category?: string
+          paid_from?: string
+          note?: string | null
+          created_at?: string
+          recorded_by?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          request_id?: string | null
+        }
+        Relationships: []
+      }
+      stylists: {
+        Row: {
+          id: string
+          business_id: string
+          name: string
+          user_id: string | null
+          own_hours: boolean
+          sort_order: number
+          archived_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          name: string
+          user_id?: string | null
+          own_hours?: boolean
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          name?: string
+          user_id?: string | null
+          own_hours?: boolean
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      stylist_hours: {
+        Row: {
+          id: string
+          business_id: string
+          stylist_id: string
+          day_of_week: number
+          start_time: string
+          end_time: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          stylist_id: string
+          day_of_week: number
+          start_time: string
+          end_time: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          stylist_id?: string
+          day_of_week?: number
+          start_time?: string
+          end_time?: string
+        }
+        Relationships: []
+      }
+      stylist_days_off: {
+        Row: {
+          id: string
+          business_id: string
+          stylist_id: string
+          start_date: string
+          end_date: string
+          note: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          stylist_id: string
+          start_date: string
+          end_date: string
+          note?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          stylist_id?: string
+          start_date?: string
+          end_date?: string
+          note?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      stylist_rates: {
+        Row: {
+          id: string
+          business_id: string
+          stylist_id: string
+          from_day: string
+          percent: number
+          set_by: string | null
+          set_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          stylist_id: string
+          from_day: string
+          percent: number
+          set_by?: string | null
+          set_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          stylist_id?: string
+          from_day?: string
+          percent?: number
+          set_by?: string | null
+          set_at?: string
+        }
+        Relationships: []
+      }
+      product_costs: {
+        Row: {
+          id: string
+          business_id: string
+          catalog_item_id: string
+          amount: number | null
+          from_day: string
+          set_by: string | null
+          set_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          catalog_item_id: string
+          amount?: number | null
+          from_day: string
+          set_by?: string | null
+          set_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          catalog_item_id?: string
+          amount?: number | null
+          from_day?: string
+          set_by?: string | null
+          set_at?: string
+        }
+        Relationships: []
+      }
+      unit_costs: {
+        Row: {
+          unit_id: string
+          business_id: string
+          amount: number
+          set_by: string | null
+          set_at: string
+        }
+        Insert: {
+          unit_id: string
+          business_id: string
+          amount: number
+          set_by?: string | null
+          set_at?: string
+        }
+        Update: {
+          unit_id?: string
+          business_id?: string
+          amount?: number
+          set_by?: string | null
+          set_at?: string
+        }
+        Relationships: []
+      }
+      owed_entries: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string
+          kind: string
+          amount: number
+          visit_id: string | null
+          method: Database['public']['Enums']['visit_payment_method'] | null
+          reference: string | null
+          note: string | null
+          due_on: string | null
+          at: string
+          settle_at: string
+          created_at: string
+          recorded_by: string | null
+          voided_at: string | null
+          voided_by: string | null
+          voided_why: string | null
+          request_id: string | null
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          contact_id: string
+          kind: string
+          amount: number
+          visit_id?: string | null
+          method?: Database['public']['Enums']['visit_payment_method'] | null
+          reference?: string | null
+          note?: string | null
+          due_on?: string | null
+          at?: string
+          settle_at?: string
+          created_at?: string
+          recorded_by?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          voided_why?: string | null
+          request_id?: string | null
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string
+          kind?: string
+          amount?: number
+          visit_id?: string | null
+          method?: Database['public']['Enums']['visit_payment_method'] | null
+          reference?: string | null
+          note?: string | null
+          due_on?: string | null
+          at?: string
+          settle_at?: string
+          created_at?: string
+          recorded_by?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          voided_why?: string | null
+          request_id?: string | null
+        }
+        Relationships: []
+      }
+      receipt_links: {
+        Row: {
+          visit_id: string
+          business_id: string
+          key: string
+          created_at: string
+        }
+        Insert: {
+          visit_id: string
+          business_id: string
+          key?: string
+          created_at?: string
+        }
+        Update: {
+          visit_id?: string
+          business_id?: string
+          key?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      quotes: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string
+          key: string
+          items: Json
+          total: number
+          note: string | null
+          valid_until: string
+          created_by: string | null
+          created_at: string
+          cancelled_at: string | null
+          visit_id: string | null
+          request_id: string | null
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          contact_id: string
+          key?: string
+          items: Json
+          total: number
+          note?: string | null
+          valid_until: string
+          created_by?: string | null
+          created_at?: string
+          cancelled_at?: string | null
+          visit_id?: string | null
+          request_id?: string | null
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string
+          key?: string
+          items?: Json
+          total?: number
+          note?: string | null
+          valid_until?: string
+          created_by?: string | null
+          created_at?: string
+          cancelled_at?: string | null
+          visit_id?: string | null
+          request_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotes_contact_fkey"
+            columns: ["business_id", "contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["business_id", "id"]
+          },
+          {
+            foreignKeyName: "quotes_visit_fkey"
+            columns: ["business_id", "visit_id"]
+            isOneToOne: false
+            referencedRelation: "visits"
+            referencedColumns: ["business_id", "id"]
+          },
+        ]
+      }
+      send_list_done: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string
+          kind: string
+          subject_key: string
+          outcome: string
+          done_at: string
+          done_by: string | null
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          contact_id: string
+          kind: string
+          subject_key: string
+          outcome: string
+          done_at?: string
+          done_by?: string | null
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string
+          kind?: string
+          subject_key?: string
+          outcome?: string
+          done_at?: string
+          done_by?: string | null
+        }
+        Relationships: []
+      }
+      winback_nudges: {
+        Row: {
+          contact_id: string
+          business_id: string
+          nudged_at: string
+          nudged_by: string | null
+        }
+        Insert: {
+          contact_id: string
+          business_id: string
+          nudged_at?: string
+          nudged_by?: string | null
+        }
+        Update: {
+          contact_id?: string
+          business_id?: string
+          nudged_at?: string
+          nudged_by?: string | null
+        }
+        Relationships: []
+      }
+      referrer_codes: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string
+          code: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          contact_id: string
+          code: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string
+          code?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      attributions: {
+        Row: {
+          id: string
+          business_id: string
+          kind: string
+          referrer_id: string
+          visit_id: string | null
+          invitee_id: string | null
+          via: string | null
+          recorded_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          kind?: string
+          referrer_id: string
+          visit_id?: string | null
+          invitee_id?: string | null
+          via?: string | null
+          recorded_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          kind?: string
+          referrer_id?: string
+          visit_id?: string | null
+          invitee_id?: string | null
+          via?: string | null
+          recorded_by?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      audit_log: {
+        Row: {
+          id: number
+          business_id: string
+          at: string
+          batch: number
+          actor_id: string
+          actor_email: string | null
+          entity: string
+          entity_id: string | null
+          label: string | null
+          action: string
+          changes: Json
+        }
+        Insert: {
+          id?: never
+          business_id: string
+          at?: string
+          batch?: number
+          actor_id: string
+          actor_email?: string | null
+          entity: string
+          entity_id?: string | null
+          label?: string | null
+          action: string
+          changes?: Json
+        }
+        Update: {
+          id?: never
+          business_id?: string
+          at?: string
+          batch?: number
+          actor_id?: string
+          actor_email?: string | null
+          entity?: string
+          entity_id?: string | null
+          label?: string | null
+          action?: string
+          changes?: Json
+        }
+        Relationships: []
       }
       automation_routines: {
         Row: {
@@ -526,6 +1314,10 @@ export type Database = {
           business_id: string
           app_key: string
           customer_app_enabled: boolean
+          business_kind: string | null
+          daily_summary_enabled: boolean
+          post_approval: boolean
+          daily_summary_last_on: string | null
           business_name: string | null
           timezone: string
           default_phone_region: string
@@ -646,6 +1438,10 @@ export type Database = {
           business_id: string
           app_key?: string
           customer_app_enabled?: boolean
+          business_kind?: string | null
+          daily_summary_enabled?: boolean
+          post_approval?: boolean
+          daily_summary_last_on?: string | null
           business_name?: string | null
           timezone?: string
           default_phone_region?: string
@@ -766,6 +1562,10 @@ export type Database = {
           business_id?: string
           app_key?: string
           customer_app_enabled?: boolean
+          business_kind?: string | null
+          daily_summary_enabled?: boolean
+          post_approval?: boolean
+          daily_summary_last_on?: string | null
           business_name?: string | null
           timezone?: string
           default_phone_region?: string
@@ -2101,19 +2901,25 @@ export type Database = {
       }
       reward_grant_sources: {
         Row: {
+          id: string
           grant_id: string
           business_id: string
-          visit_id: string
+          visit_id: string | null
+          signup_id: string | null
         }
         Insert: {
+          id?: string
           grant_id: string
           business_id: string
-          visit_id: string
+          visit_id?: string | null
+          signup_id?: string | null
         }
         Update: {
+          id?: string
           grant_id?: string
           business_id?: string
-          visit_id?: string
+          visit_id?: string | null
+          signup_id?: string | null
         }
         Relationships: [
           {
@@ -2245,6 +3051,7 @@ export type Database = {
           target_category_id: string | null
           target_item_id: string | null
           needed: number
+          min_spend: number | null
           window_kind: string
           window_months: number | null
           calendar_period: string | null
@@ -2267,6 +3074,7 @@ export type Database = {
           target_category_id?: string | null
           target_item_id?: string | null
           needed: number
+          min_spend?: number | null
           window_kind?: string
           window_months?: number | null
           calendar_period?: string | null
@@ -2289,6 +3097,7 @@ export type Database = {
           target_category_id?: string | null
           target_item_id?: string | null
           needed?: number
+          min_spend?: number | null
           window_kind?: string
           window_months?: number | null
           calendar_period?: string | null
@@ -2368,6 +3177,11 @@ export type Database = {
           captions: Json
           team_note: string | null
           source_unit_id: string | null
+          plan_counted: boolean
+          posted_by_hand: boolean
+          posted_link: string | null
+          approval: string | null
+          approval_note: string | null
         }
         Insert: {
           id?: string
@@ -2402,6 +3216,11 @@ export type Database = {
           captions?: Json
           team_note?: string | null
           source_unit_id?: string | null
+          plan_counted?: boolean
+          posted_by_hand?: boolean
+          posted_link?: string | null
+          approval?: string | null
+          approval_note?: string | null
         }
         Update: {
           id?: string
@@ -2436,6 +3255,11 @@ export type Database = {
           captions?: Json
           team_note?: string | null
           source_unit_id?: string | null
+          plan_counted?: boolean
+          posted_by_hand?: boolean
+          posted_link?: string | null
+          approval?: string | null
+          approval_note?: string | null
         }
         Relationships: [
           {
@@ -3006,9 +3830,11 @@ export type Database = {
           intake_answers: Json
           staff_notes: string | null
           served_by: string | null
+          stylist_id: string | null
           checked_in_at: string
           started_at: string | null
           completed_at: string | null
+          first_completed_at: string | null
           cancelled_at: string | null
           created_at: string
           updated_at: string
@@ -3036,9 +3862,11 @@ export type Database = {
           intake_answers?: Json
           staff_notes?: string | null
           served_by?: string | null
+          stylist_id?: string | null
           checked_in_at?: string
           started_at?: string | null
           completed_at?: string | null
+          first_completed_at?: string | null
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
@@ -3066,9 +3894,11 @@ export type Database = {
           intake_answers?: Json
           staff_notes?: string | null
           served_by?: string | null
+          stylist_id?: string | null
           checked_in_at?: string
           started_at?: string | null
           completed_at?: string | null
+          first_completed_at?: string | null
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
@@ -3950,6 +4780,7 @@ export type Database = {
           payment_reference: string | null
           price_paid: number
           refunded_amount: number | null
+          refund_method: Database["public"]["Enums"]["visit_payment_method"] | null
           sold_at: string
           sold_by: string | null
           updated_at: string
@@ -3972,6 +4803,7 @@ export type Database = {
           payment_reference?: string | null
           price_paid: number
           refunded_amount?: number | null
+          refund_method?: Database["public"]["Enums"]["visit_payment_method"] | null
           sold_at?: string
           sold_by?: string | null
           updated_at?: string
@@ -3994,6 +4826,7 @@ export type Database = {
           payment_reference?: string | null
           price_paid?: number
           refunded_amount?: number | null
+          refund_method?: Database["public"]["Enums"]["visit_payment_method"] | null
           sold_at?: string
           sold_by?: string | null
           updated_at?: string
@@ -5353,6 +6186,479 @@ export type Database = {
         Args: { p_business_id: string; p_new_hash: string; p_old_hash: string }
         Returns: undefined
       }
+      set_visit_sold_by: {
+        Args: { p_reseller_id: string | null; p_visit_id: string }
+        Returns: boolean
+      }
+      reseller_sales: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          buyer_name: string
+          discount: number
+          items: string | null
+          paid: number | null
+          reseller_id: string
+          reseller_name: string
+          sold_at: string
+          subtotal: number
+          visit_id: string
+        }[]
+      }
+      referrer_code: {
+        Args: { p_business_id: string; p_contact_id: string }
+        Returns: string
+      }
+      contact_referrer_code: {
+        Args: { p_contact_id: string }
+        Returns: string
+      }
+      record_invite: {
+        Args: { p_business_id: string; p_code: string; p_contact_id: string; p_via: string }
+        Returns: Json
+      }
+      set_contact_invited_by: {
+        Args: { p_contact_id: string; p_referrer_id: string | null }
+        Returns: boolean
+      }
+      contact_invites: {
+        Args: { p_contact_id: string }
+        Returns: Json
+      }
+      customer_invites: {
+        Args: { p_business_id: string; p_contact_id: string }
+        Returns: Json
+      }
+      decide_pending_reward: {
+        Args: { p_approve: boolean; p_grant_id: string; p_reason?: string }
+        Returns: boolean
+      }
+      public_event: {
+        Args: { p_business_id: string; p_event_key: string; p_contact_id?: string | null }
+        Returns: Json
+      }
+      event_sign_up: {
+        Args: { p_business_id: string; p_event_id: string; p_full_name: string | null; p_phone_e164: string | null; p_contact_id: string | null; p_ref_code: string | null; p_via: string }
+        Returns: Json
+      }
+      customer_events: {
+        Args: { p_business_id: string; p_contact_id: string }
+        Returns: Json
+      }
+      set_event_attendance: {
+        Args: { p_signup_id: string; p_status: string }
+        Returns: boolean
+      }
+      add_event_attendee: {
+        Args: { p_event_id: string; p_contact_id: string }
+        Returns: string
+      }
+      remove_event_signup: {
+        Args: { p_signup_id: string }
+        Returns: boolean
+      }
+      set_package_refund_method: {
+        Args: { p_customer_package_id: string; p_method: Database["public"]["Enums"]["visit_payment_method"] | null }
+        Returns: boolean
+      }
+      begin_checkout_payment: {
+        Args: { p_business_id: string; p_contact_id: string | null; p_amount: number; p_created_by: string | null; p_mode: string; p_account_ref: string }
+        Returns: {
+          id: string
+          business_id: string
+          contact_id: string | null
+          visit_id: string | null
+          amount: number
+          status: string
+          mode: string
+          account_ref: string
+          fapshi_trans_id: string | null
+          link: string | null
+          medium: string | null
+          method: Database["public"]["Enums"]["visit_payment_method"] | null
+          fapshi_status: string | null
+          asked_at: string | null
+          swept_at: string | null
+          last_error: string | null
+          created_by: string | null
+          created_at: string
+          paid_at: string | null
+          closed_at: string | null
+          deposit_ahead: number | null
+          second_look_done: boolean
+          sorted_at: string | null
+          sorted_by: string | null
+          sorted_note: string | null
+        }
+      }
+      attach_checkout_page: {
+        Args: { p_id: string; p_trans_id: string; p_link: string }
+        Returns: {
+          id: string
+          business_id: string
+          contact_id: string | null
+          visit_id: string | null
+          amount: number
+          status: string
+          mode: string
+          account_ref: string
+          fapshi_trans_id: string | null
+          link: string | null
+          medium: string | null
+          method: Database["public"]["Enums"]["visit_payment_method"] | null
+          fapshi_status: string | null
+          asked_at: string | null
+          swept_at: string | null
+          last_error: string | null
+          created_by: string | null
+          created_at: string
+          paid_at: string | null
+          closed_at: string | null
+          deposit_ahead: number | null
+          second_look_done: boolean
+          sorted_at: string | null
+          sorted_by: string | null
+          sorted_note: string | null
+        }
+      }
+      checkout_payment_failed: {
+        Args: { p_id: string; p_error: string }
+        Returns: undefined
+      }
+      claim_checkout_check: {
+        Args: { p_id: string; p_min_seconds: number }
+        Returns: boolean
+      }
+      settle_checkout_payment: {
+        Args: { p_id: string; p_status: string; p_amount?: number | null; p_medium?: string | null; p_error?: string | null }
+        Returns: {
+          id: string
+          business_id: string
+          contact_id: string | null
+          visit_id: string | null
+          amount: number
+          status: string
+          mode: string
+          account_ref: string
+          fapshi_trans_id: string | null
+          link: string | null
+          medium: string | null
+          method: Database["public"]["Enums"]["visit_payment_method"] | null
+          fapshi_status: string | null
+          asked_at: string | null
+          swept_at: string | null
+          last_error: string | null
+          created_by: string | null
+          created_at: string
+          paid_at: string | null
+          closed_at: string | null
+          deposit_ahead: number | null
+          second_look_done: boolean
+          sorted_at: string | null
+          sorted_by: string | null
+          sorted_note: string | null
+        }
+      }
+      cancel_checkout_payment: {
+        Args: { p_id: string }
+        Returns: {
+          id: string
+          business_id: string
+          contact_id: string | null
+          visit_id: string | null
+          amount: number
+          status: string
+          mode: string
+          account_ref: string
+          fapshi_trans_id: string | null
+          link: string | null
+          medium: string | null
+          method: Database["public"]["Enums"]["visit_payment_method"] | null
+          fapshi_status: string | null
+          asked_at: string | null
+          swept_at: string | null
+          last_error: string | null
+          created_by: string | null
+          created_at: string
+          paid_at: string | null
+          closed_at: string | null
+          deposit_ahead: number | null
+          second_look_done: boolean
+          sorted_at: string | null
+          sorted_by: string | null
+          sorted_note: string | null
+        }
+      }
+      claim_checkout_stale: {
+        Args: { p_limit?: number }
+        Returns: {
+          id: string
+          business_id: string
+          contact_id: string | null
+          visit_id: string | null
+          amount: number
+          status: string
+          mode: string
+          account_ref: string
+          fapshi_trans_id: string | null
+          link: string | null
+          medium: string | null
+          method: Database["public"]["Enums"]["visit_payment_method"] | null
+          fapshi_status: string | null
+          asked_at: string | null
+          swept_at: string | null
+          last_error: string | null
+          created_by: string | null
+          created_at: string
+          paid_at: string | null
+          closed_at: string | null
+          deposit_ahead: number | null
+          second_look_done: boolean
+          sorted_at: string | null
+          sorted_by: string | null
+          sorted_note: string | null
+        }[]
+      }
+      check_checkout_payment_use: {
+        Args: { p_payment_id: string; p_visit_id: string | null; p_contact_id: string | null; p_amount_paid: number | null }
+        Returns: undefined
+      }
+      attach_checkout_payment: {
+        Args: { p_payment_id: string; p_visit_id: string }
+        Returns: boolean
+      }
+      visit_checkout_payments: {
+        Args: { p_visit_ids: string[] }
+        Returns: { visit_id: string; payment_id: string; amount: number; method: Database["public"]["Enums"]["visit_payment_method"]; reference: string | null }[]
+      }
+      unlinked_checkout_payments: {
+        Args: { p_days?: number }
+        Returns: {
+          payment_id: string
+          amount: number
+          method: Database["public"]["Enums"]["visit_payment_method"] | null
+          reference: string | null
+          paid_at: string
+          customer: string
+          visit_status: Database["public"]["Enums"]["visit_status"] | null
+          note: string | null
+        }[]
+      }
+      sort_out_checkout_payment: {
+        Args: { p_payment_id: string; p_note?: string | null }
+        Returns: boolean
+      }
+      checkout_second_look_done: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      deposit_account_status: {
+        Args: Record<PropertyKey, never>
+        Returns: { can_ask: boolean; test: boolean }[]
+      }
+      day_takings: {
+        Args: { p_day: string }
+        Returns: Json
+      }
+      day_close_overview: {
+        Args: { p_days?: number }
+        Returns: Json
+      }
+      day_drawer: {
+        Args: { p_day: string }
+        Returns: Json
+      }
+      add_expense: {
+        Args: { p_amount: number; p_category: string; p_paid_from: string; p_day?: string | null; p_note?: string | null; p_request_id?: string | null }
+        Returns: string
+      }
+      set_expense_removed: {
+        Args: { p_id: string; p_removed: boolean }
+        Returns: undefined
+      }
+      set_product_cost: {
+        Args: { p_item_id: string; p_amount: number | null; p_always?: boolean }
+        Returns: undefined
+      }
+      set_unit_cost: {
+        Args: { p_unit_id: string; p_amount: number | null }
+        Returns: undefined
+      }
+      profit_month: {
+        Args: { p_month: string }
+        Returns: Json
+      }
+      save_stylist: {
+        Args: { p_id: string | null; p_name: string; p_user_id?: string | null; p_own_hours?: boolean; p_hours?: Json | null }
+        Returns: Json
+      }
+      archive_stylist: {
+        Args: { p_id: string; p_archived: boolean }
+        Returns: Json
+      }
+      add_stylist_day_off: {
+        Args: { p_stylist: string; p_start: string; p_end: string; p_note?: string | null }
+        Returns: number
+      }
+      remove_stylist_day_off: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      set_stylist_rate: {
+        Args: { p_stylist: string; p_percent: number }
+        Returns: undefined
+      }
+      set_visit_stylist: {
+        Args: { p_visit: string; p_stylist: string | null }
+        Returns: undefined
+      }
+      stylist_commission: {
+        Args: { p_month: string }
+        Returns: Json
+      }
+      save_day_close: {
+        Args: { p_day: string; p_opening: number; p_paid_out: number; p_left: number | null; p_counted: Json; p_note?: string | null }
+        Returns: Json
+      }
+      save_day_count: {
+        Args: { p_day: string; p_opening: number; p_other_out: number; p_left: number | null; p_counted: Json; p_note?: string | null }
+        Returns: Json
+      }
+      event_counts: {
+        Args: { p_event_ids: string[] }
+        Returns: { event_id: string; signups: number; attended: number }[]
+      }
+      daily_summaries_due: {
+        Args: Record<PropertyKey, never>
+        Returns: { business_id: string; business_name: string; time_zone: string; local_date: string; owner_emails: string[]; email_enabled: boolean; whatsapp_to: string | null; whatsapp_language: string | null }[]
+      }
+      daily_summary: {
+        Args: { p_business_id: string }
+        Returns: Json
+      }
+      verify_summary_whatsapp: {
+        Args: { p_business_id: string; p_phone: string | null }
+        Returns: Json
+      }
+      claim_daily_summary: {
+        Args: { p_business_id: string; p_on: string }
+        Returns: boolean
+      }
+      unclaim_daily_summary: {
+        Args: { p_business_id: string; p_on: string }
+        Returns: boolean
+      }
+      audit_people: {
+        Args: Record<PropertyKey, never>
+        Returns: { actor_id: string; actor_email: string | null; changes: number; last_at: string }[]
+      }
+      audit_feed: {
+        Args: { p_actor?: string | null; p_entities?: string[] | null; p_before?: number | null; p_limit?: number }
+        Returns: { last_id: number; at: string; actor_id: string; actor_email: string | null; entity: string; action: string; how_many: number; entity_id: string | null; labels: string[]; changes: Json | null }[]
+      }
+      winback_candidates: {
+        Args: { p_limit?: number }
+        Returns: Json
+      }
+      ask_post_approval: {
+        Args: { p_post_id: string }
+        Returns: undefined
+      }
+      decide_post_approval: {
+        Args: { p_post_id: string; p_approve: boolean; p_seen: string; p_note?: string | null }
+        Returns: undefined
+      }
+      mark_post_posted: {
+        Args: { p_post_id: string; p_link?: string | null }
+        Returns: undefined
+      }
+      unmark_post_posted: {
+        Args: { p_post_id: string }
+        Returns: undefined
+      }
+      set_post_approval: {
+        Args: { p_on: boolean }
+        Returns: number
+      }
+      post_today: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      set_visit_owed: {
+        Args: { p_visit_id: string; p_amount: number; p_due_on?: string | null; p_check_only?: boolean }
+        Returns: number
+      }
+      add_owed: {
+        Args: { p_contact_id: string; p_amount: number; p_note?: string | null; p_since?: string | null; p_due_on?: string | null; p_request_id?: string | null }
+        Returns: number
+      }
+      record_owed_payment: {
+        Args: { p_contact_id: string; p_amount: number; p_method: Database['public']['Enums']['visit_payment_method']; p_reference?: string | null; p_request_id?: string | null }
+        Returns: number
+      }
+      forgive_owed: {
+        Args: { p_contact_id: string; p_amount: number; p_note?: string | null; p_request_id?: string | null }
+        Returns: number
+      }
+      undo_owed_entry: {
+        Args: { p_entry_id: string }
+        Returns: number
+      }
+      owed_overview: {
+        Args: { p_limit?: number }
+        Returns: Json
+      }
+      contact_has_bought: {
+        Args: { p_contact_id: string }
+        Returns: boolean
+      }
+      contact_owed: {
+        Args: { p_contact_id: string }
+        Returns: Json
+      }
+      visits_owed: {
+        Args: { p_visit_ids: string[] }
+        Returns: { visit_id: string; amount: number; due_on: string | null; left_to_pay: number }[]
+      }
+      visit_receipt_link: {
+        Args: { p_visit_id: string }
+        Returns: string
+      }
+      public_receipt: {
+        Args: { p_key: string }
+        Returns: Json
+      }
+      save_quote: {
+        Args: { p_contact_id: string; p_items: Json; p_note?: string | null; p_valid_until?: string | null; p_request_id?: string | null }
+        Returns: string
+      }
+      cancel_quote: {
+        Args: { p_id: string }
+        Returns: boolean
+      }
+      quote_sold: {
+        Args: { p_id: string; p_visit_id: string }
+        Returns: boolean
+      }
+      public_quote: {
+        Args: { p_key: string }
+        Returns: Json
+      }
+      send_list: {
+        Args: { p_limit?: number }
+        Returns: Json
+      }
+      mark_send_done: {
+        Args: { p_kind: string; p_key: string; p_outcome: string }
+        Returns: boolean
+      }
+      mark_winback: {
+        Args: { p_contact_id: string }
+        Returns: boolean
+      }
+      pending_rewards: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       set_push_offers: {
         Args: { p_business_id: string; p_endpoint: string; p_on: boolean; p_session_hash: string; p_wording?: string | null }
         Returns: boolean
@@ -5439,7 +6745,12 @@ export type Database = {
           p_from?: string | null
           p_days?: number
           p_duration_mins?: number | null
+          p_stylist_id?: string | null
         }
+        Returns: Json
+      }
+      public_booking_stylists: {
+        Args: { p_slug: string }
         Returns: Json
       }
       submit_public_booking: {
@@ -5453,6 +6764,7 @@ export type Database = {
           p_notes?: string | null
           p_marketing_opt_in?: boolean
           p_source?: string | null
+          p_stylist_id?: string | null
         }
         Returns: Json
       }
@@ -5626,6 +6938,7 @@ export type Database = {
           p_ignore_appointment_id?: string
           p_business_id?: string
           p_duration_mins?: number | null
+          p_stylist_id?: string | null
         }
         Returns: {
           slot_start: string
@@ -6626,6 +7939,7 @@ export type Database = {
         | "cancelled"
       member_role:
         | "owner"
+        | "manager"
         | "staff"
       message_direction:
         | "inbound"
@@ -6768,7 +8082,7 @@ export const Constants = {
       business_status: ["active", "suspended", "deleting"],
       campaign_status: ["draft", "scheduled", "sending", "completed", "cancelled", "failed"],
       charge_status: ["open", "paid", "cancelled"],
-      member_role: ["owner", "staff"],
+      member_role: ["owner", "manager", "staff"],
       message_direction: ["inbound", "outbound"],
       message_status: ["pending", "sent", "delivered", "read", "failed", "received"],
       message_type: ["text", "image", "video", "audio", "document", "sticker", "location", "contacts", "interactive", "button", "template", "reaction", "order", "system", "unsupported"],

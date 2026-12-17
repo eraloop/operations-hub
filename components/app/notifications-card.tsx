@@ -5,7 +5,7 @@ import { useEffect, useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { attempt } from '@/lib/attempt'
-import type { NotifyTexts } from '@/lib/customers/texts'
+import type { NotifyWords } from '@/lib/customers/texts'
 
 import { notificationsState, turnOffers, turnOffNotifications, turnOnNotifications } from '@/app/c/[key]/actions'
 
@@ -43,7 +43,7 @@ async function worker(appKey: string): Promise<ServiceWorkerRegistration | null>
  * button), and only a customer signed in here can switch it on. An iPhone allows notifications only from the app on
  * its home screen, so there it says so instead.
  */
-export function NotificationsCard({ appKey, publicKey, businessName, words }: { appKey: string; publicKey: string; businessName: string; words: NotifyTexts }) {
+export function NotificationsCard({ appKey, publicKey, words }: { appKey: string; publicKey: string; words: NotifyWords }) {
   const [state, setState] = useState<State>('checking')
   const [offers, setOffers] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -150,7 +150,7 @@ export function NotificationsCard({ appKey, publicKey, businessName, words }: { 
             <p className="text-sm">{words.isOn}</p>
             <div className="flex flex-col items-start gap-2 rounded-lg border p-3">
               <span className="text-sm font-medium">{words.offersTitle}</span>
-              <span className="text-xs text-muted-foreground">{words.offersWording(businessName)}</span>
+              <span className="text-xs text-muted-foreground">{words.offersWording}</span>
               {offers ? <span className="text-sm">{words.offersIsOn}</span> : null}
               <Button variant={offers ? 'ghost' : 'outline'} size="sm" disabled={pending} onClick={() => switchOffers(!offers)}>
                 {offers ? words.offersTurnOff : words.offersTurnOn}

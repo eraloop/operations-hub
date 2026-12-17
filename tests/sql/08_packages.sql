@@ -455,7 +455,8 @@ begin
   reset role;
   update public.visits set completed_at = now() - interval '40 days' where id = v;
   set local role authenticated;
-  perform t.as_user('0b', t.dd());
+  -- (a sale from an earlier day is the owner's to change)
+  perform t.as_user('0c', t.dd());
   p := (public.sell_package(t.k('01'), t.k('f1'), 80000, 'cash')).id;
   perform t.visit(t.k('01'), 'completed', jsonb_build_array(t.line(t.k('a1'), p)), v);
   raise exception 'a package sold today on a visit of 40 days ago';

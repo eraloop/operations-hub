@@ -171,6 +171,14 @@ export async function submitCommunityTemplate(businessId: string): Promise<void>
   await submitOneTemplate(businessId, 'hub_community_update')
 }
 
+/**
+ * The owner's morning-summary template alone, for a business connected before it existed: it goes to Meta (the app sends it by name to
+ * the owner's verified number). Never throws (runs after the response).
+ */
+export async function submitOwnerSummaryTemplate(businessId: string): Promise<void> {
+  await submitOneTemplate(businessId, 'hub_owner_summary')
+}
+
 async function submitOneTemplate(businessId: string, name: string): Promise<void> {
   try {
     await setUpWhatsApp(businessId, { only: ['templates'], names: [name] })

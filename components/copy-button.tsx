@@ -4,9 +4,11 @@ import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { useT } from '@/components/lang-provider'
 import { Button } from '@/components/ui/button'
 
-export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
+export function CopyButton({ value, label }: { value: string; label?: string }) {
+  const { t } = useT()
   const [copied, setCopied] = useState(false)
   return (
     <Button
@@ -19,12 +21,12 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
           setCopied(true)
           setTimeout(() => setCopied(false), 1500)
         } catch {
-          toast.error('Could not copy. Select the text and copy it manually.')
+          toast.error(t('Could not copy. Select the text and copy it manually.'))
         }
       }}
     >
       {copied ? <CheckIcon /> : <CopyIcon />}
-      {copied ? 'Copied' : label}
+      {copied ? t('Copied') : (label ?? t('Copy'))}
     </Button>
   )
 }

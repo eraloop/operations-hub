@@ -6,32 +6,35 @@ import { z } from 'zod'
 
 import { authorize, isActionResult } from '@/lib/auth'
 import { EMAIL_PATTERN, IMPORT_BATCH_SIZE, type ImportRow } from '@/lib/contacts/csv'
-import { MAX_TAGS_PER_CONTACT, TAG_MAX_LENGTH, TAG_SEPARATOR_MESSAGE, TAG_SEPARATORS } from '@/lib/contacts/tags'
+import { MAX_TAGS_PER_CONTACT, TAG_AT_MOST_LENGTH, TAG_COUNT_MESSAGE, TAG_MAX_LENGTH, TAG_SEPARATOR_MESSAGE, TAG_SEPARATOR_SENTENCE, TAG_SEPARATORS, TAG_TOO_LONG_MESSAGE, TAG_TOO_LONG_SENTENCE } from '@/lib/contacts/tags'
 import { fail, fieldErrors, ok, text, type ActionResult } from '@/lib/forms'
 import { E164_PATTERN, isCountryCode, normalizePhone } from '@/lib/phone'
 import { removeConversationFiles } from '@/lib/server/conversation-files'
+import { formatXaf } from '@/lib/plans'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import type { TablesInsert } from '@/lib/supabase/database.types'
+import { getT } from '@/lib/i18n/server'
+import { msg } from '@/lib/i18n'
 
 // ---------------------------------------------------------------------------
 // Create / update / delete
 // ---------------------------------------------------------------------------
 
-const isoDate = z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a valid date')])
+const isoDate = z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, msg('Use a valid date'))])
 
 const tagList = z
   .array(
     z
       .string()
       .min(1)
-      .max(TAG_MAX_LENGTH, `Tags are limited to ${TAG_MAX_LENGTH} characters`)
+      .max(TAG_MAX_LENGTH, TAG_TOO_LONG_MESSAGE)
       .refine((tag) => !TAG_SEPARATORS.test(tag), TAG_SEPARATOR_MESSAGE),
   )
-  .max(MAX_TAGS_PER_CONTACT, `At most ${MAX_TAGS_PER_CONTACT} tags`)
+  .max(MAX_TAGS_PER_CONTACT, TAG_COUNT_MESSAGE)
 
 const contactSchema = z.object({
-  full_name: z.string().min(1, 'Enter a name').max(200),
-  email: z.union([z.literal(''), z.string().regex(EMAIL_PATTERN, 'Enter a valid email address')]),
+  full_name: z.string().min(1, msg('Enter a name')).max(200),
+  email: z.union([z.literal(''), z.string().regex(EMAIL_PATTERN, msg('Enter a valid email address'))]),
   birth_date: isoDate,
   special_date: isoDate,
   special_date_label: z.string().max(80),
@@ -72,7 +75,7 @@ function parseContactForm(formData: FormData, phoneOptional: boolean): ActionRes
     else errors.phone = normalized.error
   }
 
-  if (!parsed.success || errors.phone) return fail('Please correct the highlighted fields.', errors)
+  if (!parsed.success || errors.phone) return fail(msg('Please correct the highlighted fields.'), errors)
   const v = parsed.data
   return ok(undefined, {
     full_name: v.full_name,
@@ -88,9 +91,9 @@ function parseContactForm(formData: FormData, phoneOptional: boolean): ActionRes
 }
 
 function databaseError(error: { code?: string; message: string }): ActionResult<never> {
-  if (error.code === '23505') return fail('Another contact already uses this phone number.', { phone: 'Already in your contacts' })
-  if (error.code === '23514' && error.message.includes('contacts_has_whatsapp_identity')) return fail('A contact needs a phone number.', { phone: 'Enter a phone number' })
-  if (error.code === '42501') return fail('Your account is not allowed to change contacts.')
+  if (error.code === '23505') return fail(msg('Another contact already uses this phone number.'), { phone: msg('Already in your contacts') })
+  if (error.code === '23514' && error.message.includes('contacts_has_whatsapp_identity')) return fail(msg('A contact needs a phone number.'), { phone: msg('Enter a phone number') })
+  if (error.code === '42501') return fail(msg('Your account is not allowed to change contacts.'))
   return fail(error.message)
 }
 
@@ -105,7 +108,7 @@ export async function createContact(_previous: ActionResult<string> | null, form
   const { data, error } = await supabase.from('contacts').insert(form.data).select('id').single()
   if (error) return databaseError(error)
   refresh()
-  return ok('Contact added.', data.id)
+  return ok(msg('Contact added.'), data.id)
 }
 
 export async function updateContact(
@@ -118,7 +121,7 @@ export async function updateContact(
 
   const supabase = await createSupabaseServerClient(user.business.id)
   const { data: existing } = await supabase.from('contacts').select('whatsapp_user_id').eq('id', contactId).maybeSingle()
-  if (!existing) return fail('This contact no longer exists.')
+  if (!existing) return fail(msg('This contact no longer exists.'))
 
   // Customers who hide their number behind a WhatsApp username can be saved without one.
   const form = parseContactForm(formData, existing.whatsapp_user_id !== null)
@@ -134,20 +137,34 @@ export async function updateContact(
     .eq('id', contactId)
   if (error) return databaseError(error)
   refresh()
-  return ok('Contact saved.', contactId)
+  return ok(msg('Contact saved.'), contactId)
 }
+
+const OWNER_DELETES_BUYERS = msg('Only the owner can delete this customer: they have bought from you, and their purchases would leave your past takings and profit.')
 
 export async function deleteContact(contactId: string): Promise<ActionResult> {
   const user = await authorize()
   if (isActionResult(user)) return user
 
   const supabase = await createSupabaseServerClient(user.business.id)
+  // The database refuses this by itself. Asked first, so that nobody is told to settle a debt and then refused all the same.
+  if (user.role !== 'owner') {
+    const bought = await supabase.rpc('contact_has_bought', { p_contact_id: contactId })
+    if (bought.data === true) return fail(OWNER_DELETES_BUYERS)
+  }
+  // Deleting a customer deletes their account with them: one who still owes money is settled or let off first.
+  const owing = await supabase.from('owed_entries').select('kind, amount').eq('contact_id', contactId).is('voided_at', null)
+  if (owing.error) return databaseError(owing.error)
+  const owed = (owing.data ?? []).reduce((sum, line) => sum + (line.kind === 'owed' ? line.amount : -line.amount), 0)
+  if (owed > 0) return fail(`This customer still owes you ${formatXaf(owed)}. Record their payment, or have the owner let them off, before you delete them.`)
   // Their conversation goes with them, and so do its photos and documents.
   const { data: conversations, error: unread } = await supabase.from('conversations').select('id').eq('contact_id', contactId)
   if (unread) return databaseError(unread)
   const { data, error } = await supabase.from('contacts').delete().eq('id', contactId).select('id')
+  if (error?.hint === 'owner_deletes_buyers') return fail(OWNER_DELETES_BUYERS)
+  if (error?.hint === 'contact_busy') return fail(msg('A visit for this customer is being saved right now. Try again in a moment.'))
   if (error) return databaseError(error)
-  if (!data?.length) return fail('The contact could not be deleted.')
+  if (!data?.length) return fail(msg('The contact could not be deleted.'))
   await removeConversationFiles(
     user.business.id,
     conversations.map((conversation) => conversation.id),
@@ -161,7 +178,7 @@ export async function deleteContact(contactId: string): Promise<ActionResult> {
 
 const passportSchema = z.object({
   contactId: z.uuid(),
-  careNotes: z.string().trim().max(1000, 'At most 1,000 characters'),
+  careNotes: z.string().trim().max(1000, msg('At most 1,000 characters')),
   preferredMemberId: z.uuid().nullable(),
   /** The values the form started from. */
   was: z.object({ careNotes: z.string().max(1000), preferredMemberId: z.uuid().nullable() }),
@@ -172,7 +189,7 @@ export async function saveClientPassport(input: z.input<typeof passportSchema>):
   const user = await authorize()
   if (isActionResult(user)) return user
   const parsed = passportSchema.safeParse(input)
-  if (!parsed.success) return fail('Please correct the highlighted fields.', fieldErrors(parsed.error))
+  if (!parsed.success) return fail(msg('Please correct the highlighted fields.'), fieldErrors(parsed.error))
   const { careNotes, preferredMemberId, was } = parsed.data
   const supabase = await createSupabaseServerClient(user.business.id)
 
@@ -180,7 +197,7 @@ export async function saveClientPassport(input: z.input<typeof passportSchema>):
   const patch: { care_notes?: string | null; preferred_member_id?: string | null } = {}
   if (careNotes !== was.careNotes.trim()) patch.care_notes = careNotes || null
   if (preferredMemberId !== was.preferredMemberId) patch.preferred_member_id = preferredMemberId
-  if (Object.keys(patch).length === 0) return ok('Nothing changed.')
+  if (Object.keys(patch).length === 0) return ok(msg('Nothing changed.'))
   let query = supabase.from('contacts').update(patch).eq('id', parsed.data.contactId)
   if ('care_notes' in patch) query = was.careNotes ? query.eq('care_notes', was.careNotes) : query.is('care_notes', null)
   if ('preferred_member_id' in patch) {
@@ -188,17 +205,17 @@ export async function saveClientPassport(input: z.input<typeof passportSchema>):
   }
   const { data, error } = await query.select('id')
   if (error) {
-    if (error.code === '23503') return fail('Choose someone from your team.', { preferredMemberId: 'Not on the team' })
+    if (error.code === '23503') return fail(msg('Choose someone from your team.'), { preferredMemberId: msg('Not on the team') })
     return databaseError(error)
   }
   if (!data?.length) {
     const { data: still } = await supabase.from('contacts').select('id').eq('id', parsed.data.contactId).maybeSingle()
-    if (!still) return fail('Contact not found.')
+    if (!still) return fail(msg('Contact not found.'))
     refresh()
-    return fail('Someone else changed this passport meanwhile. Here it is as it is now: make your change again.')
+    return fail(msg('Someone else changed this passport meanwhile. Here it is as it is now: make your change again.'))
   }
   refresh()
-  return ok('Client passport saved.')
+  return ok(msg('Client passport saved.'))
 }
 
 // ---------------------------------------------------------------------------
@@ -211,16 +228,17 @@ export async function renameTag(_previous: ActionResult | null, formData: FormDa
 
   const from = text(formData, 'from')
   const to = text(formData, 'to')
-  if (!to) return fail('Enter the new name.', { to: 'Enter a name' })
-  if (to.length > TAG_MAX_LENGTH) return fail(`Tags are limited to ${TAG_MAX_LENGTH} characters.`, { to: `At most ${TAG_MAX_LENGTH} characters` })
-  if (TAG_SEPARATORS.test(to)) return fail(`${TAG_SEPARATOR_MESSAGE}.`, { to: TAG_SEPARATOR_MESSAGE })
+  if (!to) return fail(msg('Enter the new name.'), { to: msg('Enter a name') })
+  if (to.length > TAG_MAX_LENGTH) return fail(TAG_TOO_LONG_SENTENCE, { to: TAG_AT_MOST_LENGTH })
+  if (TAG_SEPARATORS.test(to)) return fail(TAG_SEPARATOR_SENTENCE, { to: TAG_SEPARATOR_MESSAGE })
   if (to === from) return ok()
 
   const supabase = await createSupabaseServerClient(user.business.id)
   const { data, error } = await supabase.rpc('rename_contact_tag', { p_from: from, p_to: to })
   if (error) return fail(error.message)
   refresh()
-  return ok(`Renamed on ${data} contact${data === 1 ? '' : 's'}.`)
+  const { tn } = await getT()
+  return ok(tn(data, 'Renamed on {n} contact.', 'Renamed on {n} contacts.'))
 }
 
 export async function deleteTag(tag: string): Promise<ActionResult> {
@@ -231,7 +249,8 @@ export async function deleteTag(tag: string): Promise<ActionResult> {
   const { data, error } = await supabase.rpc('delete_contact_tag', { p_tag: tag })
   if (error) return fail(error.message)
   refresh()
-  return ok(`Removed from ${data} contact${data === 1 ? '' : 's'}.`)
+  const { tn } = await getT()
+  return ok(tn(data, 'Removed from {n} contact.', 'Removed from {n} contacts.'))
 }
 
 // ---------------------------------------------------------------------------

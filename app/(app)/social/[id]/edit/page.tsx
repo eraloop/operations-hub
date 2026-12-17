@@ -10,6 +10,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '
 import { requireStaff } from '@/lib/auth'
 import { getCommentReplyRule, getPost, getSocialSettings } from '@/lib/data/social'
 import { loadStudioSetup } from '@/lib/data/studio'
+import { isManager } from '@/lib/roles'
 import { renderTime } from '@/lib/server/clock'
 import { commentRepliesFrom } from '@/lib/social/comment-replies'
 import { EDITABLE_STATUSES } from '@/lib/social/format'
@@ -80,7 +81,13 @@ async function EditPost({ params }: { params: PageProps<'/social/[id]/edit'>['pa
     <>
       <PageHeader
         title="Edit post"
-        description={post.status === 'failed' ? 'Fix what failed, then publish it again.' : 'Changes apply to the next publish.'}
+        description={
+          settings.postApproval && !isManager(user.role) && post.approval === 'approved'
+            ? 'This post is approved. If you change its text or photos, a manager has to approve it again.'
+            : post.status === 'failed'
+              ? 'Fix what failed, then publish it again.'
+              : 'Changes apply to the next publish.'
+        }
         actions={back}
       />
       <PageBody>
@@ -91,6 +98,8 @@ async function EditPost({ params }: { params: PageProps<'/social/[id]/edit'>['pa
           timeZone={settings.timeZone}
           renderedAt={renderTime()}
           defaultDate={null}
+          needsApproval={settings.postApproval && !isManager(user.role)}
+          approved={post.approval === 'approved'}
           commentReplies={{
             value: commentRepliesFrom(rule, settings.commentReplies.language),
             context: { whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed },

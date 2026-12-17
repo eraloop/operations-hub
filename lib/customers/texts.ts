@@ -188,3 +188,11 @@ export const NOTIFY_TEXTS: Record<CustomerLanguage, NotifyTexts> = {
     offersIsOn: 'Les offres et nouveautés sont activées sur ce téléphone.',
   },
 }
+
+/** What the notifications card is given: text only (a function cannot cross from the server to the browser). */
+export type NotifyWords = Omit<NotifyTexts, 'offersWording'> & { offersWording: string }
+
+export function notifyWords(language: CustomerLanguage, business: string): NotifyWords {
+  const { offersWording, ...rest } = NOTIFY_TEXTS[language]
+  return { ...rest, offersWording: offersWording(business) }
+}

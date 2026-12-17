@@ -18,6 +18,7 @@ import { messages, type OutboundMessage } from '@/lib/meta/whatsapp'
 import { businessDb } from './business-db'
 import { BusinessSuspendedError, getWhatsAppApi, MetaNotConfiguredError } from './meta'
 import { sendAndRecord, type OutboxMessage } from './whatsapp-outbox'
+import { interpolate, msg } from '@/lib/i18n'
 
 export type NotifyResult = { sent: true; via: 'template' | 'text' } | { sent: false; reason: string }
 
@@ -37,7 +38,7 @@ export async function notifyAppointment(businessId: string, appointmentId: strin
       .eq('id', appointmentId)
       .maybeSingle()
     if (error) throw error
-    if (!appointment) return { sent: false, reason: 'the appointment no longer exists' }
+    if (!appointment) return { sent: false, reason: msg('the appointment no longer exists') }
 
     const [contactResult, settingsResult, configResult] = await Promise.all([
       db.from('contacts').select('*').eq('id', appointment.contact_id).single(),
@@ -88,7 +89,7 @@ export async function notifyAppointment(businessId: string, appointmentId: strin
           sent: false,
           reason: templateProblem
             ? `the template could not be used (${templateProblem}) and the customer has not written in the last 24 hours`
-            : 'the customer has not written in the last 24 hours and no template is switched on for this message (Campaigns → Automations)',
+            : msg('the customer has not written in the last 24 hours and no template is switched on for this message (Campaigns → Automations)'),
         }
       }
       content = eventText(event, fields, language)
@@ -98,7 +99,7 @@ export async function notifyAppointment(businessId: string, appointmentId: strin
     try {
       await getWhatsAppApi(businessId)
     } catch (configError) {
-      if (configError instanceof MetaNotConfiguredError) return { sent: false, reason: 'WhatsApp is not connected (Settings)' }
+      if (configError instanceof MetaNotConfiguredError) return { sent: false, reason: msg('WhatsApp is not connected (Settings)') }
       if (configError instanceof BusinessSuspendedError) return { sent: false, reason: configError.message }
       throw configError
     }
@@ -117,7 +118,7 @@ export async function notifyAppointment(businessId: string, appointmentId: strin
       dedupeKey: eventDedupeKey(event, appointment),
     })
     if (result.ok) return { sent: true, via: usedTemplate ? 'template' : 'text' }
-    return { sent: false, reason: result.duplicate ? 'this message was already sent' : `WhatsApp did not accept it (${result.error})` }
+    return { sent: false, reason: result.duplicate ? msg('this message was already sent') : `WhatsApp did not accept it (${result.error})` }
   } catch (error) {
     console.error('[appointments] notification failed', { appointmentId, event, error })
     return { sent: false, reason: error instanceof Error ? error.message : String(error) }
@@ -125,12 +126,13 @@ export async function notifyAppointment(businessId: string, appointmentId: strin
 }
 
 const SENT: Record<AppointmentEvent, string> = {
-  booked: 'Confirmation sent on WhatsApp.',
-  rescheduled: 'The customer was told the new time on WhatsApp.',
-  cancelled: 'The customer was told on WhatsApp.',
+  booked: msg('Confirmation sent on WhatsApp.'),
+  rescheduled: msg('The customer was told the new time on WhatsApp.'),
+  cancelled: msg('The customer was told on WhatsApp.'),
 }
 
 /** For toasts: what happened on WhatsApp. */
-export function describeNotify(event: AppointmentEvent, result: NotifyResult): string {
-  return result.sent ? SENT[event] : `No WhatsApp message: ${result.reason}.`
+export function describeNotify(event: AppointmentEvent, result: NotifyResult, t: (text: string, vars?: Record<string, string | number>) => string = (text, vars) => interpolate(text, vars)): string {
+  // (a reason that is one of ours is said in the team's language; one with a value in it stays as it was written)
+  return result.sent ? t(SENT[event]) : t('No WhatsApp message: {reason}.', { reason: t(result.reason) })
 }

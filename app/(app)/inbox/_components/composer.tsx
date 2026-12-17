@@ -31,6 +31,7 @@ import { acceptAttribute, checkUpload, mimeTypeOf, outboundMediaPath, uploadKind
 import { supabaseBrowser } from '@/lib/supabase/client'
 
 import { deleteQuickReplyAction, saveQuickReplyAction, sendButtons, sendMedia, sendText, type SendResult } from '../actions'
+import { Rich, useT } from '@/components/lang-provider'
 
 const MAX_BUTTONS = 3
 
@@ -64,6 +65,8 @@ export function Composer({
   onSent: () => void
   onOpenTemplates: () => void
 }) {
+  const { t } = useT()
+
   const [text, setText] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [buttons, setButtons] = useState<string[] | null>(null)
@@ -127,7 +130,7 @@ export function Composer({
         setNewBody('')
         toast.success(res.message)
       } else {
-        toast.error(res.ok ? 'Could not save' : res.message)
+        toast.error(res.ok ? t('Could not save') : res.message)
       }
     })
   }
@@ -147,7 +150,7 @@ export function Composer({
     if (!picked) return
     const type = mimeTypeOf(picked)
     const kind = uploadKindOf(type)
-    const problem = kind ? checkUpload(kind, { type, size: picked.size }) : 'Send photos (JPEG, PNG) or documents (PDF, Word, Excel, PowerPoint, text).'
+    const problem = kind ? checkUpload(kind, { type, size: picked.size }) : t('Send photos (JPEG, PNG) or documents (PDF, Word, Excel, PowerPoint, text).')
     if (problem) {
       toast.error(problem)
       return
@@ -167,7 +170,7 @@ export function Composer({
         const path = outboundMediaPath(browserBusinessId(), conversationId, type)
         const upload = await supabaseBrowser().storage.from(MEDIA_BUCKET).upload(path, file, { contentType: type, upsert: false })
         if (upload.error) {
-          toast.error(`The upload failed: ${upload.error.message}`)
+          toast.error(t('The upload failed: {message}', { message: upload.error.message }))
           return
         }
         result = await sendMedia(conversationId, { path, caption: text, filename: file.name })
@@ -186,7 +189,7 @@ export function Composer({
       }
       onSent()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'The message could not be sent')
+      toast.error(error instanceof Error ? error.message : t('The message could not be sent'))
     } finally {
       setSending(false)
       textarea.current?.focus()
@@ -200,7 +203,7 @@ export function Composer({
       {/* Inline /slash quick reply picker */}
       {slashMatches.length > 0 ? (
         <div className="absolute right-3 bottom-full left-3 z-20 mb-1 max-h-56 overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-md">
-          <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">Quick replies — click or press Tab to insert</p>
+          <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">{t('Quick replies — click or press Tab to insert')}</p>
           {slashMatches.slice(0, 8).map((reply) => (
             <button
               key={reply.id}
@@ -220,8 +223,8 @@ export function Composer({
         <div className="flex items-center gap-2 self-start rounded-lg border bg-muted/40 px-2 py-1 text-sm">
           {isImage ? <ImageIcon className="size-4" aria-hidden /> : <FileTextIcon className="size-4" aria-hidden />}
           <span className="max-w-60 truncate">{file.name}</span>
-          <span className="text-xs text-muted-foreground">{Math.max(1, Math.round(file.size / 1024))} KB</span>
-          <Button variant="ghost" size="icon-xs" onClick={() => setFile(null)} aria-label="Remove attachment" disabled={sending}>
+          <span className="text-xs text-muted-foreground">{t('{max} KB', { max: Math.max(1, Math.round(file.size / 1024)) })}</span>
+          <Button variant="ghost" size="icon-xs" onClick={() => setFile(null)} aria-label={t('Remove attachment')} disabled={sending}>
             <XIcon />
           </Button>
         </div>
@@ -229,15 +232,15 @@ export function Composer({
 
       {buttons ? (
         <div className="flex flex-col gap-1.5">
-          <p className="text-xs text-muted-foreground">Reply buttons (up to three, 20 characters each). The customer taps one to answer.</p>
+          <p className="text-xs text-muted-foreground">{t('Reply buttons (up to three, 20 characters each). The customer taps one to answer.')}</p>
           <div className="grid gap-2 sm:grid-cols-3">
             {buttons.map((title, index) => (
               <Input
                 key={index}
                 value={title}
                 maxLength={20}
-                placeholder={`Button ${index + 1}${index === 0 ? '' : ' (optional)'}`}
-                aria-label={`Button ${index + 1} title`}
+                placeholder={index === 0 ? t('Button {n}', { n: index + 1 }) : t('Button {n} (optional)', { n: index + 1 })}
+                aria-label={t('Button {n} title', { n: index + 1 })}
                 onChange={(event) => setButtons((current) => current && current.map((t, i) => (i === index ? event.target.value : t)))}
                 disabled={sending}
               />
@@ -258,7 +261,7 @@ export function Composer({
           }}
         />
         <div className="flex gap-0.5 pb-1">
-          <Button variant="ghost" size="icon-sm" onClick={() => fileInput.current?.click()} disabled={sending || buttons !== null} aria-label="Attach a photo or document" title="Attach a photo or document">
+          <Button variant="ghost" size="icon-sm" onClick={() => fileInput.current?.click()} disabled={sending || buttons !== null} aria-label={t('Attach a photo or document')} title={t('Attach a photo or document')}>
             <PaperclipIcon />
           </Button>
           <Button
@@ -267,8 +270,8 @@ export function Composer({
             onClick={() => setButtons((current) => (current ? null : Array.from({ length: MAX_BUTTONS }, () => '')))}
             disabled={sending || file !== null}
             aria-pressed={buttons !== null}
-            aria-label="Add reply buttons"
-            title="Add reply buttons"
+            aria-label={t('Add reply buttons')}
+            title={t('Add reply buttons')}
           >
             <ListPlusIcon />
           </Button>
@@ -277,17 +280,17 @@ export function Composer({
           <Popover open={repliesOpen} onOpenChange={setRepliesOpen}>
             <PopoverTrigger
               render={
-                <Button variant="ghost" size="icon-sm" disabled={sending} aria-label="Quick replies (/)" title="Quick replies (/)" />
+                <Button variant="ghost" size="icon-sm" disabled={sending} aria-label={t('Quick replies (/)')} title={t('Quick replies (/)')} />
               }
             >
               <ZapIcon />
             </PopoverTrigger>
             <PopoverContent side="top" align="start" className="w-80">
               <PopoverHeader className="flex-row items-center justify-between">
-                <PopoverTitle>Quick replies</PopoverTitle>
+                <PopoverTitle>{t('Quick replies')}</PopoverTitle>
                 <Button type="button" size="xs" variant="ghost" onClick={() => setCreatingReply((v) => !v)}>
                   <PlusIcon />
-                  {creatingReply ? 'Cancel' : 'New'}
+                  {creatingReply ? t('Cancel') : t('New')}
                 </Button>
               </PopoverHeader>
 
@@ -302,7 +305,7 @@ export function Composer({
                       required
                     />
                     <Input
-                      placeholder="Short title"
+                      placeholder={t('Short title')}
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
                       maxLength={80}
@@ -310,7 +313,7 @@ export function Composer({
                     />
                   </div>
                   <Textarea
-                    placeholder="Reply text (you can use {{name}})"
+                    placeholder={t('Reply text (you can use {{name}})')}
                     value={newBody}
                     onChange={(e) => setNewBody(e.target.value)}
                     rows={3}
@@ -318,14 +321,13 @@ export function Composer({
                     required
                   />
                   <Button type="submit" size="sm" disabled={replyPending}>
-                    {replyPending ? <Spinner /> : null}
-                    Save snippet
-                  </Button>
+                    {replyPending ? <Spinner /> : null}{t('Save snippet')}</Button>
                 </form>
               ) : quickReplies.length === 0 ? (
-                <p className="py-2 text-xs text-muted-foreground">
-                  No quick replies yet. Create one for FAQs like prices, address or payment info, then type <code className="rounded bg-muted px-1">/</code> here.
-                </p>
+                <p className="py-2 text-xs text-muted-foreground"><Rich
+                    text="No quick replies yet. Create one for FAQs like prices, address or payment info, then type {slash} here."
+                    parts={{ slash: <code className="rounded bg-muted px-1">/</code> }}
+                  /></p>
               ) : (
                 <ul className="max-h-56 divide-y overflow-y-auto">
                   {quickReplies.map((reply) => (
@@ -345,7 +347,7 @@ export function Composer({
                         type="button"
                         onClick={() => removeQuickReply(reply.id)}
                         className="rounded p-1 text-muted-foreground hover:text-destructive"
-                        aria-label={`Delete ${reply.title}`}
+                        aria-label={t('Delete {title}', { title: reply.title })}
                       >
                         <Trash2Icon className="size-3.5" />
                       </button>
@@ -361,14 +363,14 @@ export function Composer({
             <Popover open={catalogOpen} onOpenChange={setCatalogOpen}>
               <PopoverTrigger
                 render={
-                  <Button variant="ghost" size="icon-sm" disabled={sending} aria-label="Insert booking link or service price" title="Insert booking link or service price" />
+                  <Button variant="ghost" size="icon-sm" disabled={sending} aria-label={t('Insert booking link or service price')} title={t('Insert booking link or service price')} />
                 }
               >
                 <StoreIcon />
               </PopoverTrigger>
               <PopoverContent side="top" align="start" className="w-80">
                 <PopoverHeader>
-                  <PopoverTitle>Insert link or catalog item</PopoverTitle>
+                  <PopoverTitle>{t('Insert link or catalog item')}</PopoverTitle>
                 </PopoverHeader>
                 <div className="flex flex-col gap-1">
                   {bookingUrl ? (
@@ -379,9 +381,7 @@ export function Composer({
                       className="justify-start"
                       onClick={() => insertSnippet(`You can book your appointment online here: ${bookingUrl}`)}
                     >
-                      <CalendarIcon />
-                      Send online booking link
-                    </Button>
+                      <CalendarIcon />{t('Send online booking link')}</Button>
                   ) : null}
                   {checkinUrl ? (
                     <Button
@@ -391,9 +391,7 @@ export function Composer({
                       className="justify-start"
                       onClick={() => insertSnippet(`Please check in when you arrive using this link: ${checkinUrl}`)}
                     >
-                      <QrCodeIcon />
-                      Send client check-in link
-                    </Button>
+                      <QrCodeIcon />{t('Send client check-in link')}</Button>
                   ) : null}
                 </div>
                 {catalogItems.length > 0 ? (
@@ -419,7 +417,7 @@ export function Composer({
             </Popover>
           ) : null}
 
-          <Button variant="ghost" size="icon-sm" onClick={onOpenTemplates} disabled={sending} aria-label="Send a template" title="Send a template">
+          <Button variant="ghost" size="icon-sm" onClick={onOpenTemplates} disabled={sending} aria-label={t('Send a template')} title={t('Send a template')}>
             <LayoutTemplateIcon />
           </Button>
         </div>
@@ -441,8 +439,8 @@ export function Composer({
                 void send()
               }
             }}
-            placeholder={file ? 'Add a caption (optional)' : buttons ? 'Message to show above the buttons' : 'Type a message or / for quick replies'}
-            aria-label="Message"
+            placeholder={file ? t('Add a caption (optional)') : buttons ? t('Message to show above the buttons') : t('Type a message or / for quick replies')}
+            aria-label={t('Message')}
             rows={1}
             className="max-h-40 min-h-9 resize-none"
             disabled={sending}
@@ -453,12 +451,12 @@ export function Composer({
             </span>
           ) : null}
         </div>
-        <Button onClick={() => void send()} disabled={!canSend} aria-label="Send" className="mb-0.5">
+        <Button onClick={() => void send()} disabled={!canSend} aria-label={t('Send')} className="mb-0.5">
           {sending ? <Spinner /> : <SendIcon />}
-          <span className="hidden sm:inline">Send</span>
+          <span className="hidden sm:inline">{t('Send')}</span>
         </Button>
       </div>
-      <p className="hidden text-[11px] text-muted-foreground sm:block pointer-coarse:hidden">Enter to send · Shift + Enter for new line · / for quick replies.</p>
+      <p className="hidden text-[11px] text-muted-foreground sm:block pointer-coarse:hidden">{t('Enter to send · Shift + Enter for new line · / for quick replies.')}</p>
     </div>
   )
 }
