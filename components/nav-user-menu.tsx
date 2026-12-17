@@ -8,6 +8,7 @@ import { endSession } from '@/app/(auth)/actions'
 import { chooseLanguage, useT } from '@/components/lang-provider'
 import { LANG_NAMES, msg, type Lang } from '@/lib/i18n'
 import { LEGAL_PATHS } from '@/lib/legal/version'
+import { clearStaffOfflineCaches } from '@/lib/offline/snapshot'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -77,14 +78,15 @@ export function NavUserMenu({ email, role, switchable = false }: { email: string
               </>
             ) : null}
             <DropdownMenuItem
-              onClick={() =>
+              onClick={() => {
+                clearStaffOfflineCaches()
                 void endSession().finally(() => {
                   // A full page load, as Next's docs advise for logout: pages kept in the background
                   // (customers' notes and photos) must not stay in the browser for the next person.
                   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the full reload is the point
                   window.location.href = '/login'
                 })
-              }
+              }}
             >
               <LogOutIcon />
               {t('Sign out')}

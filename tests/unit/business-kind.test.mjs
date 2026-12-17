@@ -25,7 +25,7 @@ describe('the kinds', () => {
   })
 
   test('a salon does not need resellers or units, a shop does not need appointments or packages, both hide nothing; not chosen shows everything', () => {
-    assert.deepEqual(MENU_NOT_NEEDED.beauty, ['/resellers', '/owes'])
+    assert.deepEqual(MENU_NOT_NEEDED.beauty, ['/resellers', '/owes', '/orders'])
     assert.deepEqual(MENU_NOT_NEEDED.shop, ['/appointments'])
     assert.deepEqual(MENU_NOT_NEEDED.both, [])
     assert.deepEqual(TABS_NOT_NEEDED.beauty, ['units'])
@@ -207,16 +207,19 @@ describe('the menu', () => {
     state.tables.appointments = () => ({ data: [], error: null })
     state.tables.contacts = () => ({ data: [], error: null })
     state.tables.owed_entries = () => ({ data: [], error: null })
+    state.tables.shop_orders = () => ({ data: [], error: null })
     assert.deepEqual(await data.hiddenMenu(await client(), 'shop'), ['/appointments'])
-    assert.deepEqual(await data.hiddenMenu(await client(), 'beauty'), ['/resellers', '/owes'])
+    assert.deepEqual(await data.hiddenMenu(await client(), 'beauty'), ['/resellers', '/owes', '/orders'])
     assert.deepEqual(await data.hiddenMenu(await client(), 'both'), [])
     assert.deepEqual(await data.hiddenMenu(await client(), null), [])
     state.tables.appointments = () => ({ data: [{ id: 'a1' }], error: null })
     state.tables.contacts = () => ({ data: [{ id: 'c1' }], error: null })
     assert.deepEqual(await data.hiddenMenu(await client(), 'shop'), [], 'a shop that has appointments keeps the entry')
-    assert.deepEqual(await data.hiddenMenu(await client(), 'beauty'), ['/owes'], 'a salon that has resellers keeps that entry')
+    assert.deepEqual(await data.hiddenMenu(await client(), 'beauty'), ['/owes', '/orders'], 'a salon that has resellers keeps that entry')
     state.tables.owed_entries = () => ({ data: [{ id: 'o1' }], error: null })
-    assert.deepEqual(await data.hiddenMenu(await client(), 'beauty'), [], 'a salon that is owed money keeps the entry')
+    assert.deepEqual(await data.hiddenMenu(await client(), 'beauty'), ['/orders'], 'a salon that is owed money keeps the entry')
+    state.tables.shop_orders = () => ({ data: [{ id: 'ord1' }], error: null })
+    assert.deepEqual(await data.hiddenMenu(await client(), 'beauty'), [], 'a salon that has shop orders keeps the entry')
   })
 
   test('a failure to look shows everything; the kind is read as stored', async () => {

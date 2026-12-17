@@ -549,6 +549,88 @@ export type Database = {
         }
         Relationships: []
       }
+      shop_orders: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string | null
+          catalog_item_id: string | null
+          item_name: string
+          quantity: number
+          unit_price: number | null
+          total_amount: number | null
+          customer_name: string | null
+          customer_phone: string | null
+          status: Database["public"]["Enums"]["shop_order_status"]
+          payment_link: string | null
+          checkout_payment_id: string | null
+          notes: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          business_id?: string
+          contact_id?: string | null
+          catalog_item_id?: string | null
+          item_name: string
+          quantity?: number
+          unit_price?: number | null
+          total_amount?: number | null
+          customer_name?: string | null
+          customer_phone?: string | null
+          status?: Database["public"]["Enums"]["shop_order_status"]
+          payment_link?: string | null
+          checkout_payment_id?: string | null
+          notes?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string | null
+          catalog_item_id?: string | null
+          item_name?: string
+          quantity?: number
+          unit_price?: number | null
+          total_amount?: number | null
+          customer_name?: string | null
+          customer_phone?: string | null
+          status?: Database["public"]["Enums"]["shop_order_status"]
+          payment_link?: string | null
+          checkout_payment_id?: string | null
+          notes?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shop_orders_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shop_orders_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shop_orders_catalog_item_id_fkey"
+            columns: ["catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stylists: {
         Row: {
           id: string
@@ -6508,6 +6590,10 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: number
       }
+      public_storefront_item: {
+        Args: { p_key: string; p_item_id: string }
+        Returns: Json
+      }
       archive_stylist: {
         Args: { p_id: string; p_archived: boolean }
         Returns: Json
@@ -7929,6 +8015,7 @@ export type Database = {
         | "completed"
         | "cancelled"
         | "no_show"
+      shop_order_status: "asked" | "quoted" | "paid" | "picked_up" | "cancelled"
       catalog_item_type:
         | "service"
         | "product"

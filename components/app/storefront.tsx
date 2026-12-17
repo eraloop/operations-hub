@@ -13,11 +13,13 @@ import type { CustomerLanguage } from '@/lib/customer-language.mjs'
 import { cn } from '@/lib/utils'
 
 export function Storefront({
+  appKey,
   data,
   language,
   bookingSlug,
   whatsappNumber,
 }: {
+  appKey: string
   data: StorefrontData
   language: CustomerLanguage
   bookingSlug: string | null
@@ -88,7 +90,9 @@ export function Storefront({
                         )}
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-2">
-                            <p className="font-medium leading-snug">{item.name}</p>
+                            <Link href={`/c/${appKey}/item/${item.id}`} className="font-medium leading-snug hover:underline">
+                              {item.name}
+                            </Link>
                             {priceText ? <span className="shrink-0 text-sm font-semibold tabular-nums">{priceText}</span> : null}
                           </div>
                           {item.description ? <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{item.description}</p> : null}

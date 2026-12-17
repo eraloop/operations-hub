@@ -23,7 +23,7 @@ export const readKind = (value: unknown): BusinessKind | null => BUSINESS_KINDS.
 
 /** The menu entries (their addresses) a kind does not need: only hidden when the business has never used them (the layout checks). */
 export const MENU_NOT_NEEDED: Record<BusinessKind, readonly string[]> = {
-  beauty: ['/resellers', '/owes'],
+  beauty: ['/resellers', '/owes', '/orders'],
   shop: ['/appointments'],
   both: [],
 }

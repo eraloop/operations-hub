@@ -6,6 +6,7 @@ import { FrenchProvider } from '@/components/french-provider'
 import { LangProvider } from '@/components/lang-provider'
 import { BusinessSwitcher } from '@/components/business-switcher'
 import { NavUserMenu } from '@/components/nav-user-menu'
+import { StaffOfflineBanner } from '@/components/offline-banner'
 import { PlanNotice } from '@/components/plan-notice'
 import { ReleaseNotice } from '@/components/release-notice'
 import { ShellSkeleton } from '@/components/shell-skeleton'
@@ -43,6 +44,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         manager={isManager(user.role)}
       />
       <SidebarInset>
+        <StaffOfflineBanner businessId={user.business.id} />
         {admin ? (
           <Suspense fallback={null}>
             <ReleaseNotice />

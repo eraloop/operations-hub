@@ -95,7 +95,7 @@ async function AppContent({ params, install }: { params: Promise<{ key: string }
           ) : null}
         </div>
         {!customer ? (
-          <Storefront data={storefront} language={app.language} bookingSlug={app.bookingSlug} whatsappNumber={app.whatsappNumber} />
+          <Storefront appKey={app.key} data={storefront} language={app.language} bookingSlug={app.bookingSlug} whatsappNumber={app.whatsappNumber} />
         ) : null}
         {customer ? (
           <>
@@ -127,7 +127,7 @@ async function AppContent({ params, install }: { params: Promise<{ key: string }
                 accentColor={app.branding?.accent ?? '#3f3f46'}
               />
             ) : null}
-            <Storefront data={storefront} language={app.language} bookingSlug={app.bookingSlug} whatsappNumber={app.whatsappNumber} />
+            <Storefront appKey={app.key} data={storefront} language={app.language} bookingSlug={app.bookingSlug} whatsappNumber={app.whatsappNumber} />
           </>
         ) : app.signIn ? (
           <Card>

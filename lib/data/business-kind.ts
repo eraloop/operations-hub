@@ -30,7 +30,9 @@ export async function hiddenMenu(supabase: ServerClient, kind: BusinessKind | nu
           ? await supabase.from('contacts').select('id').eq('is_reseller', true).limit(1)
           : path === '/owes'
             ? await supabase.from('owed_entries').select('id').limit(1)
-            : { data: [{}], error: null }
+            : path === '/orders'
+              ? await supabase.from('shop_orders').select('id').limit(1)
+              : { data: [{}], error: null }
     if (!used.error && (used.data?.length ?? 0) === 0) hidden.push(path)
   }
   return hidden
