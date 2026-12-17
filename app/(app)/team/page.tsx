@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SettingsSectionTabs } from '@/components/settings-section-tabs'
 import { TeamCard } from '@/components/team'
 import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
@@ -17,6 +18,7 @@ export default function TeamPage() {
   return (
     <>
       <PageHeader translated title="Team" description="Who works in this business here." />
+      <SettingsSectionTabs active="/team" />
       <PageBody className="max-w-3xl">
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           <Team />

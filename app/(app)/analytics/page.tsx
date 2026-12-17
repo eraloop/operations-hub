@@ -14,6 +14,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
+import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -34,7 +35,9 @@ import { formatXaf } from '@/lib/plans'
 import { renderTime } from '@/lib/server/clock'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { cn } from '@/lib/utils'
+import { msg } from '@/lib/i18n'
 import { isManager } from '@/lib/roles'
+import { FINANCE_TABS } from '@/lib/section-tabs'
 
 export const metadata: Metadata = { title: 'Analytics & ROI' }
 
@@ -45,6 +48,7 @@ export default function AnalyticsPage({ searchParams }: PageProps<'/analytics'>)
         title="Analytics & ROI"
         description="Revenue, best-selling services & products, customer retention, peak floor hours, staff output and marketing ROI."
       />
+      <KindAwareSectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/analytics" />
       <PageBody>
         <Suspense fallback={<AnalyticsSkeleton />}>
           <AnalyticsContent searchParams={searchParams} />

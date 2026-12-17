@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SectionTabs } from '@/components/section-tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { requireStaff } from '@/lib/auth'
@@ -13,6 +14,8 @@ import { PendingRewards } from './_components/pending-rewards'
 import { EarnedRewards, WhoIsClose } from './_components/rewards-board'
 import { RewardsManager } from './_components/rewards-manager'
 import { isManager } from '@/lib/roles'
+import { msg } from '@/lib/i18n'
+import { GROWTH_TABS } from '@/lib/section-tabs'
 import { T } from '@/components/lang-provider'
 
 export const metadata: Metadata = { title: 'Rewards' }
@@ -25,6 +28,7 @@ export default function RewardsPage() {
         title="Rewards"
         description="Give customers something for coming back, with rules you write yourself, and see who is close and who has earned."
       />
+      <SectionTabs label={msg('Campaigns & loyalty')} tabs={GROWTH_TABS} active="/rewards" />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <RewardsContent />

@@ -8,19 +8,22 @@ import { BusinessKindCard } from '@/components/business-kind-card'
 import { DailySummaryCard, type SummaryWhatsapp } from '@/components/daily-summary-card'
 import { BrandingForm } from '@/components/branding-form'
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SettingsSectionTabs } from '@/components/settings-section-tabs'
 import { SocialCard } from '@/components/social-card'
 import { WhatsAppCard } from '@/components/whatsapp-card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { requireStaff } from '@/lib/auth'
 import { countryOptions } from '@/lib/countries'
 import { customerLanguage } from '@/lib/customer-language.mjs'
 import { parseNumbers } from '@/lib/customers/numbers'
 import { acceptedTerms } from '@/lib/legal/version'
 import { getBusinessSettings } from '@/lib/data/settings'
+import { getCheckinSettings } from '@/lib/data/catalog'
+import { settingsTabOf } from '@/lib/section-tabs'
+import { supabaseAdmin } from '@/lib/server/supabase-admin'
 import { summaryWord } from '@/lib/summary/whatsapp'
 import { readKind } from '@/lib/business/kind'
 import type { ConnectionReport } from '@/lib/meta/health'
@@ -36,7 +39,8 @@ import { BusinessHoursForm, BusinessProfileForm, GrowthSettingsForm, WelcomeFlow
 import { LinkedInConnectionCard, TikTokConnectionCard, WebsiteConnectionCard } from './_components/channel-connections'
 import { ConnectSocialDialog } from './_components/connect-social'
 import { ConnectWhatsAppDialog } from './_components/connect-whatsapp'
-import { ExportRecordsCard } from './_components/export-records-card'
+import { CheckinSettingsCard } from '../catalog/_components/checkin-settings-card'
+import { DepositSettings } from '../appointments/_components/deposit-settings'
 import { PrivacyAndTermsCard } from './_components/privacy-and-terms'
 import {
   chooseSocialPage,
@@ -66,8 +70,9 @@ export default function SettingsPage({ searchParams }: PageProps<'/settings'>) {
     <>
       <PageHeader
         title="Settings"
-        description="Your business, and its connections with WhatsApp, Facebook, Instagram, TikTok, LinkedIn and your website."
+        description="Your business, how customers pay and book, and its connections with WhatsApp, Facebook, Instagram, TikTok, LinkedIn and your website."
       />
+      <SettingsSectionTabs searchParams={searchParams} />
       <PageBody>
         <Suspense fallback={<SettingsSkeleton />}>
           <SettingsContent searchParams={searchParams} />
@@ -125,15 +130,34 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
   const linkedinTargets = Array.isArray(settings.linkedin_targets)
     ? (settings.linkedin_targets as { urn: string; name: string }[])
     : []
-  const openConnectionTab = Boolean(params.connected || params.oauth_error || params.tab === 'connection')
+  const tab = settingsTabOf(params)
+  // Only the category being looked at loads its own extra data.
+  const checkin = tab === 'booking' ? await getCheckinSettings(supabase) : null
+  const deposits =
+    tab === 'payments'
+      ? await Promise.all([
+          supabase.from('deposit_accounts').select('mode, service_name, connected_at, disconnected_at, keys_problem').maybeSingle(),
+          supabase.from('business_settings').select('deposits_online, deposit_pay_minutes, deposit_release').single(),
+        ])
+      : null
+  // The webhook address names the business to Fapshi: owners only, read by the server.
+  const webhookToken =
+    deposits?.[0].data && isOwner
+      ? ((await supabaseAdmin().from('deposit_accounts').select('webhook_token').eq('business_id', user.business.id).maybeSingle()).data?.webhook_token ?? null)
+      : null
+  const depositAccount = deposits?.[0].data
+    ? {
+        mode: deposits[0].data.mode === 'live' ? ('live' as const) : ('sandbox' as const),
+        serviceName: deposits[0].data.service_name,
+        webhookUrl: webhookToken ? `${origin}/api/webhooks/fapshi/deposits/${webhookToken}` : null,
+        connectedAt: deposits[0].data.connected_at,
+        disconnecting: deposits[0].data.disconnected_at !== null,
+        keysProblem: deposits[0].data.keys_problem,
+      }
+    : null
 
   return (
-    <Tabs defaultValue={openConnectionTab ? 'connection' : 'business'} className="gap-6">
-      <TabsList>
-        <TabsTrigger value="business">Business</TabsTrigger>
-        <TabsTrigger value="connection">Connections</TabsTrigger>
-      </TabsList>
-
+    <div className="flex flex-col gap-6">
       {typeof params.oauth_error === 'string' ? (
         <Alert variant="destructive" className="max-w-3xl">
           <AlertTitle>Connection could not be completed</AlertTitle>
@@ -166,7 +190,8 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
         </Alert>
       ) : null}
 
-      <TabsContent keepMounted value="business" className="grid max-w-3xl gap-6">
+      {tab === 'business' ? (
+      <div className="grid max-w-3xl gap-6">
         <BusinessProfileForm
           disabled={!canManage}
           owner={isOwner}
@@ -196,39 +221,7 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
         )}
         <CustomerAppCard url={`${origin}/c/${settings.app_key}`} enabled={settings.customer_app_enabled} canEdit={canManage} save={saveCustomerApp} numbers={numbers} />
         <BusinessKindCard kind={readKind(settings.business_kind)} canEdit={canManage} save={saveBusinessKind} onlineBooking={settings.web_booking_enabled} />
-        <DailySummaryCard enabled={settings.daily_summary_enabled} canEdit={isOwner} save={saveDailySummary} whatsapp={summaryWhatsapp} saveWhatsapp={saveSummaryWhatsapp} />
         <BusinessHoursForm disabled={!canManage} initial={readBusinessHours(settings.business_hours)} />
-        <WelcomeFlowForm
-          disabled={!canManage}
-          initial={{
-            enabled: settings.welcome_flow_enabled,
-            message: settings.welcome_message ?? '',
-            flowId: settings.welcome_flow_id ?? '',
-          }}
-        />
-        <Card>
-          <CardHeader>
-            <CardTitle>Loyalty card</CardTitle>
-            <CardDescription>
-              Rewards for regulars now live on the Rewards page: rules written as sentences (3 visits earn a free item, 5 visits earn 10% off), for
-              customers and for resellers. A loyalty card that was on has been moved there, with everyone&rsquo;s count and the reward each had waiting
-              (a reward that ran out unused starts the count again from the day it ran out).
-            </CardDescription>
-          </CardHeader>
-          <CardFooter>
-            <Button variant="outline" nativeButton={false} render={<Link href="/rewards" />}>
-              Open Rewards
-            </Button>
-          </CardFooter>
-        </Card>
-        <GrowthSettingsForm
-          disabled={!canManage}
-          initial={{
-            googleReviewUrl: settings.google_review_url ?? '',
-            blogCtaEnabled: settings.blog_cta_enabled,
-          }}
-        />
-        {canManage ? <ExportRecordsCard businessId={user.business.id} /> : null}
         <PrivacyAndTermsCard
           disabled={!isOwner}
           privacyPolicyUrl={settings.privacy_policy_url ?? ''}
@@ -236,9 +229,80 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
           businessName={businessName}
           timeZone={settings.timezone}
         />
-      </TabsContent>
+      </div>
+      ) : null}
 
-      <TabsContent keepMounted value="connection" className="grid max-w-3xl gap-6">
+      {tab === 'payments' ? (
+        <div className="grid max-w-3xl gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Mobile Money (Fapshi)</CardTitle>
+              <CardDescription>
+                Your own Fapshi account takes MTN Mobile Money and Orange Money straight into your account. It powers checkout payment links, quotes
+                customers pay online, WhatsApp orders and booking deposits.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <DepositSettings
+                account={depositAccount}
+                settings={deposits?.[1].data ?? { deposits_online: false, deposit_pay_minutes: 120, deposit_release: true }}
+                canEdit={isOwner}
+              />
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === 'booking' ? (
+        <div className="grid max-w-3xl gap-6">
+          {checkin ? (
+            <CheckinSettingsCard
+              initial={{
+                businessName: checkin.businessName,
+                slug: checkin.slug,
+                enabled: checkin.enabled,
+                headline: checkin.headline,
+                matchHours: checkin.matchHours,
+                questions: checkin.questions,
+              }}
+              origin={origin}
+              disabled={!canManage}
+            />
+          ) : null}
+          <Card>
+            <CardHeader>
+              <CardTitle>Booking hours, closed dates and no-shows</CardTitle>
+              <CardDescription>
+                When customers can book, holidays, no-show protection and the waitlist are set with the appointments calendar.
+              </CardDescription>
+            </CardHeader>
+            <CardFooter>
+              <Button variant="outline" nativeButton={false} render={<Link href="/appointments/availability" />}>
+                Open Hours &amp; rules
+              </Button>
+            </CardFooter>
+          </Card>
+          <WelcomeFlowForm
+            disabled={!canManage}
+            initial={{
+              enabled: settings.welcome_flow_enabled,
+              message: settings.welcome_message ?? '',
+              flowId: settings.welcome_flow_id ?? '',
+            }}
+          />
+          <GrowthSettingsForm
+            disabled={!canManage}
+            initial={{
+              googleReviewUrl: settings.google_review_url ?? '',
+              blogCtaEnabled: settings.blog_cta_enabled,
+            }}
+          />
+        </div>
+      ) : null}
+
+      {tab === 'connection' ? (
+      <div className="grid max-w-3xl gap-6">
+        <DailySummaryCard enabled={settings.daily_summary_enabled} canEdit={isOwner} save={saveDailySummary} whatsapp={summaryWhatsapp} saveWhatsapp={saveSummaryWhatsapp} />
         <WhatsAppCard
           connection={whatsapp}
           timeZone={settings.timezone}
@@ -323,8 +387,9 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
           }}
           isOwner={isOwner}
         />
-      </TabsContent>
-    </Tabs>
+      </div>
+      ) : null}
+    </div>
   )
 }
 

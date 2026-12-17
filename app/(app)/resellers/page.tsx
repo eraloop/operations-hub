@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
+import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,7 +10,9 @@ import { localTime } from '@/lib/appointments/calendar'
 import { getBusinessTimeZone } from '@/lib/data/campaigns'
 import { listResellers, listResellerSales } from '@/lib/data/resellers'
 import { groupByReseller, monthParam } from '@/lib/resellers/format'
+import { msg } from '@/lib/i18n'
 import { getT } from '@/lib/i18n/server'
+import { FINANCE_TABS } from '@/lib/section-tabs'
 import { renderTime } from '@/lib/server/clock'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -26,6 +29,7 @@ export default function ResellersPage({ searchParams }: PageProps<'/resellers'>)
         title="Resellers"
         description="The sales each reseller made for the shop, month by month: what the owner needs to pay them. A sale is recorded under a reseller at checkout (Visits)."
       />
+      <KindAwareSectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/resellers" />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <ResellersContent searchParams={searchParams} />

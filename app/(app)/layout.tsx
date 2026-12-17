@@ -42,6 +42,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         admin={admin}
         hidden={hidden}
         manager={isManager(user.role)}
+        owner={user.role === 'owner'}
       />
       <SidebarInset>
         <StaffOfflineBanner businessId={user.business.id} />

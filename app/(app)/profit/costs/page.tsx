@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
+import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,9 @@ import { localTime } from '@/lib/appointments/calendar'
 import { requireStaff } from '@/lib/auth'
 import { getBusinessTimeZone } from '@/lib/data/campaigns'
 import { loadProductCosts } from '@/lib/data/profit'
+import { msg } from '@/lib/i18n'
 import { isManager } from '@/lib/roles'
+import { FINANCE_TABS } from '@/lib/section-tabs'
 import { renderTime } from '@/lib/server/clock'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -23,6 +26,7 @@ export default function CostsPage() {
   return (
     <>
       <PageHeader title="Cost prices" description="What each product costs you. It is how your profit is worked out when one sells. Only you and your managers see this." />
+      <KindAwareSectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/profit" />
       <PageBody className="max-w-2xl">
         <div>
           <Button variant="ghost" size="sm" className="-ml-2" nativeButton={false} render={<Link href="/profit" />}>

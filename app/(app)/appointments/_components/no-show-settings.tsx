@@ -18,13 +18,14 @@ export function NoShowSettings({
   settings,
   depositsOnline,
   waitlistEnabled,
-  canEdit,
+  editable,
 }: {
   settings: NoShowSettingsData
   depositsOnline: boolean
   waitlistEnabled: boolean
-  canEdit: boolean
+  editable: boolean
 }) {
+  const canEdit = editable
   const { t } = useT()
   const [autoEnabled, setAutoEnabled] = useState(settings.autoMinutes !== null)
   const [autoMinutes, setAutoMinutes] = useState(String(settings.autoMinutes ?? 30))

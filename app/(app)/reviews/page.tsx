@@ -5,6 +5,7 @@ import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
 import { RealtimeRefresh } from '@/components/realtime-refresh'
+import { SectionTabs } from '@/components/section-tabs'
 import { Stars } from '@/components/stars'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -33,7 +34,9 @@ import { cn } from '@/lib/utils'
 
 import { AddReviewDialog } from './_components/add-review-dialog'
 import { ReviewCard } from './_components/review-card'
+import { msg } from '@/lib/i18n'
 import { isManager } from '@/lib/roles'
+import { CUSTOMER_TABS } from '@/lib/section-tabs'
 
 export const metadata: Metadata = { title: 'Reviews' }
 
@@ -56,6 +59,7 @@ export default function ReviewsPage({ searchParams }: PageProps<'/reviews'>) {
           </Suspense>
         }
       />
+      <SectionTabs label={msg('Customers')} tabs={CUSTOMER_TABS} active="/reviews" />
       <PageBody>
         <RealtimeRefresh table="reviews" />
         <Suspense fallback={<ReviewsSkeleton />}>

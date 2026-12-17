@@ -1,9 +1,10 @@
-import { ArrowLeftIcon, MegaphoneIcon, UsersIcon } from 'lucide-react'
+import { MegaphoneIcon, UsersIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SectionTabs } from '@/components/section-tabs'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -19,7 +20,8 @@ import { SmartGroupDialog, type RuleChoices } from './_components/group-dialog'
 import { isManager } from '@/lib/roles'
 import { T } from '@/components/lang-provider'
 import { getT } from '@/lib/i18n/server'
-import { localeOf } from '@/lib/i18n'
+import { localeOf, msg } from '@/lib/i18n'
+import { CUSTOMER_TABS } from '@/lib/section-tabs'
 
 export const metadata: Metadata = { title: 'Smart groups' }
 
@@ -31,15 +33,12 @@ export default function SmartGroupsPage() {
         title="Smart groups"
         description="Your customers, grouped by themselves from what they buy and how often they come back. Use a group to find them, send them a campaign, or message them automatically."
         actions={
-          <>
-            <Button variant="ghost" nativeButton={false} render={<Link href="/contacts" />}>
-              <ArrowLeftIcon /><T>Contacts</T></Button>
-            <Suspense fallback={<Button disabled><T>New group</T></Button>}>
-              <NewGroupButton />
-            </Suspense>
-          </>
+          <Suspense fallback={<Button disabled><T>New group</T></Button>}>
+            <NewGroupButton />
+          </Suspense>
         }
       />
+      <SectionTabs label={msg('Customers')} tabs={CUSTOMER_TABS} active="/contacts/groups" />
       <PageBody className="flex flex-col gap-8">
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <Groups />

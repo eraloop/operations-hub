@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
+import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { RealtimeRefresh } from '@/components/realtime-refresh'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -8,7 +9,9 @@ import { requireStaff } from '@/lib/auth'
 import { customerLanguage } from '@/lib/customer-language.mjs'
 import { listCatalog } from '@/lib/data/catalog'
 import { listOrders } from '@/lib/data/orders'
+import { msg } from '@/lib/i18n'
 import { isManager } from '@/lib/roles'
+import { SALES_TABS } from '@/lib/section-tabs'
 import { requestOrigin } from '@/lib/server/origin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -24,6 +27,7 @@ export default function OrdersPage() {
         title="Orders"
         description="Track WhatsApp enquiries from Asked to Quoted, Paid and Picked up — and share direct product links."
       />
+      <KindAwareSectionTabs label={msg('Sales & floor')} tabs={SALES_TABS} active="/orders" />
       <PageBody>
         <RealtimeRefresh table="shop_orders" />
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>

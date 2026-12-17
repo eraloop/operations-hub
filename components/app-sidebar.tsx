@@ -1,36 +1,25 @@
 'use client'
 
 import {
-  BarChart3Icon,
-  BotIcon,
-  CalculatorIcon,
   CalendarDaysIcon,
-  CalendarHeartIcon,
+  ChevronRightIcon,
   ClipboardCheckIcon,
-  CreditCardIcon,
-  GiftIcon,
-  HandCoinsIcon,
-  HandshakeIcon,
-  HistoryIcon,
   ImagesIcon,
-  LayoutDashboardIcon,
   ListChecksIcon,
   MegaphoneIcon,
   MessagesSquareIcon,
-  PackageIcon,
   SettingsIcon,
   ShoppingBagIcon,
-  StarIcon,
   StoreIcon,
-  UserRoundCogIcon,
   UsersIcon,
   WalletIcon,
   type LucideIcon,
 } from 'lucide-react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
+import { T, useT } from '@/components/lang-provider'
 import {
   Sidebar,
   SidebarContent,
@@ -40,51 +29,187 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarRail,
 } from '@/components/ui/sidebar'
-import { T, useT } from '@/components/lang-provider'
 import { useTableChanges } from '@/hooks/use-table-changes'
 import { msg } from '@/lib/i18n'
 import { ATTENTION_MAX_RATING } from '@/lib/reviews/format'
 import { supabaseBrowser } from '@/lib/supabase/client'
+import { cn } from '@/lib/utils'
+
+type BadgeKind = 'unread' | 'visits' | 'reviews' | 'social' | 'rewards'
+
+interface SubNavItem {
+  title: string
+  href: string
+  /** Optional path stored in `hidden` when business kind hides this sub-destination. */
+  hideKey?: string
+  ownerOnly?: boolean
+  badge?: BadgeKind
+}
 
 interface NavItem {
+  id: string
   title: string
   href: string
   icon: LucideIcon
-  /** A live count: unread WhatsApp messages, active floor visits, reviews that need attention, social posts that failed, or rewards that wait for the owner. */
-  badge?: 'unread' | 'visits' | 'reviews' | 'social' | 'rewards'
-  /** Only the owner and managers have the entry (the page and the database check it again). */
+  /** Additional route prefixes owned by this module (so the parent highlights and auto-expands). */
+  alsoMatches?: readonly string[]
+  badge?: BadgeKind
   managerOnly?: boolean
+  children?: readonly SubNavItem[]
 }
 
-const NAV: NavItem[] = [
-  { title: msg('Overview'), href: '/', icon: LayoutDashboardIcon },
-  { title: msg('Today'), href: '/today', icon: ListChecksIcon },
-  { title: msg('Analytics'), href: '/analytics', icon: BarChart3Icon },
-  { title: msg('Inbox'), href: '/inbox', icon: MessagesSquareIcon, badge: 'unread' },
-  { title: msg('Assistant'), href: '/assistant', icon: BotIcon },
-  { title: msg('Contacts'), href: '/contacts', icon: UsersIcon },
-  { title: msg('Visits'), href: '/visits', icon: ClipboardCheckIcon, badge: 'visits' },
-  { title: msg('End of day'), href: '/end-of-day', icon: CalculatorIcon },
-  { title: 'Owes', href: '/owes', icon: HandCoinsIcon },
-  { title: 'Expenses & profit', href: '/profit', icon: WalletIcon, managerOnly: true },
-  { title: msg('Appointments'), href: '/appointments', icon: CalendarDaysIcon },
-  { title: msg('Catalog'), href: '/catalog', icon: ShoppingBagIcon },
-  { title: msg('Orders'), href: '/orders', icon: PackageIcon },
-  { title: msg('Campaigns'), href: '/campaigns', icon: MegaphoneIcon },
-  { title: msg('Events'), href: '/events', icon: CalendarHeartIcon },
-  { title: msg('Rewards'), href: '/rewards', icon: GiftIcon, badge: 'rewards' },
-  { title: msg('Resellers'), href: '/resellers', icon: HandshakeIcon },
-  { title: msg('Reviews'), href: '/reviews', icon: StarIcon, badge: 'reviews' },
-  { title: msg('Social media'), href: '/social', icon: ImagesIcon, badge: 'social' },
-  { title: msg('Team'), href: '/team', icon: UserRoundCogIcon },
-  { title: msg('Activity'), href: '/activity', icon: HistoryIcon },
-  { title: msg('Plan & billing'), href: '/billing', icon: CreditCardIcon },
-  { title: msg('Settings'), href: '/settings', icon: SettingsIcon },
+interface NavGroup {
+  label: string
+  items: readonly NavItem[]
+}
+
+const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    label: msg('Daily work'),
+    items: [
+      {
+        id: 'today',
+        title: msg('Today'),
+        href: '/today',
+        icon: ListChecksIcon,
+        alsoMatches: ['/'],
+      },
+      {
+        id: 'sales',
+        title: msg('Sales & floor'),
+        href: '/visits',
+        icon: ClipboardCheckIcon,
+        badge: 'visits',
+        alsoMatches: ['/orders', '/owes'],
+        children: [
+          { title: msg('Floor & checkout'), href: '/visits' },
+          { title: msg('WhatsApp orders'), href: '/orders', hideKey: '/orders' },
+          { title: msg('Owes'), href: '/owes', hideKey: '/owes' },
+        ],
+      },
+      {
+        id: 'appointments',
+        title: msg('Appointments'),
+        href: '/appointments',
+        icon: CalendarDaysIcon,
+        children: [
+          { title: msg('Calendar'), href: '/appointments' },
+          { title: msg('Stylists'), href: '/appointments/stylists' },
+          { title: msg('Hours & rules'), href: '/appointments/availability' },
+        ],
+      },
+      {
+        id: 'inbox',
+        title: msg('Inbox'),
+        href: '/inbox',
+        icon: MessagesSquareIcon,
+        badge: 'unread',
+        alsoMatches: ['/assistant'],
+        children: [
+          { title: msg('Conversations'), href: '/inbox' },
+          { title: msg('AI Assistant'), href: '/assistant' },
+        ],
+      },
+    ],
+  },
+  {
+    label: msg('Customers & catalog'),
+    items: [
+      {
+        id: 'customers',
+        title: msg('Customers'),
+        href: '/contacts',
+        icon: UsersIcon,
+        badge: 'reviews',
+        alsoMatches: ['/reviews'],
+        children: [
+          { title: msg('All customers'), href: '/contacts' },
+          { title: msg('Smart groups'), href: '/contacts/groups' },
+          { title: msg('Birthdays'), href: '/contacts/birthdays' },
+          { title: msg('Tags'), href: '/contacts/tags' },
+          { title: msg('Reviews'), href: '/reviews', badge: 'reviews' },
+        ],
+      },
+      {
+        id: 'catalog',
+        title: msg('Catalog'),
+        href: '/catalog',
+        icon: ShoppingBagIcon,
+      },
+    ],
+  },
+  {
+    label: msg('Growth & social'),
+    items: [
+      {
+        id: 'social',
+        title: msg('Social studio'),
+        href: '/social',
+        icon: ImagesIcon,
+        badge: 'social',
+      },
+      {
+        id: 'growth',
+        title: msg('Campaigns & loyalty'),
+        href: '/campaigns',
+        icon: MegaphoneIcon,
+        badge: 'rewards',
+        alsoMatches: ['/rewards', '/events'],
+        children: [
+          { title: msg('Campaigns'), href: '/campaigns' },
+          { title: msg('Automations'), href: '/campaigns/automations' },
+          { title: msg('Rewards'), href: '/rewards', badge: 'rewards' },
+          { title: msg('Events'), href: '/events' },
+          { title: msg('Community'), href: '/campaigns/community' },
+          { title: msg('Templates'), href: '/campaigns/templates' },
+        ],
+      },
+    ],
+  },
+  {
+    label: msg('Finance & admin'),
+    items: [
+      {
+        id: 'finance',
+        title: msg('Finance & reports'),
+        href: '/end-of-day',
+        icon: WalletIcon,
+        managerOnly: true,
+        alsoMatches: ['/profit', '/resellers', '/analytics'],
+        children: [
+          { title: msg('End of day'), href: '/end-of-day' },
+          { title: msg('Expenses & profit'), href: '/profit' },
+          { title: msg('Resellers'), href: '/resellers', hideKey: '/resellers' },
+          { title: msg('Analytics & ROI'), href: '/analytics' },
+        ],
+      },
+      {
+        id: 'settings',
+        title: msg('Settings'),
+        href: '/settings',
+        icon: SettingsIcon,
+        alsoMatches: ['/team', '/activity', '/billing'],
+        children: [
+          { title: msg('Business & brand'), href: '/settings' },
+          { title: msg('Payments (MoMo)'), href: '/settings?tab=payments' },
+          { title: msg('Booking & check-in'), href: '/settings?tab=booking' },
+          { title: msg('Connections'), href: '/settings?tab=connection' },
+          { title: msg('Team'), href: '/team' },
+          { title: msg('Activity'), href: '/activity', ownerOnly: true },
+          { title: msg('Plan & data'), href: '/billing' },
+        ],
+      },
+    ],
+  },
 ]
 
 const NEW_COUNT =
@@ -92,24 +217,61 @@ const NEW_COUNT =
 const PROBLEM_COUNT =
   'bg-red-600 font-semibold text-white tabular-nums peer-hover/menu-button:text-white peer-data-active/menu-button:text-white'
 
-const isActive = (pathname: string | null, href: string) =>
-  pathname !== null && (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`))
+function matchesPrefix(pathname: string | null, prefix: string): boolean {
+  if (!pathname) return false
+  if (prefix === '/') return pathname === '/'
+  return pathname === prefix || pathname.startsWith(`${prefix}/`)
+}
 
-/** `manager`: the owner or a manager (they see the money entries, and approve the rewards that wait; staff are not shown the count). */
-export function AppSidebar({ business, user, admin, hidden = [], manager = false }: { business: React.ReactNode; user: React.ReactNode; admin: boolean; hidden?: string[]; manager?: boolean }) {
+function isModuleActive(pathname: string | null, item: NavItem): boolean {
+  if (matchesPrefix(pathname, item.href)) return true
+  return Boolean(item.alsoMatches?.some((p) => matchesPrefix(pathname, p)))
+}
+
+function isSubActive(pathname: string | null, tabParam: string | null, subHref: string, siblings: readonly SubNavItem[]): boolean {
+  if (!pathname) return false
+  const [subPath, subQuery] = subHref.split('?')
+  if (subQuery) {
+    const expectedTab = new URLSearchParams(subQuery).get('tab')
+    return pathname === subPath && tabParam === expectedTab
+  }
+  if (subPath === '/settings') {
+    return pathname === '/settings' && !tabParam
+  }
+  // Exact match wins over prefix when another sibling has a more specific sub-path (e.g. /appointments vs /appointments/stylists).
+  if (pathname === subPath) return true
+  if (pathname.startsWith(`${subPath}/`)) {
+    const moreSpecific = siblings.some((s) => s.href !== subHref && !s.href.includes('?') && pathname.startsWith(s.href) && s.href.length > subPath.length)
+    return !moreSpecific
+  }
+  return false
+}
+
+/** `manager`: the owner or a manager; `owner`: the business owner. */
+export function AppSidebar({
+  business,
+  user,
+  admin,
+  hidden = [],
+  manager = false,
+  owner = false,
+}: {
+  business: React.ReactNode
+  user: React.ReactNode
+  admin: boolean
+  hidden?: string[]
+  manager?: boolean
+  owner?: boolean
+}) {
   const { t } = useT()
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>{business}</SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            {/* The current path is request data on dynamic routes: highlight once it streams in. */}
-            <Suspense fallback={<NavMenu pathname={null} hidden={hidden} manager={manager} />}>
-              <CurrentNavMenu hidden={hidden} manager={manager} />
-            </Suspense>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {/* The current path & query are request data on dynamic routes: highlight once they stream in. */}
+        <Suspense fallback={<NavGroups pathname={null} tabParam={null} hidden={hidden} manager={manager} owner={owner} />}>
+          <CurrentNavGroups hidden={hidden} manager={manager} owner={owner} />
+        </Suspense>
         {admin ? (
           <SidebarGroup className="mt-auto">
             <SidebarGroupLabel>
@@ -125,6 +287,22 @@ export function AppSidebar({ business, user, admin, hidden = [], manager = false
                     </span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton tooltip={t('Plans & payments')} render={<Link href="/plans" />}>
+                    <WalletIcon />
+                    <span>
+                      <T>Plans & payments</T>
+                    </span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton tooltip={t('Meta app')} render={<Link href="/platform" />}>
+                    <SettingsIcon />
+                    <span>
+                      <T>Meta app</T>
+                    </span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -136,136 +314,172 @@ export function AppSidebar({ business, user, admin, hidden = [], manager = false
   )
 }
 
-function CurrentNavMenu({ hidden, manager }: { hidden: string[]; manager: boolean }) {
-  return <NavMenu pathname={usePathname()} hidden={hidden} manager={manager} />
+function CurrentNavGroups({ hidden, manager, owner }: { hidden: string[]; manager: boolean; owner: boolean }) {
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  return <NavGroups pathname={pathname} tabParam={searchParams.get('tab')} hidden={hidden} manager={manager} owner={owner} />
 }
 
-function NavMenu({ pathname, hidden, manager }: { pathname: string | null; hidden: string[]; manager: boolean }) {
+function NavGroups({
+  pathname,
+  tabParam,
+  hidden,
+  manager,
+  owner,
+}: {
+  pathname: string | null
+  tabParam: string | null
+  hidden: string[]
+  manager: boolean
+  owner: boolean
+}) {
   const { t } = useT()
+  const counts = useSidebarCounts(manager)
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
+
+  const badgeFor = (item: { badge?: BadgeKind }) => {
+    if (item.badge === 'unread' && counts.unread > 0) return { value: counts.unread, className: NEW_COUNT }
+    if (item.badge === 'visits' && counts.visits > 0) return { value: counts.visits, className: undefined }
+    if (item.badge === 'reviews' && counts.reviews > 0) return { value: counts.reviews, className: PROBLEM_COUNT }
+    if (item.badge === 'social' && counts.social > 0) return { value: counts.social, className: PROBLEM_COUNT }
+    if (item.badge === 'rewards' && manager && counts.rewards > 0) return { value: counts.rewards, className: PROBLEM_COUNT }
+    return null
+  }
+
   return (
-    <SidebarMenu>
-      {NAV.filter((item) => (!hidden.includes(item.href) && (manager || !item.managerOnly)) || isActive(pathname, item.href)).map((item) => (
-        <SidebarMenuItem key={item.href}>
-          <SidebarMenuButton isActive={isActive(pathname, item.href)} tooltip={t(item.title)} render={<Link href={item.href} />}>
-            <item.icon />
-            <span>{t(item.title)}</span>
-          </SidebarMenuButton>
-          {item.badge === 'unread' ? (
-            <UnreadBadge />
-          ) : item.badge === 'visits' ? (
-            <FloorVisitsBadge />
-          ) : item.badge === 'reviews' ? (
-            <AttentionBadge />
-          ) : item.badge === 'social' ? (
-            <FailedPostsBadge />
-          ) : item.badge === 'rewards' && manager ? (
-            <WaitingRewardsBadge />
-          ) : null}
-        </SidebarMenuItem>
-      ))}
-    </SidebarMenu>
+    <>
+      {NAV_GROUPS.map((group) => {
+        const visibleItems = group.items.filter(
+          (item) => (!hidden.includes(item.href) || isModuleActive(pathname, item)) && (!item.managerOnly || manager),
+        )
+        if (visibleItems.length === 0) return null
+
+        return (
+          <SidebarGroup key={group.label}>
+            <SidebarGroupLabel>{t(group.label)}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {visibleItems.map((item) => {
+                  const active = isModuleActive(pathname, item)
+                  const badge = badgeFor(item)
+                  const subItems = (item.children ?? []).filter(
+                    (sub) => (!sub.ownerOnly || owner) && (!sub.hideKey || !hidden.includes(sub.hideKey) || matchesPrefix(pathname, sub.hideKey)),
+                  )
+                  const hasSubMenu = subItems.length > 1
+                  const expanded = hasSubMenu && (toggled[item.id] ?? active)
+
+                  return (
+                    <SidebarMenuItem key={item.id}>
+                      <SidebarMenuButton
+                        isActive={active}
+                        tooltip={t(item.title)}
+                        render={<Link href={item.href} />}
+                        className={cn(hasSubMenu && badge && 'pr-14')}
+                      >
+                        <item.icon />
+                        <span>{t(item.title)}</span>
+                      </SidebarMenuButton>
+
+                      {badge ? (
+                        <SidebarMenuBadge className={cn(badge.className, hasSubMenu && 'right-7')}>
+                          {badge.value > 99 ? '99+' : badge.value}
+                        </SidebarMenuBadge>
+                      ) : null}
+
+                      {hasSubMenu ? (
+                        <SidebarMenuAction
+                          aria-label={expanded ? t('Collapse submenu') : t('Expand submenu')}
+                          aria-expanded={expanded}
+                          onClick={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            setToggled((prev) => ({ ...prev, [item.id]: !expanded }))
+                          }}
+                        >
+                          <ChevronRightIcon className={cn('transition-transform duration-150', expanded && 'rotate-90')} />
+                        </SidebarMenuAction>
+                      ) : null}
+
+                      {expanded ? (
+                        <SidebarMenuSub>
+                          {subItems.map((sub) => {
+                            const subActive = isSubActive(pathname, tabParam, sub.href, subItems)
+                            return (
+                              <SidebarMenuSubItem key={sub.href}>
+                                <SidebarMenuSubButton isActive={subActive} render={<Link href={sub.href} />}>
+                                  <span>{t(sub.title)}</span>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            )
+                          })}
+                        </SidebarMenuSub>
+                      ) : null}
+                    </SidebarMenuItem>
+                  )
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )
+      })}
+    </>
   )
 }
 
-/** A count read with `load`, reloaded (at most every 500 ms) when rows of `table` change. */
-function useLiveCount(channel: string, table: string, load: () => Promise<number | null>): number {
-  const [count, setCount] = useState(0)
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const loader = useRef(load)
+interface Counts {
+  unread: number
+  visits: number
+  reviews: number
+  social: number
+  rewards: number
+}
+
+/**
+ * Live sidebar counts for the business in this tab (RLS scopes every query to
+ * it): unread WhatsApp messages, clients on the floor right now, negative
+ * reviews still open, social posts that failed to publish, and referral rewards
+ * waiting for the owner or a manager.
+ */
+function useSidebarCounts(manager: boolean): Counts {
+  const [counts, setCounts] = useState<Counts>({ unread: 0, visits: 0, reviews: 0, social: 0, rewards: 0 })
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const load = useCallback(async () => {
+    const supabase = supabaseBrowser()
+    const [unread, visits, reviews, social, rewards] = await Promise.all([
+      supabase.rpc('inbox_unread_total'),
+      supabase.from('visits').select('id', { count: 'exact', head: true }).in('status', ['checked_in', 'in_progress']),
+      supabase.from('reviews').select('id', { count: 'exact', head: true }).lte('rating', ATTENTION_MAX_RATING).is('resolved_at', null),
+      supabase.from('social_posts').select('id', { count: 'exact', head: true }).eq('status', 'failed'),
+      manager ? supabase.from('reward_grants').select('id', { count: 'exact', head: true }).eq('status', 'pending') : Promise.resolve({ count: 0 }),
+    ])
+    setCounts({
+      unread: Number(unread.data ?? 0),
+      visits: visits.count ?? 0,
+      reviews: reviews.count ?? 0,
+      social: social.count ?? 0,
+      rewards: rewards.count ?? 0,
+    })
+  }, [manager])
+
+  const schedule = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => void load(), 400)
+  }, [load])
+
   useEffect(() => {
-    loader.current = load
-  })
-  const reload = useCallback(() => {
-    if (pending.current) return
-    pending.current = setTimeout(async () => {
-      pending.current = null
-      const value = await loader.current()
-      if (value !== null) setCount(value)
-    }, 500)
-  }, [])
-  useEffect(() => () => clearTimeout(pending.current ?? undefined), [])
-  useTableChanges(channel, { table, onChange: reload, onSubscribed: reload })
-  return count
-}
+    const first = setTimeout(() => void load(), 0)
+    return () => {
+      clearTimeout(first)
+      if (timer.current) clearTimeout(timer.current)
+    }
+  }, [load])
 
-/** Unread messages across threads that are not archived, kept current through Realtime. */
-function UnreadBadge() {
-  const { tn } = useT()
-  const count = useLiveCount('nav:unread', 'conversations', async () => {
-    const { data, error } = await supabaseBrowser().rpc('inbox_unread_total')
-    return error ? null : Number(data ?? 0)
-  })
-  if (count === 0) return null
-  return (
-    <SidebarMenuBadge className={NEW_COUNT} aria-label={tn(count, '{n} unread message', '{n} unread messages')}>
-      {count > 99 ? '99+' : count}
-    </SidebarMenuBadge>
-  )
-}
+  useTableChanges('nav:unread', { table: 'conversations', onChange: schedule, onSubscribed: schedule })
+  useTableChanges('nav:visits', { table: 'visits', onChange: schedule, onSubscribed: schedule })
+  useTableChanges('nav:reviews', { table: 'reviews', onChange: schedule, onSubscribed: schedule })
+  useTableChanges('nav:social', { table: 'social_posts', onChange: schedule, onSubscribed: schedule })
+  useTableChanges('nav:rewards', { table: 'reward_grants', onChange: schedule, onSubscribed: schedule })
 
-/** Clients currently checked in or in service on the floor. */
-function FloorVisitsBadge() {
-  const { tn } = useT()
-  const count = useLiveCount('nav:visits', 'visits', async () => {
-    const { count: found, error } = await supabaseBrowser()
-      .from('visits')
-      .select('id', { count: 'exact', head: true })
-      .in('status', ['checked_in', 'in_progress'])
-    return error ? null : (found ?? 0)
-  })
-  if (count === 0) return null
-  return (
-    <SidebarMenuBadge className={NEW_COUNT} aria-label={tn(count, '{n} visit on the floor', '{n} visits on the floor')}>
-      {count > 99 ? '99+' : count}
-    </SidebarMenuBadge>
-  )
-}
-
-/** Reviews of 3 stars or fewer that nobody has resolved yet. */
-function AttentionBadge() {
-  const { tn } = useT()
-  const count = useLiveCount('nav:reviews', 'reviews', async () => {
-    const { count: found, error } = await supabaseBrowser()
-      .from('reviews')
-      .select('id', { count: 'exact', head: true })
-      .lte('rating', ATTENTION_MAX_RATING)
-      .is('resolved_at', null)
-    return error ? null : (found ?? 0)
-  })
-  if (count === 0) return null
-  return (
-    <SidebarMenuBadge className={PROBLEM_COUNT} aria-label={tn(count, '{n} review needs attention', '{n} reviews need attention')}>
-      {count > 99 ? '99+' : count}
-    </SidebarMenuBadge>
-  )
-}
-
-/** Rewards earned with friends that wait for the owner or a manager to approve them. */
-function WaitingRewardsBadge() {
-  const { t } = useT()
-  const count = useLiveCount('nav:rewards', 'reward_grants', async () => {
-    const { count: found, error } = await supabaseBrowser().from('reward_grants').select('id', { count: 'exact', head: true }).eq('status', 'pending')
-    return error ? null : (found ?? 0)
-  })
-  if (count === 0) return null
-  return (
-    <SidebarMenuBadge className={NEW_COUNT} aria-label={t('{n} to approve', { n: count })}>
-      {count > 99 ? '99+' : count}
-    </SidebarMenuBadge>
-  )
-}
-
-/** Social posts that failed to publish and wait for someone to retry or edit them. */
-function FailedPostsBadge() {
-  const { tn } = useT()
-  const count = useLiveCount('nav:social', 'social_posts', async () => {
-    const { count: found, error } = await supabaseBrowser().from('social_posts').select('id', { count: 'exact', head: true }).eq('status', 'failed')
-    return error ? null : (found ?? 0)
-  })
-  if (count === 0) return null
-  return (
-    <SidebarMenuBadge className={PROBLEM_COUNT} aria-label={tn(count, '{n} failed post', '{n} failed posts')}>
-      {count > 99 ? '99+' : count}
-    </SidebarMenuBadge>
-  )
+  return counts
 }

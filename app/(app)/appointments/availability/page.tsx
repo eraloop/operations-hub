@@ -127,7 +127,7 @@ async function Availability() {
       <Card>
         <CardHeader>
           <CardTitle><T>Online deposits</T></CardTitle>
-          <CardDescription><T>Fewer no-shows: a deposit paid to your own Fapshi account holds the booking.</T></CardDescription>
+          <CardDescription><T>Fewer no-shows: a deposit paid to your own Fapshi account holds the booking. The same account is managed under Settings → Payments (MoMo).</T></CardDescription>
         </CardHeader>
         <CardContent>
           <DepositSettings
@@ -153,7 +153,7 @@ async function Availability() {
             }}
             depositsOnline={depositSettingsRes.data?.deposits_online ?? false}
             waitlistEnabled={depositSettingsRes.data?.waitlist_enabled ?? false}
-            canEdit={isManager(user.role)}
+            editable={isManager(user.role)}
           />
         </CardContent>
       </Card>

@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
+import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
-import { SectionTabs } from '@/components/section-tabs'
-import { APPOINTMENT_TABS } from '@/lib/section-tabs'
+import { SALES_TABS } from '@/lib/section-tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
 import { localTime } from '@/lib/appointments/calendar'
@@ -32,10 +32,10 @@ export default function VisitsPage({ searchParams }: PageProps<'/visits'>) {
     <>
       <PageHeader
         translated
-        title="Visits & floor queue"
-        description="Arriving clients, ongoing services, checkout and completed visits."
+        title="Sales & floor"
+        description="Arriving clients, ongoing services, checkout and completed sales."
       />
-      <SectionTabs label={msg('Appointments & visits')} tabs={APPOINTMENT_TABS} active="/visits" />
+      <KindAwareSectionTabs label={msg('Sales & floor')} tabs={SALES_TABS} active="/visits" />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <VisitsContent searchParams={searchParams} />

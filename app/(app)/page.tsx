@@ -3,6 +3,7 @@ import {
   CheckCircle2Icon,
   CircleAlertIcon,
   CircleDashedIcon,
+  ClipboardCheckIcon,
   ImagesIcon,
   MegaphoneIcon,
   MessagesSquareIcon,
@@ -18,6 +19,7 @@ import { BookingLinkCard } from '@/components/booking-link-card'
 import { BusinessKindPrompt } from '@/components/business-kind-prompt'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { RealtimeRefresh } from '@/components/realtime-refresh'
+import { SectionTabs } from '@/components/section-tabs'
 import { Stars } from '@/components/stars'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -38,6 +40,8 @@ import { renderTime } from '@/lib/server/clock'
 import { requestOrigin } from '@/lib/server/origin'
 import { getBusinessKind } from '@/lib/data/business-kind'
 import { bookingsMatter } from '@/lib/business/kind'
+import { msg } from '@/lib/i18n'
+import { TODAY_TABS } from '@/lib/section-tabs'
 import { SOCIAL_COLUMNS, toSocialConnection } from '@/lib/social/connection'
 import { createSupabaseServerClient, type ServerClient } from '@/lib/supabase/server'
 import { formatDateTime, zonedLocalToUtc } from '@/lib/time'
@@ -49,7 +53,8 @@ export const metadata: Metadata = { title: 'Overview' }
 export default function OverviewPage() {
   return (
     <>
-      <PageHeader title="Overview" description="Today at a glance: bookings, messages, what’s scheduled and how customers rate you." />
+      <PageHeader title="Overview" description="Today at a glance: sales, bookings, messages, what’s scheduled and how customers rate you." />
+      <SectionTabs label={msg('Today')} tabs={TODAY_TABS} active="/" />
       <PageBody>
         <RealtimeRefresh table="appointments" delayMs={3000} />
         <RealtimeRefresh table="conversations" delayMs={3000} />
@@ -256,7 +261,8 @@ async function Overview() {
   const dayStart = zonedLocalToUtc(`${today}T00:00`, timeZone)!
   const dayEnd = zonedLocalToUtc(`${addDays(today, 1)}T00:00`, timeZone)!
 
-  const [todays, requests, unreadTotal, unreadThreads, unreadCount, upcoming, reviewSummary, latestReviews] = await Promise.all([
+  const [kind, todays, requests, unreadTotal, unreadThreads, unreadCount, upcoming, reviewSummary, latestReviews, floorCount, completedTodayCount, openOrders] = await Promise.all([
+    getBusinessKind(supabase),
     appointmentsInRange(supabase, dayStart, dayEnd),
     supabase.from('appointments').select('id', { count: 'exact', head: true }).eq('status', 'pending').gt('start_time', new Date(now).toISOString()),
     supabase.rpc('inbox_unread_total'),
@@ -265,9 +271,16 @@ async function Overview() {
     upcomingWork(supabase),
     getReviewSummary(supabase, new Date(now - 30 * DAY_MS)),
     recentReviews(supabase, { limit: 3 }),
+    supabase.from('visits').select('id', { count: 'exact', head: true }).in('status', ['checked_in', 'in_progress']),
+    supabase.from('visits').select('id', { count: 'exact', head: true }).eq('status', 'completed').gte('completed_at', dayStart.toISOString()).lt('completed_at', dayEnd.toISOString()),
+    supabase.from('shop_orders').select('id, item_name, quantity, customer_name, status').in('status', ['asked', 'quoted', 'paid']).order('created_at', { ascending: false }).limit(6),
   ])
 
   const appointments = todays.filter((a) => a.status !== 'cancelled')
+  const showBookings = bookingsMatter(kind, appointments.length > 0 || (requests.count ?? 0) > 0)
+  const onFloor = floorCount.count ?? 0
+  const salesToday = completedTodayCount.count ?? 0
+  const activeOrders = openOrders.data ?? []
   const next = appointments.find((a) => ACTIVE.has(a.status) && Date.parse(a.start_time) > now)
   const pendingRequests = requests.count ?? 0
   const unread = Number(unreadTotal.data ?? 0)
@@ -278,20 +291,31 @@ async function Overview() {
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          href="/appointments?view=day"
-          icon={CalendarDaysIcon}
-          label="Today’s appointments"
-          value={appointments.length}
-          detail={
-            next
-              ? `Next at ${time(next.start_time)} · ${next.display_name}`
-              : appointments.length
-                ? 'No more today'
-                : 'Nothing booked today'
-          }
-          note={pendingRequests ? `${pendingRequests} booking request${pendingRequests === 1 ? '' : 's'} to confirm` : null}
-        />
+        {showBookings ? (
+          <StatCard
+            href="/appointments?view=day"
+            icon={CalendarDaysIcon}
+            label="Today’s appointments"
+            value={appointments.length}
+            detail={
+              next
+                ? `Next at ${time(next.start_time)} · ${next.display_name}`
+                : appointments.length
+                  ? 'No more today'
+                  : 'Nothing booked today'
+            }
+            note={pendingRequests ? `${pendingRequests} booking request${pendingRequests === 1 ? '' : 's'} to confirm` : null}
+          />
+        ) : (
+          <StatCard
+            href="/visits"
+            icon={ClipboardCheckIcon}
+            label="Today’s sales & floor"
+            value={salesToday}
+            detail={onFloor > 0 ? `${onFloor} customer${onFloor === 1 ? '' : 's'} on the floor now` : salesToday > 0 ? 'Completed sales today' : 'No sales recorded yet today'}
+            note={activeOrders.length > 0 ? `${activeOrders.length} open WhatsApp order${activeOrders.length === 1 ? '' : 's'}` : null}
+          />
+        )}
         <StatCard
           href="/inbox"
           icon={MessagesSquareIcon}
@@ -317,41 +341,75 @@ async function Overview() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Today’s appointments</CardTitle>
-            <CardDescription>{longDay(today)}</CardDescription>
-            <CardAction>
-              <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/appointments?view=day" />}>
-                Calendar
-              </Button>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            {appointments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No appointments today.</p>
-            ) : (
-              <ul className="flex flex-col divide-y">
-                {appointments.map((appointment) => (
-                  <li key={appointment.id} className="flex items-center gap-3 py-2 text-sm first:pt-0 last:pb-0">
-                    <span className="w-24 shrink-0 tabular-nums text-muted-foreground">
-                      {time(appointment.start_time)}–{time(appointment.end_time)}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">
-                      <Link href={`/contacts/${appointment.contact_id}`} className="font-medium hover:underline">
-                        {appointment.display_name}
-                      </Link>
-                      {appointment.service_name ? <span className="text-muted-foreground"> · {appointment.service_name}</span> : null}
-                    </span>
-                    <Badge variant="outline" className={cn('shrink-0', STATUS_STYLES[appointment.status])}>
-                      {STATUS_LABELS[appointment.status]}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+        {showBookings ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Today’s appointments</CardTitle>
+              <CardDescription>{longDay(today)}</CardDescription>
+              <CardAction>
+                <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/appointments?view=day" />}>
+                  Calendar
+                </Button>
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              {appointments.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No appointments today.</p>
+              ) : (
+                <ul className="flex flex-col divide-y">
+                  {appointments.map((appointment) => (
+                    <li key={appointment.id} className="flex items-center gap-3 py-2 text-sm first:pt-0 last:pb-0">
+                      <span className="w-24 shrink-0 tabular-nums text-muted-foreground">
+                        {time(appointment.start_time)}–{time(appointment.end_time)}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">
+                        <Link href={`/contacts/${appointment.contact_id}`} className="font-medium hover:underline">
+                          {appointment.display_name}
+                        </Link>
+                        {appointment.service_name ? <span className="text-muted-foreground"> · {appointment.service_name}</span> : null}
+                      </span>
+                      <Badge variant="outline" className={cn('shrink-0', STATUS_STYLES[appointment.status])}>
+                        {STATUS_LABELS[appointment.status]}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle>Open WhatsApp orders</CardTitle>
+              <CardDescription>{activeOrders.length ? `${activeOrders.length} active enquiry or order` : 'Enquiries from product links'}</CardDescription>
+              <CardAction>
+                <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/orders" />}>
+                  Orders
+                </Button>
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              {activeOrders.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No open WhatsApp orders right now.</p>
+              ) : (
+                <ul className="flex flex-col divide-y">
+                  {activeOrders.map((order) => (
+                    <li key={order.id} className="flex items-center justify-between gap-3 py-2 text-sm first:pt-0 last:pb-0">
+                      <span className="min-w-0 truncate">
+                        <span className="font-medium">{order.item_name}</span>
+                        {order.quantity > 1 ? <span className="text-muted-foreground"> × {order.quantity}</span> : null}
+                        {order.customer_name ? <span className="text-muted-foreground"> · {order.customer_name}</span> : null}
+                      </span>
+                      <Badge variant="outline" className="shrink-0 capitalize">
+                        {order.status.replace('_', ' ')}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>

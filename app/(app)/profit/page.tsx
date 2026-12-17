@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
+import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,9 @@ import { requireStaff } from '@/lib/auth'
 import { getBusinessTimeZone } from '@/lib/data/campaigns'
 import { loadExpenses, loadProfitMonth } from '@/lib/data/profit'
 import { defaultDay, monthName, monthParam } from '@/lib/profit/format'
+import { msg } from '@/lib/i18n'
 import { isManager } from '@/lib/roles'
+import { FINANCE_TABS } from '@/lib/section-tabs'
 import { renderTime } from '@/lib/server/clock'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -25,6 +28,7 @@ export default function ProfitPage({ searchParams }: PageProps<'/profit'>) {
   return (
     <>
       <PageHeader title="Expenses & profit" description="Write down what you spend, and see whether the business made money." />
+      <KindAwareSectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/profit" />
       <PageBody className="max-w-3xl">
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <ProfitContent searchParams={searchParams} />

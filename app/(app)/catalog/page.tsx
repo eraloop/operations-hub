@@ -1,13 +1,16 @@
+import { Settings2Icon } from 'lucide-react'
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { requireStaff } from '@/lib/auth'
 import { listSuggestions } from '@/lib/data/aftercare'
-import { getCheckinSettings, listCatalog } from '@/lib/data/catalog'
+import { listCatalog } from '@/lib/data/catalog'
 import { listPackageOffers } from '@/lib/data/packages'
 import { getBusinessKind } from '@/lib/data/business-kind'
 import { starterCatalog, startersFor } from '@/lib/business/starter'
@@ -18,11 +21,9 @@ import { listWanted, wantedTemplateState, type WantedTemplateState } from '@/lib
 import { localTime } from '@/lib/appointments/calendar'
 import { getBusinessTimeZone } from '@/lib/data/campaigns'
 import { renderTime } from '@/lib/server/clock'
-import { requestOrigin } from '@/lib/server/origin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { CatalogManager } from './_components/catalog-manager'
-import { CheckinSettingsCard } from './_components/checkin-settings-card'
 import { PriceListDialog } from './_components/price-list-dialog'
 import { StarterCatalogCard } from './_components/starter-catalog-card'
 import { PackagesManager } from './_components/packages-manager'
@@ -45,8 +46,14 @@ export default function CatalogPage() {
     <>
       <PageHeader
         translated
-        title="Catalog & check-in form"
-        description="Your services and products with photos and descriptions, prepaid packages, and the intake form clients fill when they arrive."
+        title="Catalog"
+        description="Your services and products with photos and descriptions, tracked units, and prepaid packages."
+        actions={
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/settings?tab=booking" />}>
+            <Settings2Icon />
+            <T>Check-in form</T>
+          </Button>
+        }
       />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
@@ -62,10 +69,8 @@ async function CatalogContent() {
   const words = await getT()
   const isOwner = isManager(user.role)
   const supabase = await createSupabaseServerClient()
-  const [catalog, checkin, origin, packages, suggestions, timeZone, kind, language] = await Promise.all([
+  const [catalog, packages, suggestions, timeZone, kind, language] = await Promise.all([
     listCatalog(supabase, { includeArchived: true }),
-    getCheckinSettings(supabase),
-    requestOrigin(),
     listPackageOffers(supabase),
     listSuggestions(supabase),
     getBusinessTimeZone(supabase),
@@ -109,7 +114,6 @@ async function CatalogContent() {
         <TabsTrigger value="catalog"><T>{'Services & products'}</T></TabsTrigger>
         {showUnits ? <TabsTrigger value="units"><T>Units</T></TabsTrigger> : null}
         {showPackages ? <TabsTrigger value="packages"><T>Packages</T></TabsTrigger> : null}
-        <TabsTrigger value="checkin"><T>Client check-in form</T></TabsTrigger>
       </TabsList>
 
       {!isOwner ? (
@@ -158,10 +162,6 @@ async function CatalogContent() {
           <PackagesManager packages={packages} categories={catalog.categories} items={catalog.items} canEdit={isOwner} />
         </TabsContent>
       ) : null}
-
-      <TabsContent keepMounted value="checkin">
-        <CheckinSettingsCard initial={checkin} origin={origin} disabled={!isOwner} />
-      </TabsContent>
     </Tabs>
   )
 }

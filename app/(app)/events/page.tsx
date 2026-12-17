@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SectionTabs } from '@/components/section-tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
 import { listEvents } from '@/lib/data/events'
@@ -10,7 +11,9 @@ import { requestOrigin } from '@/lib/server/origin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { EventsManager } from './_components/events-manager'
+import { msg } from '@/lib/i18n'
 import { isManager } from '@/lib/roles'
+import { GROWTH_TABS } from '@/lib/section-tabs'
 
 export const metadata: Metadata = { title: 'Events' }
 
@@ -22,6 +25,7 @@ export default function EventsPage() {
         title="Events"
         description="Events and webinars you announce: people sign up on a page in your customers' app, you tick who came. A friend who comes to an event can count for the customer who brought them."
       />
+      <SectionTabs label={msg('Campaigns & loyalty')} tabs={GROWTH_TABS} active="/events" />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <EventsContent />

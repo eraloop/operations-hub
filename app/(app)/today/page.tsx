@@ -4,6 +4,7 @@ import { Suspense } from 'react'
 import { BusinessKindPrompt } from '@/components/business-kind-prompt'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { RealtimeRefresh } from '@/components/realtime-refresh'
+import { SectionTabs } from '@/components/section-tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
 import { localTime } from '@/lib/appointments/calendar'
@@ -19,6 +20,8 @@ import { loadSendList } from '@/lib/data/sendlist'
 import { bookingsMatter } from '@/lib/business/kind'
 import { messageContext, sendTotal } from '@/lib/sendlist/format'
 import { isManager } from '@/lib/roles'
+import { TODAY_TABS } from '@/lib/section-tabs'
+import { msg } from '@/lib/i18n'
 import { parsePostToday, postsAsking } from '@/lib/social/kit'
 
 import { PostTodayCard, PostTodayUnavailable } from './_components/post-today'
@@ -34,6 +37,7 @@ export default function TodayPage() {
   return (
     <>
       <PageHeader translated title="Today" description="What needs you now: who to answer, who to confirm, who to win back. One tap each." />
+      <SectionTabs label={msg('Today')} tabs={TODAY_TABS} active="/today" />
       <PageBody>
         <RealtimeRefresh table="conversations" delayMs={3000} />
         <RealtimeRefresh table="appointments" delayMs={3000} />

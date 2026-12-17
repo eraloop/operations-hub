@@ -1,10 +1,11 @@
-import { CakeIcon, DownloadIcon, SmartphoneIcon, SparklesIcon, TagsIcon, UploadIcon, UsersIcon } from 'lucide-react'
+import { DownloadIcon, SmartphoneIcon, UploadIcon, UsersIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { CustomerBadges } from '@/components/customer-badges'
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SectionTabs } from '@/components/section-tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -33,8 +34,10 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { NewContactDialog } from './_components/contact-dialogs'
 import { PhoneImportDialog } from './_components/phone-import-dialog'
 import { T } from '@/components/lang-provider'
+import { msg } from '@/lib/i18n'
 import { getT } from '@/lib/i18n/server'
 import { isGroupKey } from '@/lib/customers/insights'
+import { CUSTOMER_TABS } from '@/lib/section-tabs'
 
 export const metadata: Metadata = { title: 'Contacts' }
 
@@ -43,16 +46,10 @@ export default function ContactsPage({ searchParams }: PageProps<'/contacts'>) {
     <>
       <PageHeader
         translated
-        title="Contacts"
-        description="Your clients, segments and marketing consent."
+        title="Customers"
+        description="Your clients, segments, reviews and marketing consent."
         actions={
           <>
-            <Button variant="outline" nativeButton={false} render={<Link href="/contacts/groups" />}>
-              <SparklesIcon /><T>Smart groups</T></Button>
-            <Button variant="outline" nativeButton={false} render={<Link href="/contacts/birthdays" />}>
-              <CakeIcon /><T>Birthdays</T></Button>
-            <Button variant="outline" nativeButton={false} render={<Link href="/contacts/tags" />}>
-              <TagsIcon /><T>Tags</T></Button>
             <Suspense
               fallback={
                 <Button variant="outline" disabled>
@@ -77,6 +74,7 @@ export default function ContactsPage({ searchParams }: PageProps<'/contacts'>) {
           </>
         }
       />
+      <SectionTabs label={msg('Customers')} tabs={CUSTOMER_TABS} active="/contacts" />
       <PageBody>
         <Suspense fallback={<TableSkeleton />}>
           <ContactsTable searchParams={searchParams} />

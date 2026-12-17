@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
+import { KindAwareSectionTabs } from '@/components/kind-section-tabs'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -11,7 +12,9 @@ import { loadDay, loadDays, loadUnlinkedPayments } from '@/lib/data/dayclose'
 import { getTeam } from '@/lib/data/platform'
 import { loadDrawer } from '@/lib/data/profit'
 import { dayParam } from '@/lib/dayclose/format'
+import { msg } from '@/lib/i18n'
 import { isManager } from '@/lib/roles'
+import { FINANCE_TABS } from '@/lib/section-tabs'
 import { renderTime } from '@/lib/server/clock'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -28,6 +31,7 @@ export default function EndOfDayPage({ searchParams }: PageProps<'/end-of-day'>)
         title="End of day"
         description="Count the drawer and your Mobile Money at the end of the day, and see whether they match what the visits and packages say. Every count is kept."
       />
+      <KindAwareSectionTabs label={msg('Finance & reports')} tabs={FINANCE_TABS} active="/end-of-day" />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <EndOfDayContent searchParams={searchParams} />

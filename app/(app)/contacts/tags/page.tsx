@@ -1,10 +1,11 @@
-import { ArrowLeftIcon, TagsIcon } from 'lucide-react'
+import { TagsIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
+import { T } from '@/components/lang-provider'
 import { PageBody, PageHeader } from '@/components/page-header'
-import { Button } from '@/components/ui/button'
+import { SectionTabs } from '@/components/section-tabs'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -13,7 +14,8 @@ import { getTagCounts } from '@/lib/data/contacts'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { TagActions } from './tag-actions'
-import { T } from '@/components/lang-provider'
+import { msg } from '@/lib/i18n'
+import { CUSTOMER_TABS } from '@/lib/section-tabs'
 
 export const metadata: Metadata = { title: 'Tags' }
 
@@ -24,11 +26,8 @@ export default function TagsPage() {
         translated
         title="Tags"
         description="Segments used to target campaigns. Renaming onto an existing tag merges the two."
-        actions={
-          <Button variant="ghost" nativeButton={false} render={<Link href="/contacts" />}>
-            <ArrowLeftIcon /><T>Contacts</T></Button>
-        }
       />
+      <SectionTabs label={msg('Customers')} tabs={CUSTOMER_TABS} active="/contacts/tags" />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-64 w-full max-w-2xl" />}>
           <TagsTable />

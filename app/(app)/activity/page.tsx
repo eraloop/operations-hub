@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SettingsSectionTabs } from '@/components/settings-section-tabs'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,7 @@ export default function ActivityPage({ searchParams }: PageProps<'/activity'>) {
   return (
     <>
       <PageHeader title="Activity" description="Who changed what in your business, newest first: prices, rewards, events, settings, the team, customers, cancelled visits. Kept for 180 days, and only you can see it." />
+      <SettingsSectionTabs active="/activity" />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <ActivityContent searchParams={searchParams} />

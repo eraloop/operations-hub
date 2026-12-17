@@ -1,9 +1,10 @@
-import { ArrowLeftIcon, CakeIcon, ChevronLeftIcon, ChevronRightIcon, HeartIcon } from 'lucide-react'
+import { CakeIcon, ChevronLeftIcon, ChevronRightIcon, HeartIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SectionTabs } from '@/components/section-tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,7 +13,8 @@ import { requireStaff } from '@/lib/auth'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { T } from '@/components/lang-provider'
 import { getT } from '@/lib/i18n/server'
-import { localeOf } from '@/lib/i18n'
+import { localeOf, msg } from '@/lib/i18n'
+import { CUSTOMER_TABS } from '@/lib/section-tabs'
 
 export const metadata: Metadata = { title: 'Birthdays' }
 
@@ -23,11 +25,8 @@ export default function BirthdaysPage({ searchParams }: PageProps<'/contacts/bir
         translated
         title="Birthdays & special dates"
         description="Who is celebrating each month. Birthday and special-date routines message opted-in contacts automatically."
-        actions={
-          <Button variant="ghost" nativeButton={false} render={<Link href="/contacts" />}>
-            <ArrowLeftIcon /><T>Contacts</T></Button>
-        }
       />
+      <SectionTabs label={msg('Customers')} tabs={CUSTOMER_TABS} active="/contacts/birthdays" />
       <PageBody>
         <Suspense fallback={<Skeleton className="h-96 w-full max-w-3xl" />}>
           <MonthView searchParams={searchParams} />

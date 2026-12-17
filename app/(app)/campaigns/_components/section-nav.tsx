@@ -1,35 +1,12 @@
-import Link from 'next/link'
-
+import { SectionTabs } from '@/components/section-tabs'
 import { Badge } from '@/components/ui/badge'
 import { CAMPAIGN_STATUS, type CampaignStatus } from '@/lib/campaigns/format'
-import { cn } from '@/lib/utils'
+import { msg } from '@/lib/i18n'
+import { GROWTH_TABS } from '@/lib/section-tabs'
 
-const SECTIONS = [
-  { href: '/campaigns', label: 'Campaigns' },
-  { href: '/campaigns/automations', label: 'Automations' },
-  { href: '/campaigns/community', label: 'Community' },
-  { href: '/campaigns/templates', label: 'Templates' },
-] as const
-
-/** Tabs between the parts of Campaigns & Automations (links, so each part has its own URL). */
-export function SectionNav({ active }: { active: (typeof SECTIONS)[number]['href'] }) {
-  return (
-    <nav aria-label="Campaigns and automations" className="flex gap-1 border-b bg-card px-4 md:px-6">
-      {SECTIONS.map((section) => (
-        <Link
-          key={section.href}
-          href={section.href}
-          aria-current={section.href === active ? 'page' : undefined}
-          className={cn(
-            '-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors',
-            section.href === active ? 'border-highlight text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-          )}
-        >
-          {section.label}
-        </Link>
-      ))}
-    </nav>
-  )
+/** Shared sub-navigation across Campaigns, Automations, Rewards, Events, Community, and Templates. */
+export function SectionNav({ active }: { active: string }) {
+  return <SectionTabs label={msg('Campaigns & loyalty')} tabs={GROWTH_TABS} active={active} />
 }
 
 const TONES = {

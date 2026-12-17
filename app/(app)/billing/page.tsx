@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
+import { SettingsSectionTabs } from '@/components/settings-section-tabs'
 import { PlanUsage } from '@/components/plan-usage'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -29,6 +30,8 @@ import { renderTime } from '@/lib/server/clock'
 import { createSessionClient } from '@/lib/supabase/session'
 
 import { PayButton } from './_components/pay-button'
+import { ExportRecordsCard } from '../settings/_components/export-records-card'
+import { isManager } from '@/lib/roles'
 
 export const metadata: Metadata = { title: 'Plan & billing' }
 
@@ -36,6 +39,7 @@ export default function BillingPage() {
   return (
     <>
       <PageHeader title="Plan & billing" description="What your plan allows, and paying for more with Mobile Money or Orange Money." />
+      <SettingsSectionTabs active="/billing" />
       <PageBody className="max-w-5xl">
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <BillingContent />
@@ -216,6 +220,7 @@ async function BillingContent() {
           </CardContent>
         </Card>
       ) : null}
+      {isManager(user.role) ? <ExportRecordsCard businessId={user.business.id} /> : null}
     </>
   )
 }
