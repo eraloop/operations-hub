@@ -43,8 +43,7 @@ begin
       ('public', 'packages', 'Owners can manage packages', 'Owners and managers can manage packages'),
       ('public', 'product_units', 'Owners can delete units not sold', 'Owners and managers can delete units not sold'),
       ('public', 'reviews', 'Owners can delete reviews', 'Owners and managers can delete reviews'),
-      ('public', 'reward_rules', 'Owners write the reward rules', 'Owners and managers write the reward rules'),
-      ('storage', 'objects', 'Owners and the platform''s admins manage a business''s look files', 'Owners, managers and admins manage look files')
+      ('public', 'reward_rules', 'Owners write the reward rules', 'Owners and managers write the reward rules')
     ) as t (schema_name, table_name, policy_name, new_name)
   loop
     select p.qual, p.with_check into v_found
@@ -67,6 +66,22 @@ begin
     execute format('alter policy %I on %I.%I rename to %I', v_policy.policy_name, v_policy.schema_name, v_policy.table_name, v_policy.new_name);
   end loop;
 end $$;
+
+-- On hosted Supabase, storage.objects is owned by supabase_storage_admin: postgres can drop and create policies on it,
+-- but cannot rename one with ALTER POLICY ... RENAME TO.
+drop policy if exists "Owners and the platform's admins manage a business's look files" on storage.objects;
+create policy "Owners, managers and admins manage look files"
+  on storage.objects for all to authenticated
+  using (
+    bucket_id = 'branding'
+    and ((storage.foldername(name))[1] = any ((select private.managed_business_ids())::text[]) or (select private.is_platform_admin()))
+  )
+  with check (
+    bucket_id = 'branding'
+    and ((storage.foldername(name))[1] = any ((select private.managed_business_ids())::text[]) or (select private.is_platform_admin()))
+    -- Names are plain: no "." or ".." steps that a backup or a path join could read as somewhere else.
+    and name !~ '(^|/)\.{1,2}(/|$)'
+  );
 
 -- Functions that check who is asking: the same function as now with "owner" read as "owner or manager". (Each is looked up by its signature, taken as it
 -- stands, and the migration stops if one is missing or does not name the owner: nothing is half done.)
