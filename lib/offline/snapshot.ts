@@ -43,3 +43,4 @@ export function clearStaffOfflineCaches(): void {
     navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_STAFF_CACHE' })
   }
 }
+

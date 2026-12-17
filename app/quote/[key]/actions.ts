@@ -46,3 +46,4 @@ export async function payQuoteAction(key: string): Promise<ActionResult<{ link: 
   }
   return ok(undefined, { link: res.payment.link, page: `/pay/${res.payment.id}` })
 }
+

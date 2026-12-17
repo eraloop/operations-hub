@@ -42,3 +42,4 @@ export function PayQuoteButton({ quoteKey, language, amountLabel }: { quoteKey: 
     </div>
   )
 }
+

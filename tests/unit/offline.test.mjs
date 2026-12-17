@@ -24,3 +24,4 @@ describe('light offline mode helpers', () => {
     assert.equal(formatSnapshotAge(now - 2 * 86_400_000, now), '2 days ago')
   })
 })
+
