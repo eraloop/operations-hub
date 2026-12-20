@@ -4,9 +4,8 @@ import type { Dict } from '@/lib/i18n'
 export const shell: Dict = {
   // the menu
   'Daily work': 'Travail du jour',
-  'Customers & catalog': 'Clients et catalogue',
-  'Growth & social': 'Croissance et réseaux',
-  'Finance & admin': 'Finances et administration',
+  More: 'Plus',
+  'Sales & bookings': 'Ventes et rendez-vous',
   'Action queue': 'À faire',
   'Sales & floor': 'Ventes et salle',
   Orders: 'Commandes',

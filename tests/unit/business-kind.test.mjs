@@ -6,7 +6,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { BusinessKindCard } from '@/components/business-kind-card'
-import { BUSINESS_KINDS, bookingsMatter, KIND_LABELS, MENU_NOT_NEEDED, readKind, TABS_NOT_NEEDED, takesAppointments } from '@/lib/business/kind'
+import { BACK_OFFICE_MENU, BUSINESS_KINDS, bookingsMatter, KIND_LABELS, MENU_NOT_NEEDED, readKind, TABS_NOT_NEEDED, takesAppointments } from '@/lib/business/kind'
 import { missingFromCatalog, sameName, starterCatalog, startersFor } from '@/lib/business/starter'
 
 import { reset, state } from '../mocks/state.mjs'
@@ -193,6 +193,23 @@ describe('the owner’s actions', () => {
     assert.equal((await settingsActions.saveBusinessKind('shop')).ok, false)
     assert.equal(state.calls.filter((c) => c.action === 'update').length, 0)
   })
+
+  test('the back office switch: on or off; the owner or a manager, not the team', async () => {
+    state.tables.business_settings = () => ({ data: [{ business_id: BIZ }], error: null })
+    const shown = await settingsActions.saveBackOffice(true)
+    assert.equal(shown.ok, true)
+    assert.match(shown.message, /in the menu/)
+    assert.match((await settingsActions.saveBackOffice(false)).message, /until you use it/)
+    const written = state.calls.filter((c) => c.table === 'business_settings' && c.action === 'update').map((c) => c.values)
+    assert.deepEqual(written, [{ back_office_shown: true }, { back_office_shown: false }])
+    assert.equal((await settingsActions.saveBackOffice('yes')).ok, false)
+    state.calls.length = 0
+    authState.role = 'manager'
+    assert.equal((await settingsActions.saveBackOffice(true)).ok, true)
+    authState.role = 'staff'
+    assert.equal((await settingsActions.saveBackOffice(true)).ok, false)
+    assert.equal(state.calls.filter((c) => c.action === 'update').length, 1, 'only the manager wrote')
+  })
 })
 
 describe('the menu', () => {
@@ -240,6 +257,52 @@ describe('the menu', () => {
   })
 })
 
+describe('the back office in the menu', () => {
+  let data
+  before(async () => {
+    data = await import('@/lib/data/business-kind')
+  })
+  beforeEach(() => reset())
+  const client = async () => (await import('../mocks/state.mjs')).client
+
+  test('end of day, expenses and profit, resellers and stylists, for every kind', () => {
+    assert.deepEqual([...BACK_OFFICE_MENU], ['/end-of-day', '/profit', '/resellers', '/appointments/stylists'])
+  })
+
+  test('off: each entry stays out until it is used; on: nothing is left out', async () => {
+    state.tables.business_settings = () => ({ data: [{ back_office_shown: false }], error: null })
+    assert.deepEqual(await data.hiddenBackOffice(await client()), [...BACK_OFFICE_MENU])
+    state.tables.day_closes = () => ({ data: [{ id: 'd1' }], error: null })
+    state.tables.unit_costs = () => ({ data: [{ business_id: BIZ }], error: null })
+    assert.deepEqual(await data.hiddenBackOffice(await client()), ['/resellers', '/appointments/stylists'], 'a closed day and a cost price keep their entries')
+    state.tables.contacts = () => ({ data: [{ id: 'c1' }], error: null })
+    state.tables.stylists = () => ({ data: [{ id: 's1' }], error: null })
+    assert.deepEqual(await data.hiddenBackOffice(await client()), [], 'a reseller and a stylist keep theirs')
+    const resellers = state.calls.find((c) => c.table === 'contacts')
+    assert.ok(resellers.filters.some(([op, column, value]) => op === 'eq' && column === 'is_reseller' && value === true), 'only resellers count, not any customer')
+    state.tables.business_settings = () => ({ data: [{ back_office_shown: true }], error: null })
+    state.calls.length = 0
+    assert.deepEqual(await data.hiddenBackOffice(await client()), [])
+    assert.deepEqual(state.calls.map((c) => c.table), ['business_settings'], 'shown: nothing else is looked at')
+  })
+
+  test('a failure to look shows the entry; a switch that cannot be read shows everything', async () => {
+    state.tables.business_settings = () => ({ data: [{ back_office_shown: false }], error: null })
+    state.tables.expenses = () => ({ data: null, error: { message: 'down' } })
+    assert.deepEqual(await data.hiddenBackOffice(await client()), ['/end-of-day', '/resellers', '/appointments/stylists'])
+    state.tables.business_settings = () => ({ data: [], error: null })
+    assert.deepEqual(await data.hiddenBackOffice(await client()), [], 'no settings row')
+    const log = console.error
+    console.error = () => {}
+    try {
+      state.tables.business_settings = () => ({ data: null, error: { code: 'XX', message: 'down' } })
+      assert.deepEqual(await data.hiddenBackOffice(await client()), [])
+    } finally {
+      console.error = log
+    }
+  })
+})
+
 describe('the screens', () => {
   test('the question the first time, and the setting after: three choices, the chosen one marked', () => {
     const asking = renderToStaticMarkup(h(BusinessKindCard, { kind: null, canEdit: true, save: async () => ({ ok: true }), asking: true }))
@@ -252,6 +315,22 @@ describe('the screens', () => {
     assert.equal(setting.match(/>Choose</g)?.length, 2)
     const team = renderToStaticMarkup(h(BusinessKindCard, { kind: 'shop', canEdit: false, save: async () => ({ ok: true }) }))
     assert.equal((team.match(/<button[^>]*\sdisabled=""/g) ?? []).length, 3, 'the team only reads it')
+    assert.doesNotMatch(setting, /back office/, 'the switch is only where Settings asks for it')
+  })
+
+  test('the back office switch in Settings: its state, and the team only reads it', () => {
+    const save = async () => ({ ok: true })
+    /** The switch's own tag (its class names mention states too, so they are left out). */
+    const switchOf = (html) => (/<span\b[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? '').replace(/\sclass="[^"]*"/, '')
+    const off = renderToStaticMarkup(h(BusinessKindCard, { kind: 'shop', canEdit: true, save, backOffice: { shown: false, save } }))
+    assert.match(off, /Show the back office in the menu/)
+    assert.match(off, /for="back_office_shown"/, 'the label belongs to the switch')
+    assert.match(switchOf(off), /aria-checked="false"/)
+    const on = renderToStaticMarkup(h(BusinessKindCard, { kind: 'shop', canEdit: true, save, backOffice: { shown: true, save } }))
+    assert.match(switchOf(on), /aria-checked="true"/)
+    assert.doesNotMatch(switchOf(on), /disabled/)
+    const team = renderToStaticMarkup(h(BusinessKindCard, { kind: 'shop', canEdit: false, save, backOffice: { shown: false, save } }))
+    assert.match(switchOf(team), /disabled/)
   })
 })
 

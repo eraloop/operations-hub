@@ -13,7 +13,7 @@ import { ReleaseNotice } from '@/components/release-notice'
 import { ShellSkeleton } from '@/components/shell-skeleton'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { isPlatformAdmin, requireStaff, type StaffUser } from '@/lib/auth'
-import { getBusinessKind, hiddenMenu } from '@/lib/data/business-kind'
+import { getBusinessKind, hiddenBackOffice, hiddenMenu } from '@/lib/data/business-kind'
 import { getLang } from '@/lib/i18n/server'
 import { isManager } from '@/lib/roles'
 import { createSessionClient } from '@/lib/supabase/session'
@@ -74,11 +74,12 @@ async function Shell({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** What the kind of business does not need in the menu (nothing when it is not chosen or cannot be read: everything is shown). */
+/** What the menu leaves out: what the kind of business does not need, and the back office it has not used (nothing that cannot be read: everything is shown). */
 async function menuToHide(businessId: string): Promise<string[]> {
   try {
     const supabase = await createSessionClient(businessId)
-    return await hiddenMenu(supabase, await getBusinessKind(supabase))
+    const [byKind, backOffice] = await Promise.all([getBusinessKind(supabase).then((kind) => hiddenMenu(supabase, kind)), hiddenBackOffice(supabase)])
+    return [...new Set([...byKind, ...backOffice])]
   } catch (error) {
     console.error('[kind] could not work out the menu', error instanceof Error ? error.message : error)
     return []

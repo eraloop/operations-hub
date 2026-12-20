@@ -4,12 +4,12 @@ import Link from 'next/link'
 
 import { useT } from '@/components/lang-provider'
 import { useNav } from '@/components/nav-provider'
-import { allows, pathOf, type SectionTab } from '@/lib/navigation'
+import { allows, isHidden, type SectionTab } from '@/lib/navigation'
 import { cn } from '@/lib/utils'
 
 /**
- * The tab bar at the top of a module's pages. It shows what this person's role may use, leaves out what the business type does not need
- * (unless the business is on that page), and carries the same live counts as the sidebar. Scrolls sideways on a phone.
+ * The tab bar at the top of a module's pages. It shows what this person's role may use, leaves out what the menu leaves out (the business
+ * type, the back office; unless the business is on that page), and carries the same live counts as the sidebar. Scrolls sideways on a phone.
  */
 export function SectionTabs({
   label,
@@ -28,7 +28,7 @@ export function SectionTabs({
   const visible = tabs.filter(
     (tab) =>
       tab.href === active ||
-      (allows(tab.access, viewer) && !hidden.includes(pathOf(tab.href)) && !hide.includes(tab.href)),
+      (allows(tab.access, viewer) && !isHidden(hidden, tab.href) && !hide.includes(tab.href)),
   )
   if (visible.length <= 1) return null
 

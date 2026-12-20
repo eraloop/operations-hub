@@ -15,6 +15,7 @@ import { refreshed } from './review-mocks/review-next-cache.mjs'
 const CONTACT = 'c7c00000-0000-4000-8000-000000000001'
 const APPT = 'a7a00000-0000-4000-8000-000000000002'
 const VISIT = 'b7b00000-0000-4000-8000-000000000003'
+const DUE = 'e7e00000-0000-4000-8000-000000000005'
 const key = (id, n = 1) => `${id}:${n}`
 // Friday 18 December 2026, 09:00 UTC = 10:00 in Douala.
 const STARTS = '2026-12-18T09:00:00Z'
@@ -24,6 +25,7 @@ const full = () => ({
   reminder: { total: 1, items: [{ ...who(APPT, { key: key(APPT, 1797584401) }), appointment_id: APPT, starts_at: STARTS, service: null }] },
   thanks: { total: 1, items: [{ ...who(VISIT, { key: key(VISIT, 0) }), visit_id: VISIT, services: 'Knotless braids', products: null }] },
   birthday: { total: 1, items: [who(CONTACT, { key: key(CONTACT, 2026) })] },
+  due: { total: 1, items: [{ ...who(DUE, { key: key(DUE, 20261217) }), services: 'Knotless braids', products: 'Edge control', last_on: '2026-11-05', weeks: 6, usual_days: 42 }] },
   pickup: { total: 1, items: [{ ...who('d7d00000-0000-4000-8000-000000000004', { key: key('d7d00000-0000-4000-8000-000000000004', 20261219) }), product: 'Braid spray', quantity: 2, until: '2026-12-19' }] },
   owes: { total: 1, items: [{ ...who(CONTACT, { key: key(CONTACT, 20261216) }), amount: 6500, due_on: '2026-12-16' }] },
 })
@@ -33,8 +35,20 @@ const first = (kind, list = parseSendList(full())) => list[kind].items[0]
 describe('what the database says, read safely', () => {
   test('every kind, with the fields its message needs', () => {
     const list = parseSendList(full())
-    assert.deepEqual(SEND_KINDS, ['confirmation', 'reminder', 'thanks', 'birthday', 'pickup', 'owes'])
-    assert.equal(sendTotal(list), 6)
+    assert.deepEqual(SEND_KINDS, ['confirmation', 'reminder', 'thanks', 'birthday', 'due', 'pickup', 'owes'])
+    assert.equal(sendTotal(list), 7)
+    assert.deepEqual(first('due'), {
+      kind: 'due',
+      key: key(DUE, 20261217),
+      contactId: CONTACT,
+      name: 'Ada Lovelace',
+      phone: '+237 690 00 00 01',
+      services: 'Knotless braids',
+      products: 'Edge control',
+      lastOn: '2026-11-05',
+      weeks: 6,
+      usualDays: 42,
+    })
     assert.deepEqual(first('owes'), { kind: 'owes', key: key(CONTACT, 20261216), contactId: CONTACT, name: 'Ada Lovelace', phone: '+237 690 00 00 01', amount: 6500, dueOn: '2026-12-16' })
     assert.deepEqual(first('confirmation'), {
       kind: 'confirmation',
@@ -62,9 +76,13 @@ describe('what the database says, read safely', () => {
     bad.pickup.items.push({ ...who(APPT), product: 'Spray', quantity: 1, until: '2026-02-30' })
     bad.pickup.items.push({ ...who(APPT), product: null, quantity: 1, until: '2026-12-19' })
     bad.thanks.total = 0
+    bad.due.items.push({ ...who(DUE), last_on: null, weeks: 6, usual_days: 42 })
+    bad.due.items.push({ ...who(DUE), last_on: '2026-11-31', weeks: 6, usual_days: 42 })
+    bad.due.items.push({ ...who(DUE), last_on: '2026-11-05', weeks: 6, usual_days: 0 })
     const list = parseSendList(bad)
     assert.equal(list.reminder.items.length, 1, 'only the good one')
     assert.equal(list.pickup.items.length, 1)
+    assert.equal(list.due.items.length, 1, 'a due customer needs their last day and their usual time')
     assert.equal(list.thanks.total, 1, 'never fewer than the ones listed')
     for (const nonsense of [null, undefined, 'x', [], {}, { reminder: 'no' }, { reminder: { items: 'no' } }]) assert.deepEqual(parseSendList(nonsense), emptySendList(), JSON.stringify(nonsense))
     assert.equal(parseSendList(who(APPT)).reminder.total, 0)
@@ -75,10 +93,10 @@ describe('what the database says, read safely', () => {
 })
 
 describe('what a kind of business sees', () => {
-  test('a salon: bookings, thanks, birthdays; a shop: thanks, birthdays, pickups; both and "not chosen yet": everything', () => {
+  test('a salon: bookings, thanks, birthdays, due; a shop: thanks, birthdays, due, pickups, owed; both and "not chosen yet": everything', () => {
     const names = (kind) => SEND_KINDS.filter((k) => sendKindRelevant(kind, k))
-    assert.deepEqual(names('beauty'), ['confirmation', 'reminder', 'thanks', 'birthday'])
-    assert.deepEqual(names('shop'), ['thanks', 'birthday', 'pickup', 'owes'])
+    assert.deepEqual(names('beauty'), ['confirmation', 'reminder', 'thanks', 'birthday', 'due'])
+    assert.deepEqual(names('shop'), ['thanks', 'birthday', 'due', 'pickup', 'owes'])
     assert.deepEqual(names('both'), [...SEND_KINDS])
     assert.deepEqual(names(null), [...SEND_KINDS])
   })
@@ -140,6 +158,44 @@ describe('the messages, in the customers’ language', () => {
     assert.equal(bad({ due_on: '2026-02-30' })[0].dueOn, null, 'not a day: no day is named')
   })
 
+  test('due to come back: how long it has been since what they had (named, not "your last visit"), and the way to come again (the link last)', () => {
+    const due = first('due')
+    assert.equal(
+      sendMessage(due, ctx()),
+      'Hi Ada! It has been 6 weeks since your last Knotless braids at Salon Ama. If you are running low on Edge control, we can set some aside for you too. Would you like to book your next one? https://hub.example/book/ama',
+    )
+    assert.equal(
+      sendMessage({ ...due, products: null }, ctx({ bookingUrl: null })),
+      'Hi Ada! It has been 6 weeks since your last Knotless braids at Salon Ama. Would you like to book your next one? Just reply here and we will find you a time.',
+    )
+    assert.equal(
+      sendMessage({ ...due, products: null }, ctx({ bookingUrl: null, invitesBooking: false })),
+      'Hi Ada! It has been 6 weeks since your last Knotless braids at Salon Ama. Just reply here if you would like to come in.',
+      'a business that takes no appointments does not invite booking',
+    )
+    assert.equal(
+      sendMessage({ ...due, services: null }, ctx()),
+      'Hi Ada! You may be running low on Edge control from Salon Ama. Would you like us to set some aside for you? Just reply here.',
+    )
+    assert.equal(
+      sendMessage({ ...due, services: null, products: null, weeks: 1 }, ctx()),
+      'Hi Ada! It has been a week since your last visit to Salon Ama. We would love to see you again soon. Would you like to book your next one? https://hub.example/book/ama',
+    )
+    assert.equal(
+      sendMessage(due, ctx({ language: 'fr' })),
+      'Bonjour Ada ! Cela fait 6 semaines depuis votre dernière prestation chez Salon Ama (Knotless braids). S’il vous faut à nouveau : Edge control, nous pouvons aussi vous en mettre de côté. Souhaitez-vous réserver la prochaine ? https://hub.example/book/ama',
+    )
+    assert.equal(
+      sendMessage({ ...due, products: null }, ctx({ language: 'fr', bookingUrl: null, invitesBooking: false })),
+      'Bonjour Ada ! Cela fait 6 semaines depuis votre dernière prestation chez Salon Ama (Knotless braids). Répondez simplement ici si vous souhaitez passer.',
+    )
+    assert.equal(
+      sendMessage({ ...due, services: null }, ctx({ language: 'fr' })),
+      'Bonjour Ada ! Il est peut-être temps de racheter : Edge control (chez Salon Ama). Voulez-vous que nous vous en mettions de côté ? Répondez simplement ici.',
+    )
+    assert.match(sendMessage({ ...due, services: null, products: null, weeks: 0 }, ctx({ language: 'fr' })), /^Bonjour Ada ! Cela fait une semaine depuis/)
+  })
+
   test('no first name to greet by (a number, a username): no name in the greeting', () => {
     const nameless = (kind) => ({ ...first(kind), name: '+237690000001' })
     assert.match(sendMessage(nameless('reminder'), ctx()), /^Hi! A reminder/)
@@ -156,6 +212,9 @@ describe('the messages, in the customers’ language', () => {
     assert.equal(describeSend({ ...first('thanks'), services: null }, 'UTC'), 'Visit')
     assert.equal(describeSend(first('birthday'), 'UTC'), 'Birthday today')
     assert.equal(describeSend(first('pickup'), 'UTC'), '2 × Braid spray · kept until Sat 19 Dec')
+    assert.equal(describeSend(first('due'), 'UTC'), 'Knotless braids · last on Thu 5 Nov · usually every 6 weeks')
+    assert.equal(describeSend({ ...first('due'), services: null, usualDays: 10 }, 'UTC'), 'Edge control · last on Thu 5 Nov · usually every 10 days')
+    assert.equal(describeSend({ ...first('due'), services: null, products: null, usualDays: 7 }, 'UTC'), 'Visit · last on Thu 5 Nov · usually every week')
   })
 })
 
@@ -208,25 +267,27 @@ describe('the screen', () => {
 
   test('each kind with its messages ready: a WhatsApp link with the words in it, and "Not now"', () => {
     const html = render(parseSendList(full()))
-    for (const title of ['To send today', 'Tell them it is booked', 'Remind them', 'Thank them', 'Birthdays today', 'Waiting to be picked up', 'Money to collect']) assert.match(html, new RegExp(title), title)
+    for (const title of ['To send today', 'Tell them it is booked', 'Remind them', 'Thank them', 'Birthdays today', 'Due to come back', 'Waiting to be picked up', 'Money to collect']) assert.match(html, new RegExp(title), title)
+    assert.match(html, /href="https:\/\/wa\.me\/237690000001\?text=Hi%20Ada!%20It%20has%20been%206%20weeks%20since%20your%20last%20Knotless%20braids/)
     assert.match(html, /href="https:\/\/wa\.me\/237690000001\?text=Hi%20Ada!%20Your%20appointment%20at%20Salon%20Ama%20is%20confirmed/)
     assert.match(html, /href="https:\/\/wa\.me\/237690000001\?text=Happy%20birthday%2C%20Ada!/)
-    assert.equal(html.match(/Send on WhatsApp/g)?.length, 6)
-    assert.equal(html.match(/>Not now</g)?.length, 6)
+    assert.equal(html.match(/Send on WhatsApp/g)?.length, 7)
+    assert.equal(html.match(/>Not now</g)?.length, 7)
     assert.match(html, new RegExp(`href="/contacts/${CONTACT}"`))
-    assert.match(html, /<span class="[^"]*">6<\/span>|>6</, 'how many wait, in all')
+    assert.match(html, /<span class="[^"]*">7<\/span>|>7</, 'how many wait, in all')
   })
 
   test('a salon sees its sections even when they are empty; a section of another kind shows only with something in it', () => {
     const none = emptySendList()
     const salon = render(none, 'beauty')
-    for (const title of ['Tell them it is booked', 'Remind them', 'Thank them', 'Birthdays today']) assert.match(salon, new RegExp(title), title)
+    for (const title of ['Tell them it is booked', 'Remind them', 'Thank them', 'Birthdays today', 'Due to come back']) assert.match(salon, new RegExp(title), title)
     assert.match(salon, /No booking needs a reminder/)
+    assert.match(salon, /Nobody is due to come back today/)
     assert.doesNotMatch(salon, /Waiting to be picked up/, 'a salon does not keep items for pickup, unless it does')
     assert.doesNotMatch(salon, /Money to collect/, 'nor sell on credit, unless it does')
     assert.match(render(parseSendList({ owes: full().owes }), 'beauty'), /Money to collect/, 'a salon that is owed money is shown it')
     const shop = render(none, 'shop')
-    for (const title of ['Thank them', 'Birthdays today', 'Waiting to be picked up']) assert.match(shop, new RegExp(title), title)
+    for (const title of ['Thank them', 'Birthdays today', 'Due to come back', 'Waiting to be picked up']) assert.match(shop, new RegExp(title), title)
     assert.match(shop, /Nothing is about to lapse/)
     assert.match(shop, /No payment to ask for today/)
     assert.doesNotMatch(shop, /Remind them|Tell them it is booked/, 'a shop has no bookings to remind of, unless it has')

@@ -28,6 +28,12 @@ export const MENU_NOT_NEEDED: Record<BusinessKind, readonly string[]> = {
   both: [],
 }
 
+/**
+ * The back office, for every kind: kept in the app, but out of the menu until the business has used it or the owner shows it
+ * (`business_settings.back_office_shown`), so the menu leads with what catches customers and brings them back (founder/focus.md).
+ */
+export const BACK_OFFICE_MENU = ['/end-of-day', '/profit', '/resellers', '/appointments/stylists'] as const
+
 /** The catalog tabs a kind does not need (hidden only while they hold nothing). */
 export const TABS_NOT_NEEDED: Record<BusinessKind, readonly ('units' | 'packages')[]> = {
   beauty: ['units'],

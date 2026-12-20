@@ -75,6 +75,15 @@ export async function saveBusinessKind(kind: BusinessKind | null): Promise<Actio
   return result.ok ? ok(kind === null ? 'Everything is shown again.' : 'Saved: the menu now shows what this kind of business needs.') : result
 }
 
+/** The back office in the menu even before it is used (the owner's or a manager's switch; off, each entry appears once it is used). */
+export async function saveBackOffice(shown: boolean): Promise<ActionResult> {
+  const user = await authorize('manager')
+  if (isActionResult(user)) return user
+  if (typeof shown !== 'boolean') return fail('Choose on or off.')
+  const result = await updateSettings(user, { back_office_shown: shown })
+  return result.ok ? ok(shown ? 'Saved: the back office is in the menu.' : 'Saved: the back office stays out of the menu until you use it.') : result
+}
+
 /** The morning email to the owners (the owner's switch). */
 export async function saveDailySummary(enabled: boolean): Promise<ActionResult> {
   const user = await authorize('owner')

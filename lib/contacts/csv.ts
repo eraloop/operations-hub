@@ -19,6 +19,7 @@ export const CONTACT_FIELDS = [
   'tags',
   'notes',
   'marketing_opt_in',
+  'last_visit',
 ] as const
 export type ContactField = (typeof CONTACT_FIELDS)[number]
 
@@ -34,6 +35,7 @@ export const FIELD_LABELS: Record<ContactField, string> = {
   tags: msg('Tags'),
   notes: msg('Notes'),
   marketing_opt_in: msg('Marketing opt-in'),
+  last_visit: msg('Last visit'),
 }
 
 const HEADER_ALIASES: Record<ContactField, string[]> = {
@@ -48,6 +50,7 @@ const HEADER_ALIASES: Record<ContactField, string[]> = {
   tags: ['tags', 'tag', 'segment', 'segments', 'group', 'groups', 'labels', 'label'],
   notes: ['notes', 'note', 'comments', 'comment', 'remarks'],
   marketing_opt_in: ['opt in', 'opt-in', 'optin', 'marketing', 'marketing opt in', 'marketing opt-in', 'consent', 'marketing consent', 'subscribed'],
+  last_visit: ['last visit', 'last visited', 'last visit date', 'last seen', 'last came', 'last purchase', 'dernière visite', 'derniere visite', 'dernier passage'],
 }
 
 const normalizeHeader = (header: string) => header.trim().toLowerCase().replace(/[_\s]+/g, ' ')
@@ -119,6 +122,8 @@ export interface ImportRow {
   tags: string[]
   notes: string | null
   marketing_opt_in: boolean | null
+  /** The last visit the business knows of (YYYY-MM-DD), so "Due to come back" knows them from the first day. */
+  last_visit_on: string | null
 }
 
 export interface ImportIssue {
@@ -140,6 +145,8 @@ export interface PrepareOptions {
   extraTags?: string[]
   /** The words of the screen the problems are shown on (English when none is given). */
   words?: Pick<Translator, 't'>
+  /** Today (YYYY-MM-DD): a last visit after it is left out. The computer's day when not given. */
+  today?: string
 }
 
 /**
@@ -183,11 +190,22 @@ export function prepareImport(records: string[][], mapping: (ContactField | null
       email = null
     }
 
-    const date = (field: 'birth_date' | 'special_date') => {
+    const date = (field: 'birth_date' | 'special_date' | 'last_visit') => {
       const raw = cell(field)
       const parsed = raw ? parseDate(raw, options.dateOrder) : null
       if (raw && !parsed) issues.push({ line, severity: 'warning', message: t('{field} "{raw}" ignored: unrecognised date', { field: t(FIELD_LABELS[field]), raw }) })
       return parsed
+    }
+    // A last visit is in the past: a day still to come is a mistake (a booking, perhaps), and one before 2000 is not a last visit
+    // worth counting (often a two-digit year read wrong); both are left out.
+    const field: ContactField = 'last_visit'
+    let lastVisit = date(field)
+    if (lastVisit && lastVisit > (options.today ?? new Date().toISOString().slice(0, 10))) {
+      issues.push({ line, severity: 'warning', message: t('{field} "{raw}" ignored: it is still to come', { field: t(FIELD_LABELS[field]), raw: cell(field) }) })
+      lastVisit = null
+    } else if (lastVisit && lastVisit < '2000-01-01') {
+      issues.push({ line, severity: 'warning', message: t('{field} "{raw}" ignored: before 2000', { field: t(FIELD_LABELS[field]), raw: cell(field) }) })
+      lastVisit = null
     }
 
     rows.push({
@@ -201,6 +219,7 @@ export function prepareImport(records: string[][], mapping: (ContactField | null
       tags: [...new Set([...parseTags(cell('tags')), ...(options.extraTags ?? [])])].slice(0, MAX_TAGS_PER_CONTACT),
       notes: cell('notes') || null,
       marketing_opt_in: parseConsent(cell('marketing_opt_in')),
+      last_visit_on: lastVisit,
     })
   })
 

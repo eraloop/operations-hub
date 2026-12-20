@@ -26,14 +26,17 @@ export async function markSendDone(kind: string, key: string, outcome: 'sent' | 
   return ok(parsed.data.outcome === 'sent' ? 'Marked as sent.' : 'Left for now.')
 }
 
-/** The team wrote to a lapsed customer (or chose to leave them): they do not come up on the Today screen again for 30 days. */
-export async function markWinback(contactId: string): Promise<ActionResult> {
+/**
+ * The team wrote to a lapsed customer (`sent`: Message on WhatsApp, which counts as their offer of the week) or chose to leave them (Not
+ * now): they do not come up on the Today screen again for 30 days.
+ */
+export async function markWinback(contactId: string, sent = false): Promise<ActionResult> {
   const user = await authorize()
   if (isActionResult(user)) return user
   const { t } = await getT()
   if (!z.uuid().safeParse(contactId).success) return fail(t('This customer does not exist any more.'))
   const supabase = await createSupabaseServerClient(user.business.id)
-  const { error } = await supabase.rpc('mark_winback', { p_contact_id: contactId })
+  const { error } = await supabase.rpc(sent === true ? 'mark_winback_sent' : 'mark_winback', { p_contact_id: contactId })
   if (error) return fail(error.code === 'P0002' ? t('This customer does not exist any more.') : error.message)
   refresh()
   return ok(t('Done: they will not come up again for 30 days.'))

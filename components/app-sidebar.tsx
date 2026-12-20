@@ -1,9 +1,9 @@
 'use client'
 
 import {
-  CalendarDaysIcon,
   ChevronRightIcon,
   ClipboardCheckIcon,
+  EllipsisIcon,
   ImagesIcon,
   ListChecksIcon,
   MegaphoneIcon,
@@ -39,17 +39,17 @@ import {
   SidebarMenuSubItem,
   SidebarRail,
 } from '@/components/ui/sidebar'
-import { isModuleActive, pathOf, visibleModules, visiblePages, type BadgeKind, type NavPage } from '@/lib/navigation'
+import { entryOf, isModuleActive, pathOf, visibleModules, visiblePages, type BadgeKind, type NavPage } from '@/lib/navigation'
 import { cn } from '@/lib/utils'
 
 /**
- * The sidebar shows the MODULES of lib/navigation.ts, in groups. The module you are in opens its pages as a sub-menu
- * (the chevron opens or closes any other one); the same pages are the tab bar at the top of each page.
+ * The sidebar shows the MODULES of lib/navigation.ts: the main menu, then "More" (closed, unless the person is on one of its pages or
+ * something in it waits for them; a tap opens or closes it). The module you are in opens its pages as a sub-menu (the chevron opens or
+ * closes any other one); the same pages are the tab bar at the top of each page.
  */
 const ICONS: Record<string, LucideIcon> = {
   today: ListChecksIcon,
   sales: ClipboardCheckIcon,
-  appointments: CalendarDaysIcon,
   inbox: MessagesSquareIcon,
   customers: UsersIcon,
   catalog: ShoppingBagIcon,
@@ -141,6 +141,8 @@ function NavGroups({ pathname, tabParam }: { pathname: string | null; tabParam: 
   const { hidden, viewer, counts } = useNav()
   const { manager } = viewer
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
+  /** Opened or closed by a tap; until then More follows the page and the counts. */
+  const [moreOpen, setMoreOpen] = useState<boolean | null>(null)
 
   const badgeFor = (item: { badge?: BadgeKind }) => {
     if (item.badge === 'unread' && counts.unread > 0) {
@@ -163,69 +165,89 @@ function NavGroups({ pathname, tabParam }: { pathname: string | null; tabParam: 
 
   return (
     <>
-      {visibleModules(viewer, hidden, pathname).map((group) => (
-        <SidebarGroup key={group.id}>
-          <SidebarGroupLabel>{t(group.label)}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {group.modules.map((mod) => {
-                const active = isModuleActive(pathname, mod)
-                const badge = badgeFor(mod)
-                const pages = visiblePages(mod, viewer, hidden, pathname)
-                const hasSubMenu = pages.length > 1
-                const expanded = hasSubMenu && (toggled[mod.id] ?? active)
-                const Icon = ICONS[mod.id]
+      {visibleModules(viewer, hidden, pathname).map((group) => {
+        const isMore = group.id === 'more'
+        // (always open on one of its pages, so the page's own entry shows; otherwise as tapped, else open when something waits in it)
+        const open =
+          !isMore || group.modules.some((mod) => isModuleActive(pathname, mod)) || (moreOpen ?? group.modules.some((mod) => badgeFor(mod) !== null))
+        return (
+          <SidebarGroup key={group.id}>
+            {isMore ? (
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton tooltip={t(group.label)} aria-expanded={open} onClick={() => setMoreOpen(!open)}>
+                    <EllipsisIcon />
+                    <span>{t(group.label)}</span>
+                    <ChevronRightIcon className={cn('ml-auto transition-transform duration-150', open && 'rotate-90')} />
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            ) : (
+              <SidebarGroupLabel>{t(group.label)}</SidebarGroupLabel>
+            )}
+            {open ? (
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {group.modules.map((mod) => {
+                    const active = isModuleActive(pathname, mod)
+                    const badge = badgeFor(mod)
+                    const pages = visiblePages(mod, viewer, hidden, pathname)
+                    const hasSubMenu = pages.length > 1
+                    const expanded = hasSubMenu && (toggled[mod.id] ?? active)
+                    const Icon = ICONS[mod.id]
 
-                return (
-                  <SidebarMenuItem key={mod.id}>
-                    <SidebarMenuButton
-                      isActive={active}
-                      tooltip={t(mod.label)}
-                      render={<Link href={mod.href} />}
-                      className={cn(hasSubMenu && badge && 'pr-14')}
-                    >
-                      {Icon ? <Icon /> : null}
-                      <span>{t(mod.label)}</span>
-                    </SidebarMenuButton>
+                    return (
+                      <SidebarMenuItem key={mod.id}>
+                        <SidebarMenuButton
+                          isActive={active}
+                          tooltip={t(mod.label)}
+                          render={<Link href={entryOf(mod, viewer, hidden, pathname)} />}
+                          className={cn(hasSubMenu && badge && 'pr-14')}
+                        >
+                          {Icon ? <Icon /> : null}
+                          <span>{t(mod.label)}</span>
+                        </SidebarMenuButton>
 
-                    {badge ? (
-                      <SidebarMenuBadge aria-label={badge.label} className={cn(badge.className, hasSubMenu && 'right-7')}>
-                        {badge.value > 99 ? '99+' : badge.value}
-                      </SidebarMenuBadge>
-                    ) : null}
+                        {badge ? (
+                          <SidebarMenuBadge aria-label={badge.label} className={cn(badge.className, hasSubMenu && 'right-7')}>
+                            {badge.value > 99 ? '99+' : badge.value}
+                          </SidebarMenuBadge>
+                        ) : null}
 
-                    {hasSubMenu ? (
-                      <SidebarMenuAction
-                        aria-label={expanded ? t('Collapse submenu') : t('Expand submenu')}
-                        aria-expanded={expanded}
-                        onClick={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          setToggled((prev) => ({ ...prev, [mod.id]: !expanded }))
-                        }}
-                      >
-                        <ChevronRightIcon className={cn('transition-transform duration-150', expanded && 'rotate-90')} />
-                      </SidebarMenuAction>
-                    ) : null}
+                        {hasSubMenu ? (
+                          <SidebarMenuAction
+                            aria-label={expanded ? t('Collapse submenu') : t('Expand submenu')}
+                            aria-expanded={expanded}
+                            onClick={(e) => {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              setToggled((prev) => ({ ...prev, [mod.id]: !expanded }))
+                            }}
+                          >
+                            <ChevronRightIcon className={cn('transition-transform duration-150', expanded && 'rotate-90')} />
+                          </SidebarMenuAction>
+                        ) : null}
 
-                    {expanded ? (
-                      <SidebarMenuSub>
-                        {pages.map((page) => (
-                          <SidebarMenuSubItem key={page.href}>
-                            <SidebarMenuSubButton isActive={isPageActive(pathname, tabParam, page, pages)} render={<Link href={page.href} />}>
-                              <span>{t(page.label)}</span>
-                            </SidebarMenuSubButton>
-                          </SidebarMenuSubItem>
-                        ))}
-                      </SidebarMenuSub>
-                    ) : null}
-                  </SidebarMenuItem>
-                )
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      ))}
+                        {expanded ? (
+                          <SidebarMenuSub>
+                            {pages.map((page) => (
+                              <SidebarMenuSubItem key={page.href}>
+                                <SidebarMenuSubButton isActive={isPageActive(pathname, tabParam, page, pages)} render={<Link href={page.href} />}>
+                                  <span>{t(page.label)}</span>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            ))}
+                          </SidebarMenuSub>
+                        ) : null}
+                      </SidebarMenuItem>
+                    )
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            ) : null}
+          </SidebarGroup>
+        )
+      })}
     </>
   )
 }

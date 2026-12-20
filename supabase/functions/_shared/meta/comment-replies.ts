@@ -8,6 +8,7 @@
  * conversation goes on only if the person answers.
  */
 import { createGraphClient, MetaApiError, type GraphClient } from './graph.ts'
+import { postRefSuffix } from '../post-ref.ts'
 import { getPageAccessToken } from './social.ts'
 
 export type CommentPlatform = 'facebook' | 'instagram'
@@ -24,6 +25,8 @@ export interface CommentReplyWork {
   publicReply: string | null
   /** The post's caption: the start of it goes into the WhatsApp message they can send. */
   caption: string | null
+  /** The post: its reference ends that message, so that the business learns which post brought them (../post-ref.ts). */
+  postId: string | null
   pageId: string | null
   /** The business's WhatsApp number as shown ("+237 6 71 23 45 67"). */
   whatsappNumber: string | null
@@ -78,10 +81,12 @@ export function whatsappChatLink(displayNumber: string | null, text?: string): s
 }
 
 /** The message Meta is given: Messenger takes a button, Instagram the link in the text. */
-export function privateReplyMessage(work: Pick<CommentReplyWork, 'platform' | 'message' | 'whatsappButton' | 'whatsappNumber' | 'caption' | 'language'>): Record<string, unknown> {
+export function privateReplyMessage(
+  work: Pick<CommentReplyWork, 'platform' | 'message' | 'whatsappButton' | 'whatsappNumber' | 'caption' | 'language'> & { postId?: string | null },
+): Record<string, unknown> {
   const words = wordsFor(work.language)
   const text = work.message.trim()
-  const link = work.whatsappButton ? whatsappChatLink(work.whatsappNumber, words.hello(captionStart(work.caption))) : null
+  const link = work.whatsappButton ? whatsappChatLink(work.whatsappNumber, `${words.hello(captionStart(work.caption))}${postRefSuffix(work.platform, work.postId)}`) : null
   if (!link) return { text }
   if (work.platform === 'facebook') {
     return {

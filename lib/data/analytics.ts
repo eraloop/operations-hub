@@ -46,15 +46,6 @@ export interface StaffPerformanceRow {
   avgDurationMins: number | null
 }
 
-export interface CampaignAttributionRow {
-  id: string
-  name: string
-  sentCount: number
-  readCount: number
-  attributedVisits: number
-  attributedRevenue: number
-}
-
 export interface VipClientRow {
   id: string
   name: string
@@ -102,7 +93,6 @@ export interface BusinessAnalyticsReport {
     redeemed: number
     recoveredRevenue: number
   }
-  campaignsRoi: CampaignAttributionRow[]
   acquisitionSources: { source: string; count: number }[]
   staffPerformance: StaffPerformanceRow[]
   vipClients: VipClientRow[]
@@ -111,6 +101,7 @@ export interface BusinessAnalyticsReport {
 
 const SOURCE_LABELS: Record<string, string> = {
   whatsapp: 'WhatsApp',
+  ad: 'Ad (Click to WhatsApp)',
   walk_in: 'Walk-in check-in',
   web_booking: 'Online booking page',
   web: 'Online booking page',
@@ -157,7 +148,6 @@ export async function loadBusinessAnalytics(
     prevVisitsRes,
     apptsRes,
     offersRes,
-    campaignsRes,
     contactsWindowRes,
     allSourcesRes,
     vipsRes,
@@ -194,13 +184,6 @@ export async function loadBusinessAnalytics(
       .eq('kind', 'winback')
       .or(`created_at.gte.${startIso},redeemed_at.gte.${startIso}`)
       .limit(1500),
-    supabase
-      .from('campaigns')
-      .select('id, name, status, sent_count, read_count, started_at, created_at')
-      .in('status', ['sending', 'completed'])
-      .gte('created_at', prevStartIso)
-      .order('created_at', { ascending: false })
-      .limit(8),
     supabase
       .from('contacts')
       .select('id, total_visits_count, created_at')
@@ -447,65 +430,6 @@ export async function loadBusinessAnalytics(
     0,
   )
 
-  // Campaign 14-day visit attribution
-  const campaigns = campaignsRes.data ?? []
-  const campaignsRoi: CampaignAttributionRow[] = []
-  if (campaigns.length > 0 && visits.length > 0) {
-    const { data: recips } = await supabase
-      .from('campaign_recipients')
-      .select('campaign_id, contact_id, sent_at')
-      .in(
-        'campaign_id',
-        campaigns.map((c) => c.id),
-      )
-      .in('status', ['sent', 'delivered', 'read'])
-      .not('contact_id', 'is', null)
-      .limit(3000)
-
-    const recipsByCampaign = new Map<string, Map<string, number>>()
-    for (const r of recips ?? []) {
-      if (!r.contact_id || !r.sent_at) continue
-      const map = recipsByCampaign.get(r.campaign_id) ?? new Map<string, number>()
-      map.set(r.contact_id, Date.parse(r.sent_at))
-      recipsByCampaign.set(r.campaign_id, map)
-    }
-
-    for (const c of campaigns) {
-      const sentMap = recipsByCampaign.get(c.id)
-      let attributedVisits = 0
-      let attributedRevenue = 0
-      if (sentMap) {
-        for (const v of visits) {
-          const sentAt = sentMap.get(v.contact_id)
-          const doneAt = Date.parse(v.completed_at ?? v.checked_in_at)
-          if (sentAt && doneAt >= sentAt && doneAt <= sentAt + 14 * DAY_MS) {
-            attributedVisits++
-            attributedRevenue += visitRevenueById.get(v.id) ?? 0
-          }
-        }
-      }
-      campaignsRoi.push({
-        id: c.id,
-        name: c.name,
-        sentCount: c.sent_count,
-        readCount: c.read_count,
-        attributedVisits,
-        attributedRevenue,
-      })
-    }
-  } else {
-    for (const c of campaigns) {
-      campaignsRoi.push({
-        id: c.id,
-        name: c.name,
-        sentCount: c.sent_count,
-        readCount: c.read_count,
-        attributedVisits: 0,
-        attributedRevenue: 0,
-      })
-    }
-  }
-
   // Appointments summary
   const appts = apptsRes.data ?? []
   const apptBySource = new Map<string, number>()
@@ -593,7 +517,6 @@ export async function loadBusinessAnalytics(
       redeemed: redeemedOffers.length,
       recoveredRevenue,
     },
-    campaignsRoi,
     acquisitionSources: [...acqCounts.entries()]
       .map(([source, count]) => ({ source, count }))
       .sort((a, b) => b.count - a.count),

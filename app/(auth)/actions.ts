@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
 import { fail, ok, text, type ActionResult } from '@/lib/forms'
-import { safeRedirectPath } from '@/lib/safe-redirect'
+import { afterSignInPath, HOME_PATH } from '@/lib/safe-redirect'
 import { requestOrigin } from '@/lib/server/origin'
 import { createSessionClient } from '@/lib/supabase/session'
 
@@ -19,7 +19,7 @@ export async function signIn(_previous: ActionResult | null, formData: FormData)
   if (error) {
     return fail(error.code === 'invalid_credentials' ? 'Incorrect email or password.' : error.message)
   }
-  redirect(safeRedirectPath(formData.get('next')))
+  redirect(afterSignInPath(formData.get('next')))
 }
 
 export async function signOut(): Promise<void> {
@@ -50,7 +50,7 @@ export async function openEmailLink(formData: FormData): Promise<void> {
   let error: unknown = 'incomplete link'
   if (code) ({ error } = await supabase.auth.exchangeCodeForSession(code))
   else if (tokenHash && type) ({ error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash }))
-  redirect(error ? '/login?error=link' : safeRedirectPath(formData.get('next')))
+  redirect(error ? '/login?error=link' : afterSignInPath(formData.get('next')))
 }
 
 export async function requestPasswordReset(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -77,5 +77,5 @@ export async function updatePassword(_previous: ActionResult | null, formData: F
   const supabase = await createSessionClient()
   const { error } = await supabase.auth.updateUser({ password })
   if (error) return fail(error.message)
-  redirect('/')
+  redirect(HOME_PATH)
 }

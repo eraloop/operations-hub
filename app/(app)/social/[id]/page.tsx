@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
+import { countFromPost } from '@/lib/data/origins'
 import { getCommentReplies, getCommentReplyRule, getPost, getSocialSettings, type CommentReply, type SocialPost } from '@/lib/data/social'
 import { getInstagramPermalink } from '@/lib/meta/social'
 import { isManager } from '@/lib/roles'
@@ -72,10 +73,11 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
   const supabase = await createSupabaseServerClient()
   const [post, settings] = await Promise.all([getPost(supabase, id), getSocialSettings(supabase)])
   if (!post) notFound()
-  const [rule, replies, unit] = await Promise.all([
+  const [rule, replies, unit, newCustomers] = await Promise.all([
     getCommentReplyRule(supabase, post.id),
     getCommentReplies(supabase, post.id),
     post.source_unit_id ? supabase.from('product_units').select('sold_at').eq('id', post.source_unit_id).maybeSingle() : null,
+    countFromPost(supabase, post.id),
   ])
   const kit = kitPostOf(post)
   const manager = isManager(user.role)
@@ -214,7 +216,7 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
                   context={{ whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed, platforms: chosen }}
                 />
               )}
-              {replies.length > 0 || rule ? <RepliesLog replies={replies} timeZone={timeZone} /> : null}
+              {replies.length > 0 || rule ? <RepliesLog replies={replies} timeZone={timeZone} newCustomers={newCustomers} /> : null}
             </div>
           ) : null}
         </section>
@@ -271,7 +273,8 @@ const REPLY_STATUS: Record<string, { label: string; variant: 'secondary' | 'outl
 }
 
 /** Who got the post's message, and why some did not (kept 90 days). */
-function RepliesLog({ replies, timeZone }: { replies: CommentReply[]; timeZone: string }) {
+/** `newCustomers`: people who were not customers yet and wrote on WhatsApp through this post's button (contact_origins). */
+function RepliesLog({ replies, timeZone, newCustomers = 0 }: { replies: CommentReply[]; timeZone: string; newCustomers?: number }) {
   const sent = replies.filter((reply) => reply.status === 'sent').length
   return (
     <Card>
@@ -281,6 +284,11 @@ function RepliesLog({ replies, timeZone }: { replies: CommentReply[]; timeZone: 
           {replies.length === 0
             ? 'Nobody yet. Comments with your words show here (for 90 days).'
             : `${sent} sent${replies.length > sent ? `, ${replies.length - sent} other${replies.length - sent === 1 ? '' : 's'}` : ''}. Their answers are in Meta Business Suite, or in your Inbox when they use the WhatsApp button.`}
+          {newCustomers > 0 ? (
+            <span className="mt-1 block font-medium text-foreground">
+              {newCustomers === 1 ? '1 new customer' : `${newCustomers} new customers`} wrote to you on WhatsApp from this post.
+            </span>
+          ) : null}
         </CardDescription>
       </CardHeader>
       {replies.length > 0 ? (

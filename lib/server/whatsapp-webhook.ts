@@ -4,6 +4,7 @@ import { isCommandWord } from '@/lib/customers/words'
 import { profileFromFlowResponse } from '@/lib/contacts/flow-profile'
 import { customerLanguage } from '@/lib/customer-language.mjs'
 import { normalizeTemplateCategory, normalizeTemplateStatus } from '@/lib/meta/templates'
+import { readOrigin } from '@/lib/origins/format'
 import type {
   AccountEvent,
   EchoEvent,
@@ -25,6 +26,7 @@ import { businessDb } from './business-db'
 import { ingestComment } from './comment-replies'
 import { runConnectionHealthCheck } from './connection-health'
 import { businessForPhoneNumber, getPlatformCredentials, getWhatsAppApi, invalidateMetaCredentials } from './meta'
+import { recordOrigin } from './origins'
 import { ingestIntegrationEvent } from './social-connection'
 import { adoptStandardTemplates, isStandardTemplate } from './standard-templates'
 import { supabaseAdmin } from './supabase-admin'
@@ -235,6 +237,10 @@ export function queueAnswers(
   if (flowData && String(flowData.flow_token ?? '').startsWith('welcome:')) {
     result.followUps.push(() => applyOnboardingAnswers(businessId, contactId, flowData))
   }
+
+  // A new customer: the ad or the post that brought them, when their first message says (an ad's referral, a comment reply's reference).
+  const origin = stored.contactCreated ? readOrigin(event.raw, event.content) : null
+  if (origin) result.followUps.push(() => recordOrigin(contactId, origin))
 
   if (!isActive) return
   const welcome = () => sendWelcome({ businessId, contactId, conversationId, recipient })

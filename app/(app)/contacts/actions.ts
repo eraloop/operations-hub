@@ -283,6 +283,8 @@ const importRowSchema = z.object({
   tags: tagList,
   notes: z.string().max(4000).nullable(),
   marketing_opt_in: z.boolean().nullable(),
+  // (a page opened before this column existed sends none)
+  last_visit_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
 })
 
 export interface ImportCounts {
@@ -310,4 +312,33 @@ export async function importContactsBatch(rows: ImportRow[], updateExisting: boo
 /** Called once after the last batch so the contacts list reflects the import. */
 export async function finishImport(): Promise<void> {
   refresh()
+}
+
+// ---------------------------------------------------------------------------
+// The last visit before the app (one tap on the customer's page)
+// ---------------------------------------------------------------------------
+
+/** A real day, not after tomorrow (a day ahead allows for a business ahead of the server's clock). */
+function pastDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const day = new Date(`${value}T00:00:00Z`)
+  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== value) return false
+  return value >= '2000-01-01' && day.getTime() <= Date.now() + 24 * 3600 * 1000
+}
+
+/**
+ * When the customer last came, before the app recorded their visits (any of the team): the customer rhythm counts it as a visit, so they
+ * show in "Due to come back" or Win back when their time comes. Null takes it back.
+ */
+export async function setEarlierVisit(contactId: string, day: string | null): Promise<ActionResult> {
+  const user = await authorize()
+  if (isActionResult(user)) return user
+  if (!z.uuid().safeParse(contactId).success) return fail(msg('This contact no longer exists.'))
+  if (day !== null && (typeof day !== 'string' || !pastDay(day))) return fail(msg('Choose a day that has passed.'))
+  const supabase = await createSupabaseServerClient(user.business.id)
+  const { data, error } = await supabase.from('contacts').update({ earlier_visit_on: day }).eq('id', contactId).select('id')
+  if (error) return fail(error.code === '42501' ? msg('Your account is not allowed to change contacts.') : error.message)
+  if (!data?.length) return fail(msg('This contact no longer exists.'))
+  refresh()
+  return ok(day ? msg('Saved: their rhythm counts this visit.') : msg('Last visit removed.'))
 }

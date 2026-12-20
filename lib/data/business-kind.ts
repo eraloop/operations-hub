@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { MENU_NOT_NEEDED, readKind, type BusinessKind } from '@/lib/business/kind'
+import { BACK_OFFICE_MENU, MENU_NOT_NEEDED, readKind, type BusinessKind } from '@/lib/business/kind'
 import type { ServerClient } from '@/lib/supabase/server'
 
 /** The kind the owner chose; null when not chosen yet, or when it cannot be read (then everything is shown). */
@@ -36,4 +36,36 @@ export async function hiddenMenu(supabase: ServerClient, kind: BusinessKind | nu
     if (!used.error && (used.data?.length ?? 0) === 0) hidden.push(path)
   }
   return hidden
+}
+
+type BackOfficeEntry = (typeof BACK_OFFICE_MENU)[number]
+type Look = PromiseLike<{ data: unknown[] | null; error: unknown }>
+
+/** What shows that the business has used a back-office entry: any one row of it (RLS keeps the look to the business). */
+const BACK_OFFICE_USE: Record<BackOfficeEntry, (supabase: ServerClient) => Look[]> = {
+  '/end-of-day': (s) => [s.from('day_closes').select('id').limit(1)],
+  '/profit': (s) => [s.from('expenses').select('id').limit(1), s.from('product_costs').select('id').limit(1), s.from('unit_costs').select('business_id').limit(1)],
+  '/resellers': (s) => [s.from('contacts').select('id').eq('is_reseller', true).limit(1)],
+  '/appointments/stylists': (s) => [s.from('stylists').select('id').limit(1)],
+}
+
+/**
+ * The back-office entries to leave out of the menu: none when the owner shows the back office; otherwise each one the business has not
+ * used yet, so nobody loses sight of what they keep there. A failure to look shows the entry (and a failure to read the switch, all).
+ */
+export async function hiddenBackOffice(supabase: ServerClient): Promise<string[]> {
+  const { data: settings, error } = await supabase.from('business_settings').select('back_office_shown').maybeSingle()
+  if (error) {
+    console.error('[menu] could not read whether the back office is shown', { code: error.code, message: error.message })
+    return []
+  }
+  if (!settings || settings.back_office_shown) return []
+  const looks = await Promise.all(
+    BACK_OFFICE_MENU.map(async (entry) => {
+      const results = await Promise.all(BACK_OFFICE_USE[entry](supabase))
+      const unused = results.every((r) => !r.error && (r.data?.length ?? 0) === 0)
+      return unused ? entry : null
+    }),
+  )
+  return looks.filter((entry): entry is BackOfficeEntry => entry !== null)
 }

@@ -12,8 +12,8 @@ import { formatXaf } from '@/lib/plans'
 import { greetingName } from '@/lib/today/format'
 import { formatDateTime } from '@/lib/time'
 
-/** In the order the team meets them in a day: tell them it is booked, remind them, thank them, greet them, tell them it waits, ask for what they owe. */
-export const SEND_KINDS = ['confirmation', 'reminder', 'thanks', 'birthday', 'pickup', 'owes'] as const
+/** In the order the team meets them in a day: tell them it is booked, remind them, thank them, greet them, bring them back, tell them it waits, ask for what they owe. */
+export const SEND_KINDS = ['confirmation', 'reminder', 'thanks', 'birthday', 'due', 'pickup', 'owes'] as const
 export type SendKind = (typeof SEND_KINDS)[number]
 
 export const SEND_KIND_TEXT: Record<SendKind, { title: string; hint: string; empty: string }> = {
@@ -34,8 +34,13 @@ export const SEND_KIND_TEXT: Record<SendKind, { title: string; hint: string; emp
   },
   birthday: {
     title: 'Birthdays today',
-    hint: 'Customers whose birthday is today (not those who asked for no marketing messages).',
+    hint: 'Customers whose birthday is today (not those who asked for no marketing messages, nor anyone who had an offer in the last 7 days).',
     empty: 'No birthday today.',
+  },
+  due: {
+    title: 'Due to come back',
+    hint: 'Customers whose usual time between visits has passed: their own rhythm, or the re-book cycle you set for what they had. Not those with a booking coming, nor anyone who had an offer in the last 7 days.',
+    empty: 'Nobody is due to come back today.',
   },
   pickup: {
     title: 'Waiting to be picked up',
@@ -54,8 +59,8 @@ export const SEND_KIND_TEXT: Record<SendKind, { title: string; hint: string; emp
  * shown only when it has something in it: a shop that has bookings still sees them to remind. Not chosen yet: all of them.
  */
 const RELEVANT: Record<BusinessKind, readonly SendKind[]> = {
-  beauty: ['confirmation', 'reminder', 'thanks', 'birthday'],
-  shop: ['thanks', 'birthday', 'pickup', 'owes'],
+  beauty: ['confirmation', 'reminder', 'thanks', 'birthday', 'due'],
+  shop: ['thanks', 'birthday', 'due', 'pickup', 'owes'],
   both: SEND_KINDS,
 }
 export const sendKindRelevant = (kind: BusinessKind | null, send: SendKind): boolean => !kind || RELEVANT[kind].includes(send)
@@ -74,6 +79,8 @@ export type SendItem =
   | (Booking & { kind: 'reminder' })
   | (SendPerson & { kind: 'thanks'; visitId: string; services: string | null; products: string | null })
   | (SendPerson & { kind: 'birthday' })
+  /** What they had at their last visit (either may be null), that day, the whole weeks since, and their usual time between visits. */
+  | (SendPerson & { kind: 'due'; services: string | null; products: string | null; lastOn: string; weeks: number; usualDays: number })
   | (SendPerson & { kind: 'pickup'; product: string; quantity: number; until: string })
   /** amount: what has come due (not what they said they would pay later); dueOn: the day they said, when they said one. */
   | (SendPerson & { kind: 'owes'; amount: number; dueOn: string | null })
@@ -90,6 +97,7 @@ export const emptySendList = (): SendList => ({
   reminder: { total: 0, items: [] },
   thanks: { total: 0, items: [] },
   birthday: { total: 0, items: [] },
+  due: { total: 0, items: [] },
   pickup: { total: 0, items: [] },
   owes: { total: 0, items: [] },
 })
@@ -128,6 +136,12 @@ function item(kind: SendKind, row: Record<string, unknown>): SendItem | null {
     return visitId ? { ...who, kind, visitId, services: text(row.services), products: text(row.products) } : null
   }
   if (kind === 'birthday') return { ...who, kind }
+  if (kind === 'due') {
+    const lastOn = text(row.last_on)
+    const usualDays = whole(row.usual_days)
+    if (!lastOn || !realDay(lastOn) || usualDays < 1) return null
+    return { ...who, kind, services: text(row.services), products: text(row.products), lastOn, weeks: whole(row.weeks), usualDays }
+  }
   if (kind === 'owes') {
     const amount = whole(row.amount)
     const dueOn = text(row.due_on)
@@ -224,11 +238,55 @@ export function sendMessage(it: SendItem, ctx: MessageContext): string {
     return `Happy birthday${first ? `, ${first}` : ''}! Everyone at ${business} wishes you a wonderful day, and we look forward to seeing you soon.`
   }
   if (it.kind === 'owes') return owedReminder({ name: it.name, amount: it.amount, businessName: business, language, dueOn: it.dueOn })
+  if (it.kind === 'due') return dueMessage(it, hi, ctx)
   const what = it.quantity > 1 ? `${it.quantity} × ${it.product}` : it.product
   return fr
     ? `${hi} Nous vous gardons ${what} jusqu’au ${longDay(it.until, 'fr')}. Vous payez au retrait. Répondez ici si vous avez besoin de plus de temps.`
     : `${hi} We are keeping ${what} for you until ${longDay(it.until, 'en')}. You pay when you pick it up. Reply here if you need more time.`
 }
+
+/** "6 weeks", "a week" (never fewer: a usual time is at least a week). */
+const weeksText = (weeks: number, fr: boolean): string => (weeks <= 1 ? (fr ? 'une semaine' : 'a week') : fr ? `${weeks} semaines` : `${weeks} weeks`)
+
+/**
+ * Due to come back: how long it has been since what they had (the service is named: they may have bought something since, so it is not
+ * called their last visit), and an invitation to come again for it (a service: book the next one, through the
+ * booking page when there is one, last, so that the link ends the message; a product: set some aside). A business that takes no
+ * appointments does not invite booking.
+ */
+function dueMessage(it: Extract<SendItem, { kind: 'due' }>, hi: string, ctx: MessageContext): string {
+  const fr = ctx.language === 'fr'
+  const business = ctx.businessName
+  const since = weeksText(it.weeks, fr)
+  const book = ctx.bookingUrl
+  if (fr) {
+    const invite = book
+      ? ` Souhaitez-vous réserver la prochaine ? ${book}`
+      : ctx.invitesBooking
+        ? ' Souhaitez-vous réserver la prochaine ? Répondez simplement ici et nous vous trouverons un créneau.'
+        : ' Répondez simplement ici si vous souhaitez passer.'
+    if (it.services) {
+      const more = it.products ? ` S’il vous faut à nouveau : ${it.products}, nous pouvons aussi vous en mettre de côté.` : ''
+      return `${hi} Cela fait ${since} depuis votre dernière prestation chez ${business} (${it.services}).${more}${invite}`
+    }
+    if (it.products) return `${hi} Il est peut-être temps de racheter : ${it.products} (chez ${business}). Voulez-vous que nous vous en mettions de côté ? Répondez simplement ici.`
+    return `${hi} Cela fait ${since} depuis votre dernière visite chez ${business}. Nous serions ravis de vous revoir bientôt.${invite}`
+  }
+  const invite = book
+    ? ` Would you like to book your next one? ${book}`
+    : ctx.invitesBooking
+      ? ' Would you like to book your next one? Just reply here and we will find you a time.'
+      : ' Just reply here if you would like to come in.'
+  if (it.services) {
+    const more = it.products ? ` If you are running low on ${it.products}, we can set some aside for you too.` : ''
+    return `${hi} It has been ${since} since your last ${it.services} at ${business}.${more}${invite}`
+  }
+  if (it.products) return `${hi} You may be running low on ${it.products} from ${business}. Would you like us to set some aside for you? Just reply here.`
+  return `${hi} It has been ${since} since your last visit to ${business}. We would love to see you again soon.${invite}`
+}
+
+/** "every week", "every 6 weeks", "every 10 days". */
+const everyText = (days: number): string => (days === 7 ? 'every week' : days % 7 === 0 ? `every ${days / 7} weeks` : `every ${days} days`)
 
 /** The line under a customer's name on the screen (the team's own words, English). */
 export function describeSend(it: SendItem, timeZone: string): string {
@@ -236,5 +294,6 @@ export function describeSend(it: SendItem, timeZone: string): string {
   if (it.kind === 'thanks') return it.services ?? it.products ?? 'Visit'
   if (it.kind === 'birthday') return 'Birthday today'
   if (it.kind === 'owes') return `Owes ${formatXaf(it.amount)}${it.dueOn ? ` · said ${shortDay(it.dueOn, 'en')}` : ''}`
+  if (it.kind === 'due') return `${it.services ?? it.products ?? 'Visit'} · last on ${shortDay(it.lastOn, 'en')} · usually ${everyText(it.usualDays)}`
   return `${it.quantity > 1 ? `${it.quantity} × ` : ''}${it.product} · kept until ${shortDay(it.until, 'en')}`
 }

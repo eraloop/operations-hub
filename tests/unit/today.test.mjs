@@ -143,6 +143,20 @@ describe('writing to someone to win back', () => {
     state.rpc.mark_winback = () => assert.fail('asked')
     assert.equal((await actions.markWinback('nope')).ok, false)
   })
+
+  test('Message on WhatsApp is recorded as written (their offer of the week); Not now as left', async () => {
+    const asked = []
+    state.rpc.mark_winback_sent = (args) => (asked.push(['sent', args]), { data: true, error: null })
+    state.rpc.mark_winback = (args) => (asked.push(['left', args]), { data: true, error: null })
+    assert.equal((await actions.markWinback(CONTACT, true)).ok, true)
+    assert.equal((await actions.markWinback(CONTACT, false)).ok, true)
+    assert.equal((await actions.markWinback(CONTACT, 'yes')).ok, true, 'anything but true is Not now')
+    assert.deepEqual(asked, [
+      ['sent', { p_contact_id: CONTACT }],
+      ['left', { p_contact_id: CONTACT }],
+      ['left', { p_contact_id: CONTACT }],
+    ])
+  })
 })
 
 describe('who waits for an answer', () => {

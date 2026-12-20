@@ -30,6 +30,8 @@ import {
   type AnalyticsPeriod,
 } from '@/lib/data/analytics'
 import { getBusinessTimeZone } from '@/lib/data/campaigns'
+import { loadBroughtBack } from '@/lib/data/brought-back'
+import { loadOriginReport } from '@/lib/data/origins'
 import { relativeTime } from '@/lib/format'
 import { formatXaf } from '@/lib/plans'
 import { renderTime } from '@/lib/server/clock'
@@ -37,6 +39,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { cn } from '@/lib/utils'
 import { msg } from '@/lib/i18n'
 import { isManager } from '@/lib/roles'
+import { describeOrigin } from '@/lib/origins/format'
 import { FINANCE_TABS } from '@/lib/section-tabs'
 
 export const metadata: Metadata = { title: 'Analytics & ROI' }
@@ -83,7 +86,15 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
   const period = parseAnalyticsPeriod(params.period)
   const supabase = await createSupabaseServerClient()
   const timeZone = await getBusinessTimeZone(supabase)
-  const report = await loadBusinessAnalytics(supabase, user.business.id, timeZone, period, renderTime())
+  const now = renderTime()
+  const periodStart = new Date(now - (ANALYTICS_PERIODS.find((p) => p.value === period)?.days ?? 30) * 24 * 3600 * 1000)
+  const [report, origins, broughtBack] = await Promise.all([
+    loadBusinessAnalytics(supabase, user.business.id, timeZone, period, now),
+    // The posts and ads that brought customers in this period (the owner and managers: the money is theirs to see).
+    isOwner ? loadOriginReport(supabase, periodStart) : Promise.resolve([]),
+    // Which messages brought customers back (the money only for the owner and managers: the database leaves it out for staff).
+    loadBroughtBack(supabase, periodStart),
+  ])
 
   const repeatPct =
     report.uniqueClientsServed > 0
@@ -302,6 +313,54 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
         )}
       </div>
 
+      {isOwner ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Posts and ads that brought customers</CardTitle>
+            <CardDescription>
+              New customers whose first WhatsApp message came from an ad (Click to WhatsApp) or from the WhatsApp button of a reply to a comment, in this
+              period, and what they have spent with you since.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2 text-sm">
+            {origins.length === 0 ? (
+              <p className="text-muted-foreground">
+                None in this period. They show here once someone new writes to you on WhatsApp from an ad, or with the button of a reply to a comment.
+              </p>
+            ) : (
+              origins.map((o, index) => {
+                const { what, which } = describeOrigin(o)
+                const label = (
+                  <>
+                    <span className="font-medium">{what}</span>
+                    {which ? <span className="block truncate text-xs text-muted-foreground">{which}</span> : null}
+                  </>
+                )
+                return (
+                  <div key={`${o.channel}:${o.postId ?? ''}:${index}`} className="flex items-center justify-between gap-3">
+                    <span className="min-w-0">
+                      {o.postId ? (
+                        <Link href={`/social/${o.postId}`} className="hover:underline">
+                          {label}
+                        </Link>
+                      ) : (
+                        label
+                      )}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <Badge variant="secondary" className="tabular-nums">
+                        {o.customers === 1 ? '1 customer' : `${o.customers} customers`}
+                      </Badge>
+                      <span className="font-medium tabular-nums">{formatXaf(o.spent)}</span>
+                    </span>
+                  </div>
+                )
+              })
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
       {/* Top Services & Top Products */}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -378,10 +437,12 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <MegaphoneIcon className="size-4" />
-              Win-back &amp; WhatsApp campaign ROI
+              What your messages brought back
             </CardTitle>
             <CardDescription>
-              Offers redeemed and clients who completed a visit within 14 days of receiving a broadcast.
+              Customers who came back within 14 days of a message asking them to: campaigns, automations, and the birthday, due and win-back
+              messages you send from Today. Each visit counts once, for the latest message before it; a visit booked before the message does
+              not count.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
@@ -408,35 +469,41 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
               ) : null}
             </div>
 
-            {report.campaignsRoi.length > 0 ? (
+            {broughtBack.length > 0 ? (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Broadcast</TableHead>
-                    <TableHead className="text-right">Sent / Read</TableHead>
-                    <TableHead className="text-right">14d Visits</TableHead>
-                    {isOwner ? <TableHead className="text-right">14d Revenue</TableHead> : null}
+                    <TableHead>Message</TableHead>
+                    <TableHead className="text-right">Sent</TableHead>
+                    <TableHead className="text-right">Came back</TableHead>
+                    {isOwner ? <TableHead className="text-right">Brought</TableHead> : null}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {report.campaignsRoi.map((c) => (
-                    <TableRow key={c.id}>
+                  {broughtBack.map((row) => (
+                    <TableRow key={`${row.kind}:${row.sourceId ?? row.name}`}>
                       <TableCell>
-                        <Link href={`/campaigns/${c.id}`} className="font-medium hover:underline">
-                          {c.name}
-                        </Link>
+                        {row.kind === 'campaign' && row.sourceId ? (
+                          <Link href={`/campaigns/${row.sourceId}`} className="font-medium hover:underline">
+                            {row.name}
+                          </Link>
+                        ) : (
+                          <span className="font-medium">{row.name}</span>
+                        )}
+                        {row.kind === 'automation' ? <span className="block text-xs text-muted-foreground">Automation</span> : null}
                       </TableCell>
-                      <TableCell className="text-right text-xs tabular-nums">
-                        {c.sentCount} / {c.readCount}
+                      <TableCell className="text-right tabular-nums">{row.sent}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.customers}
+                        {row.visits > row.customers ? <span className="block text-xs text-muted-foreground">{row.visits} visits</span> : null}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{c.attributedVisits}</TableCell>
-                      {isOwner ? <TableCell className="text-right tabular-nums">{formatXaf(c.attributedRevenue)}</TableCell> : null}
+                      {isOwner ? <TableCell className="text-right tabular-nums">{formatXaf(row.revenue ?? 0)}</TableCell> : null}
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             ) : (
-              <p className="text-sm text-muted-foreground">No WhatsApp broadcasts sent recently.</p>
+              <p className="text-sm text-muted-foreground">No message asking customers back was sent in this period.</p>
             )}
           </CardContent>
         </Card>

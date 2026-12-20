@@ -5,13 +5,16 @@ import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Switch } from '@/components/ui/switch'
 import { attempt } from '@/lib/attempt'
 import { BUSINESS_KINDS, KIND_LABELS, type BusinessKind } from '@/lib/business/kind'
 import type { ActionResult } from '@/lib/forms'
 
 /**
  * The owner says what kind of business this is; the menu then shows what it needs and hides what it does not (nothing is deleted, and
- * "both" shows everything). `asking`: the first time, as a question at the top of a page, with no kind chosen yet.
+ * "both" shows everything). `asking`: the first time, as a question at the top of a page, with no kind chosen yet. `backOffice`: the
+ * switch that shows end of day, expenses and profit, resellers and stylists before they are used (Settings only).
  */
 export function BusinessKindCard({
   kind,
@@ -19,6 +22,7 @@ export function BusinessKindCard({
   save,
   asking = false,
   onlineBooking = false,
+  backOffice,
 }: {
   kind: BusinessKind | null
   canEdit: boolean
@@ -26,6 +30,7 @@ export function BusinessKindCard({
   asking?: boolean
   /** Customers can still book on the business's booking page. */
   onlineBooking?: boolean
+  backOffice?: { shown: boolean; save: (shown: boolean) => Promise<ActionResult> }
 }) {
   const [chosen, setChosen] = useState<BusinessKind | null>(kind)
   const [pending, startTransition] = useTransition()
@@ -71,7 +76,42 @@ export function BusinessKindCard({
             .
           </p>
         ) : null}
+        {backOffice ? <BackOfficeSwitch {...backOffice} canEdit={canEdit} /> : null}
       </CardContent>
     </Card>
+  )
+}
+
+/** Off (the default), the menu leads with customers, posts and messages, and each back-office entry appears once the business uses it. */
+function BackOfficeSwitch({ shown, save, canEdit }: { shown: boolean; save: (shown: boolean) => Promise<ActionResult>; canEdit: boolean }) {
+  const [on, setOn] = useState(shown)
+  const [pending, startTransition] = useTransition()
+  return (
+    <Field orientation="horizontal" className="border-t pt-3 sm:col-span-3">
+      <Switch
+        id="back_office_shown"
+        checked={on}
+        disabled={!canEdit || pending}
+        onCheckedChange={(next) => {
+          const before = on
+          setOn(next)
+          startTransition(async () => {
+            const result = await attempt(save(next))
+            if (result.ok) toast.success(result.message ?? 'Saved.')
+            else {
+              setOn(before)
+              toast.error(result.message)
+            }
+          })
+        }}
+      />
+      <div>
+        <FieldLabel htmlFor="back_office_shown">Show the back office in the menu</FieldLabel>
+        <FieldDescription>
+          End of day, expenses and profit, resellers and stylists. While this is off, each one appears in the menu as soon as you use it, so the menu
+          leads with your customers, posts and messages. Nothing is deleted.
+        </FieldDescription>
+      </div>
+    </Field>
   )
 }

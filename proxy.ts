@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 import { SESSION_COOKIE, sessionCookie } from '@/lib/customers/session'
 import { inviteCookieToSet } from '@/lib/invites/format'
+import { HOME_PATH } from '@/lib/safe-redirect'
 
 /** Reachable without signing in: sign-in, email links, and the legal pages (Meta's crawlers read them too). */
 const PUBLIC_PREFIXES = [
@@ -101,7 +102,7 @@ export async function proxy(request: NextRequest) {
   if (matches(path, PUBLIC_PREFIXES)) {
     keepCustomerSignedIn(request, response)
     rememberInvite(request, response)
-    return claims && path === '/login' ? redirectTo(request, response, '/') : response
+    return claims && path === '/login' ? redirectTo(request, response, HOME_PATH) : response
   }
   if (!claims) {
     return redirectTo(request, response, '/login', { next: path + request.nextUrl.search })

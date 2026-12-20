@@ -25,6 +25,7 @@ import { getBusinessTimeZone } from '@/lib/data/campaigns'
 import { listCatalog } from '@/lib/data/catalog'
 import { contactDisplayName, getContact, getDefaultRegion, getTagCounts } from '@/lib/data/contacts'
 import { getContactIntelligence } from '@/lib/data/insights'
+import { loadOrigin } from '@/lib/data/origins'
 import { contactPackages, listPackageOffers } from '@/lib/data/packages'
 import { getTeam } from '@/lib/data/platform'
 import { recentReviews, reviewableVisits } from '@/lib/data/reviews'
@@ -34,6 +35,8 @@ import { loadContactOwed } from '@/lib/data/owes'
 import { loadContactQuotes } from '@/lib/data/quotes'
 import { customerLanguage } from '@/lib/customer-language.mjs'
 import { formatDate, isServiceWindowOpen, relativeTime } from '@/lib/format'
+import { describeOrigin } from '@/lib/origins/format'
+import { EarlierVisitPicker } from '@/components/earlier-visit-picker'
 import { formatPhone } from '@/lib/phone'
 import { formatXaf } from '@/lib/plans'
 import { catalogPriceText } from '@/lib/catalog/format'
@@ -48,6 +51,7 @@ import { VISIT_SOURCE_LABELS, VISIT_STATUS_LABELS, VISIT_STATUS_STYLES } from '@
 
 import { VisitPhotos } from '@/app/(app)/visits/_components/visit-photos'
 
+import { setEarlierVisit } from '../actions'
 import { DeleteContactButton, EditContactDialog } from '../_components/contact-dialogs'
 import { ContactCardAccess } from '../_components/contact-card-access'
 import { ContactInvitesCard } from '../_components/contact-invites'
@@ -89,15 +93,17 @@ async function ContactDetail({ params }: { params: PageProps<'/contacts/[id]'>['
   const user = await requireStaff()
   const { id } = await params
   const supabase = await createSupabaseServerClient()
-  const [contact, defaultRegion, tags, bought, noShowCount] = await Promise.all([
+  const [contact, defaultRegion, tags, bought, noShowCount, origin] = await Promise.all([
     getContact(supabase, id),
     getDefaultRegion(supabase),
     getTagCounts(supabase),
     // Not knowing only means the Delete button does not say so beforehand: the database decides.
     supabase.rpc('contact_has_bought', { p_contact_id: id }).then(({ data }) => data === true),
     supabase.rpc('contact_no_show_count', { p_business_id: user.business.id, p_contact_id: id }).then(({ data }) => (typeof data === 'number' ? data : 0)),
+    /^[0-9a-f-]{36}$/i.test(id) ? loadOrigin(supabase, id) : Promise.resolve(null),
   ])
   if (!contact) notFound()
+  const cameFrom = origin ? describeOrigin(origin) : null
 
   const name = contactDisplayName(contact)
   const windowOpen = isServiceWindowOpen(contact.last_customer_message_at)
@@ -197,6 +203,15 @@ async function ContactDetail({ params }: { params: PageProps<'/contacts/[id]'>['
               </dd>
               <dt className="text-muted-foreground"><T>Added</T></dt>
               <dd>{formatDate(contact.created_at.slice(0, 10), lang)}</dd>
+              {cameFrom ? (
+                <>
+                  <dt className="text-muted-foreground"><T>Came from</T></dt>
+                  <dd>
+                    {words(cameFrom.what)}
+                    {cameFrom.which ? <span className="block text-xs text-muted-foreground">{cameFrom.which}</span> : null}
+                  </dd>
+                </>
+              ) : null}
               <dt className="text-muted-foreground"><T>Honored visits</T></dt>
               <dd>
                 <span className="font-medium tabular-nums">{contact.total_visits_count}</span>
@@ -207,6 +222,15 @@ async function ContactDetail({ params }: { params: PageProps<'/contacts/[id]'>['
                   <span className="block text-xs text-muted-foreground"><T vars={{ last_service_name: contact.last_service_name }}>{'Last service: {last_service_name}'}</T></span>
                 ) : null}
               </dd>
+              {/* A customer whose visits the app has not recorded: when they last came, so "Due to come back" knows them from day one. */}
+              {contact.total_visits_count === 0 || contact.earlier_visit_on ? (
+                <>
+                  <dt className="text-muted-foreground"><T>Last visit before the app</T></dt>
+                  <dd>
+                    <EarlierVisitPicker value={contact.earlier_visit_on} save={setEarlierVisit.bind(null, contact.id)} />
+                  </dd>
+                </>
+              ) : null}
             </dl>
           </CardContent>
         </Card>

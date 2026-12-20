@@ -3,19 +3,25 @@
  *
  * The sidebar and every page's tab bar are both derived from NAV_MODULES, so a page is added, renamed or restricted in ONE place.
  *
+ * The main menu is the loop the business runs every day, in at most five entries (the founder board's condition, founder/board.md):
+ * Today, Sales & bookings, Customers, Social media, and More, which holds everything else (it opens on its own when the person is on one
+ * of its pages, or something in it waits for them).
+ *
  *  - The sidebar shows the MODULES (and opens the active module's pages as a sub-menu): where am I in the product?
  *  - The tab bar at the top of a page switches between the PAGES of the same module: what else is here?
  *  - A page's title is its label here, or the name of its module.
  *
  * Who sees what:
  *  - `access`: 'all' (every member), 'manager' (owner or manager), 'owner'. The pages and the database still check again.
- *  - the business type hides what it does not need (`hiddenMenu`, matched on the `href`), unless the business already holds data for it or is on it.
+ *  - the business type hides what it does not need (`hiddenMenu`), and the back office stays out until it is used or the owner shows it
+ *    (`hiddenBackOffice`), unless the person is on that page. A hidden address hides the pages under it too; a module with no page left
+ *    is not shown, and its entry leads to its first page that is.
  */
 import { msg } from '@/lib/i18n'
 
 export type Access = 'all' | 'manager' | 'owner'
 export type BadgeKind = 'unread' | 'visits' | 'reviews' | 'social' | 'rewards'
-export type NavGroupId = 'daily' | 'customers' | 'growth' | 'admin'
+export type NavGroupId = 'main' | 'more'
 
 export interface NavPage {
   href: string
@@ -39,16 +45,17 @@ export interface NavModule {
 }
 
 export const NAV_GROUPS: readonly { id: NavGroupId; label: string }[] = [
-  { id: 'daily', label: msg('Daily work') },
-  { id: 'customers', label: msg('Customers & catalog') },
-  { id: 'growth', label: msg('Growth & social') },
-  { id: 'admin', label: msg('Finance & admin') },
+  { id: 'main', label: msg('Daily work') },
+  { id: 'more', label: msg('More') },
 ]
+
+/** The most entries the main menu shows ("More" included). */
+export const MAIN_MENU_MAX = 5
 
 export const NAV_MODULES: readonly NavModule[] = [
   {
     id: 'today',
-    group: 'daily',
+    group: 'main',
     label: msg('Today'),
     href: '/today',
     also: ['/'],
@@ -58,44 +65,25 @@ export const NAV_MODULES: readonly NavModule[] = [
     ],
   },
   {
+    // What happens in the shop: the floor and the sales it records, and the bookings (a shop that takes none does not see them).
     id: 'sales',
-    group: 'daily',
-    label: msg('Sales & floor'),
+    group: 'main',
+    label: msg('Sales & bookings'),
     href: '/visits',
-    also: ['/orders', '/owes'],
+    also: ['/orders', '/owes', '/appointments'],
     badge: 'visits',
     pages: [
       { href: '/visits', label: msg('Visits'), badge: 'visits' },
+      { href: '/appointments', label: msg('Calendar') },
       { href: '/orders', label: msg('Orders') },
       { href: '/owes', label: msg('Owes') },
-    ],
-  },
-  {
-    id: 'appointments',
-    group: 'daily',
-    label: msg('Appointments'),
-    href: '/appointments',
-    pages: [
-      { href: '/appointments', label: msg('Calendar') },
       { href: '/appointments/stylists', label: msg('Stylists') },
       { href: '/appointments/availability', label: msg('Hours & rules'), access: 'manager' },
     ],
   },
   {
-    id: 'inbox',
-    group: 'daily',
-    label: msg('Inbox'),
-    href: '/inbox',
-    also: ['/assistant'],
-    badge: 'unread',
-    pages: [
-      { href: '/inbox', label: msg('Conversations'), badge: 'unread' },
-      { href: '/assistant', label: msg('AI Assistant') },
-    ],
-  },
-  {
     id: 'customers',
-    group: 'customers',
+    group: 'main',
     label: msg('Customers'),
     href: '/contacts',
     also: ['/reviews'],
@@ -109,19 +97,8 @@ export const NAV_MODULES: readonly NavModule[] = [
     ],
   },
   {
-    id: 'catalog',
-    group: 'customers',
-    label: msg('Catalog'),
-    href: '/catalog',
-    pages: [
-      { href: '/catalog', label: msg('Services & products'), tabOnly: true },
-      { href: '/catalog?tab=units', label: msg('Units'), tabOnly: true },
-      { href: '/catalog?tab=packages', label: msg('Packages'), tabOnly: true },
-    ],
-  },
-  {
     id: 'social',
-    group: 'growth',
+    group: 'main',
     label: msg('Social media'),
     href: '/social',
     badge: 'social',
@@ -131,8 +108,31 @@ export const NAV_MODULES: readonly NavModule[] = [
     ],
   },
   {
+    id: 'inbox',
+    group: 'more',
+    label: msg('Inbox'),
+    href: '/inbox',
+    also: ['/assistant'],
+    badge: 'unread',
+    pages: [
+      { href: '/inbox', label: msg('Conversations'), badge: 'unread' },
+      { href: '/assistant', label: msg('AI Assistant') },
+    ],
+  },
+  {
+    id: 'catalog',
+    group: 'more',
+    label: msg('Catalog'),
+    href: '/catalog',
+    pages: [
+      { href: '/catalog', label: msg('Services & products'), tabOnly: true },
+      { href: '/catalog?tab=units', label: msg('Units'), tabOnly: true },
+      { href: '/catalog?tab=packages', label: msg('Packages'), tabOnly: true },
+    ],
+  },
+  {
     id: 'growth',
-    group: 'growth',
+    group: 'more',
     label: msg('Campaigns & loyalty'),
     href: '/campaigns',
     also: ['/rewards', '/events'],
@@ -148,7 +148,7 @@ export const NAV_MODULES: readonly NavModule[] = [
   },
   {
     id: 'finance',
-    group: 'admin',
+    group: 'more',
     label: msg('Finance & reports'),
     href: '/end-of-day',
     access: 'manager',
@@ -162,7 +162,7 @@ export const NAV_MODULES: readonly NavModule[] = [
   },
   {
     id: 'settings',
-    group: 'admin',
+    group: 'more',
     label: msg('Settings'),
     href: '/settings',
     also: ['/team', '/activity', '/billing'],
@@ -200,7 +200,10 @@ export function isModuleActive(pathname: string | null, mod: NavModule): boolean
   return matchesPrefix(pathname, mod.href) || Boolean(mod.also?.some((prefix) => matchesPrefix(pathname, prefix)))
 }
 
-/** The modules this person is shown, in groups: not what the business type leaves out (unless it is open) and not what the role may not use. */
+/** Whether the menu leaves an address out: it is hidden, or under a hidden address ('/appointments' hides '/appointments/stylists'). */
+export const isHidden = (hidden: readonly string[], href: string): boolean => hidden.some((prefix) => matchesPrefix(pathOf(href), prefix))
+
+/** The modules this person is shown, in groups: those with a page left to show (or open now), and only what the role may use. */
 export function visibleModules(viewer: Viewer, hidden: readonly string[], pathname: string | null): { id: NavGroupId; label: string; modules: NavModule[] }[] {
   return NAV_GROUPS.map((group) => ({
     ...group,
@@ -208,7 +211,7 @@ export function visibleModules(viewer: Viewer, hidden: readonly string[], pathna
       (mod) =>
         mod.group === group.id &&
         allows(mod.access, viewer) &&
-        (!hidden.includes(mod.href) || isModuleActive(pathname, mod)),
+        (isModuleActive(pathname, mod) || visiblePages(mod, viewer, hidden, pathname, { tabs: true }).length > 0),
     ),
   })).filter((group) => group.modules.length > 0)
 }
@@ -225,9 +228,13 @@ export function visiblePages(
     (page) =>
       (tabs || !page.tabOnly) &&
       allows(page.access, viewer) &&
-      (!hidden.includes(pathOf(page.href)) || matchesPrefix(pathname, pathOf(page.href))),
+      (!isHidden(hidden, page.href) || matchesPrefix(pathname, pathOf(page.href))),
   )
 }
+
+/** Where a module's entry in the sidebar leads: its first page that is shown (Finance opens on Analytics while End of day is left out). */
+export const entryOf = (mod: NavModule, viewer: Viewer, hidden: readonly string[], pathname: string | null): string =>
+  visiblePages(mod, viewer, hidden, pathname, { tabs: true })[0]?.href ?? mod.href
 
 export interface SectionTab {
   href: string
@@ -245,7 +252,8 @@ export function tabsOf(id: string): readonly SectionTab[] {
 
 export const TODAY_TABS = tabsOf('today')
 export const SALES_TABS = tabsOf('sales')
-export const APPOINTMENT_TABS = tabsOf('appointments')
+/** The calendar's pages are in Sales & bookings: the same tab bar. */
+export const APPOINTMENT_TABS = SALES_TABS
 export const INBOX_TABS = tabsOf('inbox')
 export const CUSTOMER_TABS = tabsOf('customers')
 export const CATALOG_TABS = tabsOf('catalog')

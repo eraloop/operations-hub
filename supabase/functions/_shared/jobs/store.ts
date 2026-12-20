@@ -617,6 +617,7 @@ export function createSupabaseJobStore(db: SupabaseClient<Database>): JobStore {
         whatsappButton: row.whatsapp_button,
         publicReply: row.public_reply || null,
         caption: row.caption || null,
+        postId: row.post_id || null,
         pageId: row.page_id || null,
         whatsappNumber: row.whatsapp_number || null,
         language: row.language || null,

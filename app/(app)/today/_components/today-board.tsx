@@ -90,9 +90,9 @@ export function TodayBoard({
       // (also when it was confirmed already, or is gone: the list should say what is true now)
       router.refresh();
     });
-  const written = (contactId: string, message?: string) =>
+  const written = (contactId: string, message?: string, sent = false) =>
     startTransition(async () => {
-      const result = await attempt(markWinback(contactId));
+      const result = await attempt(markWinback(contactId, sent));
       if (result.ok) toast.success(message ?? result.message);
       else toast.error(result.message);
     });
@@ -308,6 +308,7 @@ export function TodayBoard({
                                 written(
                                   person.contactId,
                                   t("Marked as written to."),
+                                  true,
                                 )
                               }
                             />

@@ -991,18 +991,21 @@ export type Database = {
           business_id: string
           nudged_at: string
           nudged_by: string | null
+          sent_at: string | null
         }
         Insert: {
           contact_id: string
           business_id: string
           nudged_at?: string
           nudged_by?: string | null
+          sent_at?: string | null
         }
         Update: {
           contact_id?: string
           business_id?: string
           nudged_at?: string
           nudged_by?: string | null
+          sent_at?: string | null
         }
         Relationships: []
       }
@@ -1518,6 +1521,7 @@ export type Database = {
           no_show_auto_minutes: number | null
           no_show_deposit_after: number | null
           no_show_deposit_amount: number | null
+          back_office_shown: boolean
         }
         Insert: {
           business_id: string
@@ -1645,6 +1649,7 @@ export type Database = {
           no_show_auto_minutes?: number | null
           no_show_deposit_after?: number | null
           no_show_deposit_amount?: number | null
+          back_office_shown?: boolean
         }
         Update: {
           business_id?: string
@@ -1772,6 +1777,7 @@ export type Database = {
           no_show_auto_minutes?: number | null
           no_show_deposit_after?: number | null
           no_show_deposit_amount?: number | null
+          back_office_shown?: boolean
         }
         Relationships: [
           {
@@ -2208,6 +2214,7 @@ export type Database = {
           last_product_category_name: string | null
           total_spent_amount: number
           acquisition_source: string | null
+          earlier_visit_on: string | null
           care_notes: string | null
           preferred_member_id: string | null
         }
@@ -2245,6 +2252,7 @@ export type Database = {
           last_product_category_name?: string | null
           total_spent_amount?: number
           acquisition_source?: string | null
+          earlier_visit_on?: string | null
           care_notes?: string | null
           preferred_member_id?: string | null
         }
@@ -2282,6 +2290,7 @@ export type Database = {
           last_product_category_name?: string | null
           total_spent_amount?: number
           acquisition_source?: string | null
+          earlier_visit_on?: string | null
           care_notes?: string | null
           preferred_member_id?: string | null
         }
@@ -5225,6 +5234,66 @@ export type Database = {
           },
         ]
       }
+      contact_origins: {
+        Row: {
+          contact_id: string
+          business_id: string
+          channel: string
+          social_post_id: string | null
+          ad_id: string | null
+          ad_headline: string | null
+          source_url: string | null
+          recorded_at: string
+        }
+        Insert: {
+          contact_id: string
+          business_id: string
+          channel: string
+          social_post_id?: string | null
+          ad_id?: string | null
+          ad_headline?: string | null
+          source_url?: string | null
+          recorded_at?: string
+        }
+        Update: {
+          contact_id?: string
+          business_id?: string
+          channel?: string
+          social_post_id?: string | null
+          ad_id?: string | null
+          ad_headline?: string | null
+          source_url?: string | null
+          recorded_at?: string
+        }
+        Relationships: []
+      }
+      offer_holds: {
+        Row: {
+          id: string
+          business_id: string
+          contact_id: string
+          dedupe_key: string
+          routine_id: string | null
+          held_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          contact_id: string
+          dedupe_key: string
+          routine_id?: string | null
+          held_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          contact_id?: string
+          dedupe_key?: string
+          routine_id?: string | null
+          held_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -6757,6 +6826,45 @@ export type Database = {
       mark_winback: {
         Args: { p_contact_id: string }
         Returns: boolean
+      }
+      mark_winback_sent: {
+        Args: { p_contact_id: string }
+        Returns: boolean
+      }
+      record_contact_origin: {
+        Args: {
+          p_contact_id: string
+          p_channel: string
+          p_post_hex?: string
+          p_ad_id?: string
+          p_ad_headline?: string
+          p_source_url?: string
+        }
+        Returns: boolean
+      }
+      brought_back_report: {
+        Args: { p_since: string }
+        Returns: {
+          source_kind: string
+          source_id: string
+          label: string
+          sent: number
+          customers: number
+          visits: number
+          revenue: number
+        }[]
+      }
+      origin_report: {
+        Args: { p_since?: string }
+        Returns: {
+          channel: string
+          social_post_id: string
+          post_caption: string
+          ad_id: string
+          ad_headline: string
+          customers: number
+          spent: number
+        }[]
       }
       pending_rewards: {
         Args: Record<PropertyKey, never>

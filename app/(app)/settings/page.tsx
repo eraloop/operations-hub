@@ -51,6 +51,7 @@ import {
   dismissWhatsAppNotice,
   finishWhatsAppSetup,
   runConnectionCheck,
+  saveBackOffice,
   saveBranding,
   saveCustomerApp,
   saveBusinessKind,
@@ -223,7 +224,13 @@ async function SettingsContent({ searchParams }: { searchParams: PageProps<'/set
           </Alert>
         )}
         <CustomerAppCard url={`${origin}/c/${settings.app_key}`} enabled={settings.customer_app_enabled} canEdit={canManage} save={saveCustomerApp} numbers={numbers} />
-        <BusinessKindCard kind={readKind(settings.business_kind)} canEdit={canManage} save={saveBusinessKind} onlineBooking={settings.web_booking_enabled} />
+        <BusinessKindCard
+          kind={readKind(settings.business_kind)}
+          canEdit={canManage}
+          save={saveBusinessKind}
+          onlineBooking={settings.web_booking_enabled}
+          backOffice={{ shown: settings.back_office_shown, save: saveBackOffice }}
+        />
         <BusinessHoursForm disabled={!canManage} initial={readBusinessHours(settings.business_hours)} />
         <PrivacyAndTermsCard
           disabled={!isOwner}

@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
+import { BACK_OFFICE_MENU } from '@/lib/business/kind'
 import { fr } from '@/lib/i18n/fr'
-import { NAV_GROUPS, NAV_MODULES, SETTINGS_TABS, allows, tabsOf, visibleModules, visiblePages } from '@/lib/navigation'
+import { APPOINTMENT_TABS, MAIN_MENU_MAX, NAV_GROUPS, NAV_MODULES, SALES_TABS, SETTINGS_TABS, allows, entryOf, isHidden, tabsOf, visibleModules, visiblePages } from '@/lib/navigation'
+import { afterSignInPath, HOME_PATH } from '@/lib/safe-redirect'
 
 const owner = { manager: true, owner: true }
 const manager = { manager: true, owner: false }
@@ -62,11 +64,71 @@ describe('who sees what', () => {
 
   test('the business type leaves out what it does not need, unless that is where the person is', () => {
     const sales = NAV_MODULES.find((m) => m.id === 'sales')
-    assert.deepEqual(ids(visiblePages(sales, owner, ['/orders', '/owes'], '/visits')), ['/visits'])
-    assert.deepEqual(ids(visiblePages(sales, owner, ['/orders', '/owes'], '/orders')), ['/visits', '/orders'])
-    const shop = visibleModules(owner, ['/appointments'], '/visits').flatMap((g) => g.modules)
-    assert.ok(!shop.some((m) => m.id === 'appointments'))
-    assert.ok(visibleModules(owner, ['/appointments'], '/appointments/stylists').flatMap((g) => g.modules).some((m) => m.id === 'appointments'))
+    assert.deepEqual(ids(visiblePages(sales, owner, ['/orders', '/owes'], '/visits')), ['/visits', '/appointments', '/appointments/stylists', '/appointments/availability'])
+    assert.deepEqual(ids(visiblePages(sales, owner, ['/orders', '/owes'], '/orders')), ['/visits', '/appointments', '/orders', '/appointments/stylists', '/appointments/availability'])
+    // A shop: no calendar, its stylists or hours; the sales are still there.
+    assert.deepEqual(ids(visiblePages(sales, owner, ['/appointments'], '/visits')), ['/visits', '/orders', '/owes'])
+    assert.ok(ids(visiblePages(sales, owner, ['/appointments'], '/appointments/stylists')).includes('/appointments/stylists'), 'on the page itself')
+  })
+
+  test('a hidden address hides the pages under it (whole segments only); a module with nothing left is not shown', () => {
+    assert.equal(isHidden(['/appointments'], '/appointments/stylists'), true)
+    assert.equal(isHidden(['/appointments/stylists'], '/appointments'), false)
+    assert.equal(isHidden(['/profit'], '/profit/costs'), true)
+    assert.equal(isHidden(['/end-of-day'], '/end-of-day-report'), false)
+    assert.equal(isHidden(['/catalog'], '/catalog?tab=units'), true)
+    const sales = NAV_MODULES.find((m) => m.id === 'sales')
+    assert.deepEqual(ids(visiblePages(sales, owner, ['/visits', '/orders', '/owes', '/appointments'], '/today', { tabs: true })), [])
+    assert.ok(!visibleModules(owner, ['/visits', '/orders', '/owes', '/appointments'], '/today').flatMap((g) => g.modules).some((m) => m.id === 'sales'))
+    assert.deepEqual(ids(visiblePages(sales, owner, ['/appointments'], '/appointments/availability')), ['/visits', '/appointments', '/orders', '/owes', '/appointments/availability'])
+  })
+
+  test('the back office out of the menu: Finance keeps Analytics and opens on it, Appointments keeps its calendar, an open page still shows', () => {
+    const back = [...BACK_OFFICE_MENU]
+    const finance = NAV_MODULES.find((m) => m.id === 'finance')
+    const sales = NAV_MODULES.find((m) => m.id === 'sales')
+    assert.deepEqual(ids(visiblePages(finance, manager, back, '/today')), ['/analytics'])
+    assert.ok(visibleModules(manager, back, '/today').flatMap((g) => g.modules).some((m) => m.id === 'finance'))
+    assert.equal(entryOf(finance, manager, back, '/today'), '/analytics')
+    assert.equal(entryOf(finance, manager, [], '/today'), '/end-of-day', 'shown: Finance opens where it always did')
+    assert.deepEqual(ids(visiblePages(sales, owner, back, '/today')), ['/visits', '/appointments', '/orders', '/owes', '/appointments/availability'])
+    assert.deepEqual(ids(visiblePages(finance, manager, back, '/end-of-day')), ['/end-of-day', '/analytics'], 'on the page itself, its entry shows')
+    assert.ok(!visibleModules(staff, back, '/today').flatMap((g) => g.modules).some((m) => m.id === 'finance'), 'staff still do not see the money')
+  })
+
+  test('the main menu: at most five entries ("More" counted), for every role and kind; the loop first; everything else under More', () => {
+    const main = NAV_MODULES.filter((m) => m.group === 'main').map((m) => m.id)
+    assert.deepEqual(main, ['today', 'sales', 'customers', 'social'])
+    assert.ok(main.length + 1 <= MAIN_MENU_MAX, 'the four and More')
+    assert.deepEqual(NAV_GROUPS.map((g) => g.id), ['main', 'more'])
+    const hiddenBy = { beauty: ['/resellers', '/owes', '/orders'], shop: ['/appointments'], both: [], none: [] }
+    for (const viewer of [owner, manager, staff]) {
+      for (const hidden of Object.values(hiddenBy)) {
+        const groups = visibleModules(viewer, hidden, '/today')
+        const mainShown = groups.find((g) => g.id === 'main')?.modules ?? []
+        const entries = mainShown.length + (groups.some((g) => g.id === 'more') ? 1 : 0)
+        assert.ok(entries <= MAIN_MENU_MAX, `${entries} entries`)
+      }
+    }
+    assert.deepEqual(NAV_MODULES.filter((m) => m.group === 'more').map((m) => m.id), ['inbox', 'catalog', 'growth', 'finance', 'settings'])
+  })
+
+  test('the calendar and the floor share one tab bar (Sales & bookings)', () => {
+    assert.equal(APPOINTMENT_TABS, SALES_TABS)
+    assert.ok(SALES_TABS.some((t) => t.href === '/appointments') && SALES_TABS.some((t) => t.href === '/visits'))
+  })
+
+  test('signing in opens Today, or the page asked for; the bare root is Today too; never another site', () => {
+    assert.equal(HOME_PATH, '/today')
+    assert.equal(afterSignInPath(null), '/today')
+    assert.equal(afterSignInPath('/'), '/today')
+    assert.equal(afterSignInPath('/contacts/abc?x=1'), '/contacts/abc?x=1')
+    for (const bad of ['//evil.example', 'https://evil.example', '/\\evil.example', '/\tevil']) assert.equal(afterSignInPath(bad), '/today', bad)
+  })
+
+  test('every back-office address is a page of the menu', () => {
+    const pages = new Set(NAV_MODULES.flatMap((m) => m.pages.map((p) => p.href)))
+    for (const href of BACK_OFFICE_MENU) assert.ok(pages.has(href), href)
   })
 
   test('the sidebar and the tab bar are the same pages (catalog tabs are tab-only)', () => {
@@ -74,5 +136,7 @@ describe('who sees what', () => {
     const catalog = NAV_MODULES.find((m) => m.id === 'catalog')
     assert.equal(visiblePages(catalog, owner, [], '/catalog').length, 0)
     assert.equal(visiblePages(catalog, owner, [], '/catalog', { tabs: true }).length, 3)
+    assert.ok(visibleModules(owner, [], '/today').flatMap((g) => g.modules).some((m) => m.id === 'catalog'), 'a module of tab-only pages is still shown')
+    assert.equal(entryOf(catalog, owner, [], '/today'), '/catalog')
   })
 })

@@ -402,6 +402,8 @@ export function toImportRows(candidates: Candidate[], { tag, groupsAsTags }: { t
       tags: [...new Set([...extra, ...(groupsAsTags ? candidate.groups.map(groupTag).filter(Boolean) : [])])].slice(0, MAX_TAGS_PER_CONTACT),
       notes: null,
       marketing_opt_in: null,
+      // (a phone's address book says nothing of visits)
+      last_visit_on: null,
     }))
 }
 

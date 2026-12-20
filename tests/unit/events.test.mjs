@@ -291,6 +291,13 @@ describe('what the server does for a sign-up', () => {
   })
 })
 
+// The sign-up actions check the event against the real clock: an event a week ahead of whenever the tests run (the sample above is
+// on a fixed day, which the formatting tests need).
+const upcomingRow = (over = {}) => {
+  const starts = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+  return publicRow({ starts_at: starts.toISOString(), ends_at: new Date(starts.getTime() + 2 * 3600 * 1000).toISOString(), ...over })
+}
+
 describe('the sign-up actions of the page', () => {
   let actions
   before(async () => {
@@ -306,7 +313,7 @@ describe('the sign-up actions of the page', () => {
 
   test('a name and a number: the number is made whole with the business’s country, the code goes along, the link comes back', async () => {
     const asked = []
-    state.rpc.public_event = () => ({ data: publicRow({ kind: 'online' }), error: null })
+    state.rpc.public_event = () => ({ data: upcomingRow({ kind: 'online' }), error: null })
     state.rpc.event_sign_up = (args) => (asked.push(args), { data: { ok: true, already: false, online_url: 'https://meet.example/x' }, error: null })
     const result = await actions.signUpForEventAction(form({ ref: CODE }))
     assert.deepEqual(result, { ok: true, message: undefined, data: { onlineUrl: 'https://meet.example/x' } })
@@ -316,7 +323,7 @@ describe('the sign-up actions of the page', () => {
   })
 
   test('what is wrong with the form is said in the form; a robot is told it worked and nothing is asked', async () => {
-    state.rpc.public_event = () => ({ data: publicRow(), error: null })
+    state.rpc.public_event = () => ({ data: upcomingRow(), error: null })
     state.rpc.event_sign_up = () => assert.fail('asked')
     const noName = await actions.signUpForEventAction(form({ fullName: '  ' }))
     assert.equal(noName.ok, false)
@@ -331,18 +338,18 @@ describe('the sign-up actions of the page', () => {
 
   test('an event that is cancelled, over or full is not asked for: the page says so in the business’s words', async () => {
     state.rpc.event_sign_up = () => assert.fail('asked')
-    state.rpc.public_event = () => ({ data: publicRow({ status: 'cancelled' }), error: null })
+    state.rpc.public_event = () => ({ data: upcomingRow({ status: 'cancelled' }), error: null })
     assert.equal((await actions.signUpForEventAction(form())).message, EVENT_TEXTS.en.cancelled)
-    state.rpc.public_event = () => ({ data: publicRow({ ends_at: '2020-01-01T10:00:00Z', starts_at: '2020-01-01T08:00:00Z' }), error: null })
+    state.rpc.public_event = () => ({ data: upcomingRow({ ends_at: '2020-01-01T10:00:00Z', starts_at: '2020-01-01T08:00:00Z' }), error: null })
     assert.equal((await actions.signUpForEventAction(form())).message, EVENT_TEXTS.en.over)
-    state.rpc.public_event = () => ({ data: publicRow({ full: true }), error: null })
+    state.rpc.public_event = () => ({ data: upcomingRow({ full: true }), error: null })
     assert.equal((await actions.signUpForEventAction(form())).message, EVENT_TEXTS.en.full)
     state.rpc.public_event = () => ({ data: null, error: null })
     assert.equal((await actions.signUpForEventAction(form())).ok, false)
   })
 
   test('the database says it is full or over at the last moment: said in the business’s words', async () => {
-    state.rpc.public_event = () => ({ data: publicRow(), error: null })
+    state.rpc.public_event = () => ({ data: upcomingRow(), error: null })
     state.rpc.event_sign_up = () => ({ data: { ok: false, reason: 'full' }, error: null })
     assert.equal((await actions.signUpForEventAction(form())).message, EVENT_TEXTS.en.full)
     state.rpc.event_sign_up = () => ({ data: { ok: false, reason: 'over' }, error: null })
@@ -351,7 +358,7 @@ describe('the sign-up actions of the page', () => {
 
   test('what goes wrong is said in the business’s language, never as the database says it', async () => {
     state.rpc.public_app = () => ({ data: { business_id: BIZ, business_name: 'Salon A', customer_language: 'fr', sign_in: true }, error: null })
-    state.rpc.public_event = () => ({ data: publicRow(), error: null })
+    state.rpc.public_event = () => ({ data: upcomingRow(), error: null })
     state.rpc.event_sign_up = () => assert.fail('asked')
     const badNumber = await actions.signUpForEventAction(form({ phone: '12' }))
     assert.equal(badNumber.message, EVENT_TEXTS.fr.badPhone)
@@ -364,14 +371,14 @@ describe('the sign-up actions of the page', () => {
   })
 
   test('the browser is told the meeting link and nothing of whether the number was on the list already', async () => {
-    state.rpc.public_event = () => ({ data: publicRow(), error: null })
+    state.rpc.public_event = () => ({ data: upcomingRow(), error: null })
     state.rpc.event_sign_up = () => ({ data: { ok: true, already: true, online_url: null }, error: null })
     const result = await actions.signUpForEventAction(form())
     assert.deepEqual(result.data, { onlineUrl: null })
   })
 
   test('one tap needs a signed-in customer', async () => {
-    state.rpc.public_event = () => ({ data: publicRow(), error: null })
+    state.rpc.public_event = () => ({ data: upcomingRow(), error: null })
     state.rpc.event_sign_up = () => assert.fail('asked')
     assert.equal((await actions.signMeUpForEventAction({ appKey: KEY, eventKey: EKEY })).ok, false, 'nobody is signed in')
   })

@@ -17,3 +17,12 @@ export function safeRedirectPath(value: unknown, fallback = '/'): string {
     return fallback
   }
 }
+
+/** Where the app opens: the Today screen, whose "To send today" list is the daily work (founder/board.md). */
+export const HOME_PATH = '/today'
+
+/** Where to go once signed in: the page asked for (?next=), or Today; the bare root, where the sign-in page was sent from by default, is Today too. */
+export function afterSignInPath(next: unknown): string {
+  const path = safeRedirectPath(next, HOME_PATH)
+  return path === '/' ? HOME_PATH : path
+}

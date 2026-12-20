@@ -215,6 +215,7 @@ const COLUMNS: Record<string, string> = {
   customer_app_enabled: 'Customer app',
   daily_summary_enabled: 'Morning summary',
   business_kind: 'Kind of business',
+  back_office_shown: 'Back office in the menu',
   loyalty_enabled: 'Loyalty card',
   loyalty_every: 'Loyalty: every',
   loyalty_discount_percent: 'Loyalty: percent off',

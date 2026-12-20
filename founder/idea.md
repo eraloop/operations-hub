@@ -1,0 +1,9 @@
+# Operations Hub (working name)
+
+- What it is: a platform that catches every person who comments, messages or buys from a business, keeps them in one customer list, and keeps bringing each of them back on WhatsApp with the right message at the right time, while the business's posts go out on Facebook, Instagram and TikTok by themselves. Customers never download an app from a store or create a password: they stay on the apps they already use, and the business's own customer app opens from a link.
+- Who it is for: any business whose sales depend on repeat customers and that already sells through WhatsApp and social media. Narrowed by the job, not the industry. The first tests use salons and shops the founder knows in Cameroon.
+- What it sells, at what price: a monthly subscription. Free, Standard 9,900 XAF a month, Pro 24,900 XAF a month (a year costs 10 months); plans differ only in limits. The business also pays Meta per WhatsApp message (about 15 XAF per marketing message) and Fapshi 3% on Mobile Money. Price not yet re-checked for this narrower product.
+- Where and how: online; the business uses it on its phone; customers stay on WhatsApp, Facebook, Instagram and TikTok. The first businesses come from the founder's own network.
+- Budget and constraints: no budget given. One builder (an AI coding assistant), the founder reviewing and doing the outside work. The automatic parts need Meta (WhatsApp sending, Facebook and Instagram posting and replies), and Meta has not yet let the platform create its app. Until then the loop runs by hand (one tap per message). No paying business yet. Launch date not set.
+
+Version 2, 2026-12-20: narrowed after the first board's verdict (see `founder/focus.md`); reviewed by the board again the same day (`founder/board.md`: 2 fund if, 1 pass, 3.7). Version 1, the full operations hub that the board reviewed, is in `founder/board/round-1/brief.md`.
