@@ -6,7 +6,11 @@ import { before, beforeEach, describe, test } from 'node:test'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { SEND_KINDS, describeSend, emptySendList, messageContext, parseSendList, sendKindRelevant, sendMessage, sendTotal, tapSend } from '@/lib/sendlist/format'
+import { LangProvider } from '@/components/lang-provider'
+import { makeTranslator } from '@/lib/i18n'
+import { fr as frDict } from '@/lib/i18n/fr'
+import { SEND_KINDS, describeSend, emptySendList, messageContext, parseSendList, sendKindRelevant, sendMessage, sendTotal, tapSend, withQuiet } from '@/lib/sendlist/format'
+import { parseWinback } from '@/lib/today/format'
 
 import { reset, state } from '../mocks/state.mjs'
 import { authState } from './review-mocks/review-auth.mjs'
@@ -218,6 +222,52 @@ describe('the messages, in the customers’ language', () => {
   })
 })
 
+// Customers who have gone quiet (winback_candidates), on 16 December 2026: Kim came 5 times, last on 1 September (106 days).
+const NOW = Date.parse('2026-12-16T09:00:00Z')
+const QUIET = 'f7f00000-0000-4000-8000-000000000006'
+const gone = (over = {}) => ({ contact_id: QUIET, name: 'Kim Away', phone: '+237 690 00 00 06', last_visit_at: '2026-09-01T09:00:00Z', visits: 5, ...over })
+const quietList = (people = [gone()], total = people.length) => withQuiet(parseSendList(full()), parseWinback({ total, people }), NOW)
+
+describe('one list brings customers back: those due, then those who have gone quiet', () => {
+  test('they join "Due to come back", after those due, the most loyal first as the database gives them; the totals add up', () => {
+    const list = quietList([gone(), gone({ contact_id: 'f7f00000-0000-4000-8000-000000000007', name: 'Lou', visits: 2 })], 12)
+    assert.deepEqual(list.due.items.map((it) => [it.kind, it.name]), [['due', 'Ada Lovelace'], ['quiet', 'Kim Away'], ['quiet', 'Lou']])
+    assert.equal(list.due.total, 13, 'one due and twelve gone quiet, of whom two are listed')
+    assert.equal(sendTotal(list), 7 + 12)
+    assert.deepEqual(list.due.items[1], { kind: 'quiet', key: `quiet:${QUIET}`, contactId: QUIET, name: 'Kim Away', phone: '+237 690 00 00 06', visits: 5, daysAgo: 106 })
+    for (const kind of SEND_KINDS.filter((k) => k !== 'due')) assert.deepEqual(list[kind], parseSendList(full())[kind], `${kind} is left alone`)
+  })
+
+  test('nobody gone quiet: the list is as it was; someone already due is shown once', () => {
+    const base = parseSendList(full())
+    assert.equal(withQuiet(base, parseWinback(null), NOW), base)
+    const twice = withQuiet(base, parseWinback({ total: 2, people: [gone({ contact_id: CONTACT }), gone()] }), NOW)
+    assert.deepEqual(twice.due.items.map((it) => it.name), ['Ada Lovelace', 'Kim Away'])
+    assert.equal(twice.due.total, 2)
+  })
+
+  test('their message is the win-back one, in the customers’ language; a shop does not link to a booking page', () => {
+    const kim = quietList().due.items[1]
+    assert.equal(sendMessage(kim, ctx()), 'Hi Kim! It has been a while since your last visit at Salon Ama. We would love to see you again: you can book here https://hub.example/book/ama')
+    assert.match(sendMessage(kim, ctx({ language: 'fr' })), /^Bonjour Kim ! Cela fait un moment .*Salon Ama\. Nous serions ravis de vous revoir : vous pouvez réserver ici https:\/\/hub\.example\/book\/ama$/)
+    const shop = messageContext({ language: 'en', businessName: 'Boutique Ama', timeZone: 'UTC', bookingUrl: 'https://hub.example/book/ama', kind: 'shop' })
+    assert.equal(sendMessage(kim, shop), 'Hi Kim! It has been a while since your last visit at Boutique Ama. We would love to see you again.')
+    assert.equal(describeSend(kim, 'UTC'), '5 visits · last came 106 days ago')
+    assert.equal(describeSend({ ...kim, visits: 1, daysAgo: 1 }, 'UTC'), '1 visit · last came 1 day ago')
+  })
+
+  test('on the card: in "Due to come back", a WhatsApp link with the words written, and Not now', async () => {
+    const { SendToday } = await import('@/app/(app)/today/_components/send-today')
+    const html = renderToStaticMarkup(h(SendToday, { list: quietList(), kind: 'beauty', context: ctx() }))
+    const due = html.slice(html.indexOf('Due to come back'))
+    assert.match(due, /Kim Away/)
+    assert.match(due, /5 visits · last came 106 days ago/)
+    assert.match(due, /href="https:\/\/wa\.me\/237690000006\?text=Hi%20Kim!%20It%20has%20been%20a%20while/)
+    assert.match(html, /then those not seen for two months or more/)
+    assert.equal(html.match(/Send on WhatsApp/g)?.length, 8)
+  })
+})
+
 describe('one tap: sent, or not now', () => {
   let actions
   before(async () => {
@@ -247,6 +297,23 @@ describe('one tap: sent, or not now', () => {
     assert.equal(refreshed.count, 1)
     state.rpc.mark_send_done = () => ({ data: null, error: { code: '42501', message: 'No business' } })
     assert.deepEqual(await actions.markSendDone('reminder', key(APPT, 5), 'sent'), { ok: false, message: 'No business', fieldErrors: undefined })
+  })
+
+  test('a customer who has gone quiet is recorded as Win back (30 days’ rest; writing is their offer of the week); the others as the list’s', async () => {
+    const { recordDone } = await import('@/app/(app)/today/_components/send-today')
+    const asked = []
+    state.rpc.mark_winback_sent = (args) => (asked.push(['winback sent', args]), { data: true, error: null })
+    state.rpc.mark_winback = (args) => (asked.push(['winback left', args]), { data: true, error: null })
+    state.rpc.mark_send_done = (args) => (asked.push(['list', args]), { data: true, error: null })
+    const kim = quietList().due.items[1]
+    assert.equal((await recordDone('due', kim, 'sent')).ok, true)
+    assert.equal((await recordDone('due', kim, 'skipped')).ok, true)
+    await recordDone('due', first('due'), 'sent')
+    assert.deepEqual(asked, [
+      ['winback sent', { p_contact_id: QUIET }],
+      ['winback left', { p_contact_id: QUIET }],
+      ['list', { p_kind: 'due', p_key: key(DUE, 20261217), p_outcome: 'sent' }],
+    ])
   })
 
   test('a kind, an outcome or a key that is not one is refused before the database is asked', async () => {
@@ -360,6 +427,53 @@ describe('the screen', () => {
     assert.deepEqual([calls, e.prevented], [['marked'], true])
   })
 
+  test('in French: every title, hint, button and line under a name; the messages stay in the customers’ language', async () => {
+    const list = quietList()
+    const french = renderToStaticMarkup(h(LangProvider, { lang: 'fr', dict: frDict }, h(SendToday, { list, kind: null, context: ctx() })))
+    for (const text of [
+      'À envoyer aujourd’hui',
+      'Annoncer la réservation',
+      'Rappeler le rendez-vous',
+      'Remercier',
+      'Anniversaires du jour',
+      'À faire revenir',
+      'En attente de retrait',
+      'Argent à récupérer',
+      'Envoyer sur WhatsApp',
+      'Pas maintenant',
+      'Anniversaire aujourd’hui',
+      'dernière fois le jeu. 5 nov.',
+      'd’habitude toutes les 6 semaines',
+      'Doit 6',
+      'gardé jusqu’au sam. 19 déc.',
+      '5 visites · dernière visite il y a 106 jours',
+      'Rendez-vous',
+      'aria-label="Envoyer à Ada Lovelace sur WhatsApp"',
+      'aria-label="Pas maintenant pour Kim Away"',
+    ]) assert.ok(french.includes(text), `French: "${text}"`)
+    for (const text of ['To send today', 'Due to come back', 'Send on WhatsApp', 'Not now', 'Birthday today', 'usually', 'last on', 'Owes', 'kept until', 'visits']) {
+      assert.ok(!french.includes(text), `no English left: "${text}"`)
+    }
+    // (the message to the customer is in the business's customer language, English here, whatever the screen's)
+    assert.match(french, /text=Hi%20Ada!/)
+    const many = (n) => Array.from({ length: n }, (_, i) => ({ ...who(CONTACT, { key: key(CONTACT, 2000 + i), name: `Person ${i + 1}` }) }))
+    const more = renderToStaticMarkup(h(LangProvider, { lang: 'fr', dict: frDict }, h(SendToday, { list: parseSendList({ birthday: { total: 40, items: many(8) } }), kind: null, context: ctx() })))
+    assert.ok(more.includes('Afficher 2 de plus') && more.includes('32 autres apparaîtront au fil de vos envois.'), 'the rest, in French')
+    assert.ok(more.includes('Aucune réservation n’a besoin d’un rappel.'), 'an empty section, in French')
+    const { SendUnavailable } = await import('@/app/(app)/today/_components/send-today')
+    assert.match(renderToStaticMarkup(h(LangProvider, { lang: 'fr', dict: frDict }, h(SendUnavailable))), /n’ont pas pu être chargés/)
+  })
+
+  test('the line under a name, in French, through the translator', () => {
+    const french = makeTranslator('fr', frDict)
+    assert.equal(describeSend(first('due'), 'UTC', french), 'Knotless braids · dernière fois le jeu. 5 nov. · d’habitude toutes les 6 semaines')
+    assert.equal(describeSend({ ...first('due'), usualDays: 7 }, 'UTC', french), 'Knotless braids · dernière fois le jeu. 5 nov. · d’habitude chaque semaine')
+    assert.equal(describeSend({ ...first('due'), usualDays: 10 }, 'UTC', french), 'Knotless braids · dernière fois le jeu. 5 nov. · d’habitude tous les 10 jours')
+    assert.equal(describeSend({ ...first('thanks'), services: null }, 'UTC', french), 'Visite')
+    assert.match(describeSend(first('owes'), 'UTC', french), /^Doit 6[\s\u00a0\u202f]500 XAF · promis pour le mer\. 16 déc\.$/)
+    assert.match(describeSend(first('reminder'), 'Africa/Douala', french), /^Rendez-vous · ven\. 18 déc/)
+  })
+
   test('a customer whose number cannot be written to: no link, only "Not now"', () => {
     const list = parseSendList({ birthday: { total: 1, items: [who(CONTACT, { key: key(CONTACT, 2026), phone: '12345' })] } })
     const html = render(list)
@@ -375,14 +489,15 @@ describe('on the Today screen', () => {
     ;({ TodayBoard } = await import('@/app/(app)/today/_components/today-board'))
     ;({ SendUnavailable } = await import('@/app/(app)/today/_components/send-today'))
   })
-  const quiet = { replies: [], confirms: [], showConfirm: true, winback: { total: 0, people: [] }, timeZone: 'Africa/Douala', language: 'en', businessName: 'Salon Ama', bookingUrl: null, now: Date.parse('2026-12-16T09:00:00Z') }
+  const quiet = { replies: [], confirms: [], showConfirm: true, timeZone: 'Africa/Douala', now: Date.parse('2026-12-16T09:00:00Z') }
   const mark = h('p', null, 'THE SEND LIST')
 
-  test('the list sits between the bookings to confirm and the customers to win back; the day is not all clear while messages wait', () => {
+  test('the list sits after the bookings to confirm, and is the only list that brings customers back; the day is not all clear while messages wait', () => {
     const waiting = renderToStaticMarkup(h(TodayBoard, { ...quiet, sendSection: mark, sendWaiting: 3 }))
     assert.match(waiting, /THE SEND LIST/)
     assert.doesNotMatch(waiting, /All clear/)
-    assert.ok(waiting.indexOf('Win back') > waiting.indexOf('THE SEND LIST'), 'before Win back')
+    assert.ok(waiting.indexOf('THE SEND LIST') > waiting.indexOf('Confirm'), 'after Confirm')
+    assert.doesNotMatch(waiting, /Win back|Message on WhatsApp/, 'no second list to bring customers back')
     const clear = renderToStaticMarkup(h(TodayBoard, { ...quiet, sendSection: mark, sendWaiting: 0 }))
     assert.match(clear, /All clear/)
     // Not known (the list could not be read): not called all clear either.

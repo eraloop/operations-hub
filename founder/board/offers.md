@@ -1,28 +1,48 @@
 # Offers lens
-Score: 4/10 | Vote: FUND IF
+Score: 3/10 | Vote: FUND IF
 
 ## What is strong
-- **The dream outcome is concrete and it measures itself.** "Your customers come back" is a result an owner understands and wants. "What your messages brought back" counts who returned within 14 days and what they spent. The offer needs that proof, and the product already makes it.
-- **The part that works today has a short wait and little effort.** "To send today" needs no Meta, no payment card and no per-message fee. Each morning it says who to message, writes the message and sends it with one tap from the team's own WhatsApp. A result can show up the same week.
-- **A real objection became a feature.** Owners fear spamming customers and getting their number blocked. The limit of one offer per customer per week answers that before the owner raises it.
-- **The narrower pitch is one job,** and the demand test asks for money (a 5,000 XAF refundable deposit, with a go/stop rule) rather than opinions.
+
+- **The dream outcome is clear and countable.** Owners want customers back. "What your messages brought back" already counts return visits within 14 days and what they spent: exactly the meter a result-based guarantee needs.
+- **Fast first result.** With a last visit set at import, "Due to come back" is full on day one. "To send today" works without Meta and costs nothing per message, sent from the owner's own phone.
+- **The competitor study found a trust stack that costs little to deliver.** Buyers complain about support they cannot reach, billing traps, silent failures and banned numbers. The answers fit this business: a price in XAF, Mobile Money, no card stored, the owner's own number, and help in Cameroon. Only four WhatsApp tools found take Mobile Money.
+- **Giveaways fill the list without Meta**: a cheap, real bonus.
 
 ## What would kill it (the top 3, most dangerous first)
-1. **The market may lack both the money and the felt pain.** The average informal-sector employer earns about 181,200 XAF a month. Standard plus Meta's fee for 500 customers at 2 messages each comes to 9,900 + 15,000 = 24,900 XAF, about 14% of that, and it needs a payment card on Meta. In a non-Cameroon study, over 70% of microenterprises said they have "no need" for digital tools. Instagram's ad reach is shrinking. Nobody knows how many target businesses have a smartphone, data, a card and customers who agreed to messages. Under this lens, a weak market is the most common reason to pass, and nothing in the brief shows this one is strong.
-2. **Likelihood is close to zero today.** No business uses the product. Meta has blocked the developer app, so the "brings them back by itself" half cannot be delivered, and nobody knows when it can. Selling automation and handing over a manual list would break the promise on day one. The only offer that can honestly be sold now is the manual loop, and it has never been tested on a real business.
-3. **It is a price list, not an offer.** The three plans differ only in limits (customers, posts, messages), which prices the tool and not the outcome. It has no guarantee, no bonus, no onboarding done for the owner, and no name that states the result. The reach half competes with free Meta Business Suite and the free WhatsApp Business app. If the only reason to choose it is the feature list, it gets compared on price, and free wins.
+
+1. **No proof that the pain exists or that anyone pays.**
+   - This lens scores the market first. The pain is unproven: no reviewer of 11 tools asked for "who is due back today", and a World Bank study found over 70% of microenterprises without digital tools say they have "no need".
+   - Money is thin: an average informal employer earns about 181,200 XAF a month.
+   - The market is not clearly growing: Instagram ad reach in Cameroon fell from 611,000 to 548,000 in a year.
+   - Likelihood, the factor offers most often fail on, is at zero: no business uses it, and nothing has run on the real Meta.
+   - Since the last review, four features were built and the deposit test was not started. Three do nothing until Meta connects.
+2. **The offer sells limits, not a result, and loses a price comparison.**
+   - The plans differ only in limits. They still sell posts and AI-written posts, which the last review asked to take out until Meta connects. No offer, guarantee or cost model is written.
+   - On features, WiseWap (5,499), Fresha (3,350) and La Carte (2,500) are cheaper.
+   - The owner's full cost is hidden. In the brief's own example, 500 customers getting 2 offers a month cost about 14,000 XAF to Meta, more than the 9,900 subscription. Together that is about 23,900 XAF, around 13% of that average monthly earning.
+   - Without a promise tied to money brought back, this is a commodity, and not the cheapest.
+3. **The only offer that can be delivered today asks for daily effort, and the bigger version may never arrive.**
+   - Meta is blocked, the reason is unknown, and its exact message has not been shared. Connecting other businesses also needs verification, App Review and Tech Provider status.
+   - Until then, the owner taps every message by hand, every day. That is the effort side of the value equation, and nobody has tested whether owners keep it up.
+   - Meta is adding scheduled messages and broadcasts to its free app. If the by-hand list does not sell on its own, there is no offer left.
 
 ## The questions I would ask the founder
-- How much does one returning customer spend at a salon or shop in the test? If one visit pays for the month, the offer should say so. *(Open: `/founder-consumer`, then `/founder-cfo`.)*
-- Would you guarantee the result, for example "if the app shows fewer than N customers back in 30 days, next month is free"? Can the platform afford that? *(`/founder-cfo`.)*
-- Why would an owner believe it works before the first test business has numbers? What proof will you show the 11th business?
-- What do you do for the owner in week one: import their phone contacts, record consent, write the first messages? Removing that effort is where the offer gets strong.
-- How many of the 10 test businesses already have a payment card on Meta and customers who agreed to messages? *(`/founder-consumer`.)*
-- Who already sells "who to bring back today" in Cameroon, and at what price? *(`/founder-competitors`.)*
-- Could you double the price and still be the obvious choice? If the answer is no, what has to be added to the offer?
+
+- In one sentence, what does an owner get for 9,900 XAF today, with no Meta?
+- What will you promise, and what happens to the owner's money if it does not come true?
+- Which owner has the most pain and money: how many past customers, and what does one return visit bring in? How many are in your network?
+- Why would an owner believe it works before using it? Whose result will you show them?
+- What does an owner pay all in each month, subscription plus Meta, at 200 and at 500 customers? Will that be on the offer?
+- Could you double the price and still be the obvious choice?
+- What does one paying business cost the platform, and what does winning one cost? Unknown; `/founder-cfo`.
+- Will owners pay this price once Meta's fee is added? Unknown; `/founder-consumer`, then `/founder-pricing`.
+- Why were four features built before one deposit was asked for?
 
 ## If FUND IF: the conditions
-1. **Demand test by 2027-02-28**, on the founder's own rule: at least 4 of 10 businesses pay the 5,000 XAF deposit. Fewer than 3 means stop.
-2. **Proof without Meta.** Within 30 days of first use, at least 3 test businesses show brought-back revenue of at least 29,700 XAF each (3 × the Standard price) in "What your messages brought back", using only the manual "To send today".
-3. **Payment after the deposit.** At least 3 test businesses pay a full month at 9,900 XAF or more on an offer that promises no Meta automation.
-4. **An outcome offer with a guarantee the platform can afford.** The paid plan is sold on the result, with a named guarantee tied to the brought-back figure. `/founder-cfo` confirms the platform can still make money if 30% of businesses claim the guarantee.
+
+1. **A written offer by 2027-01-15** (`/founder-offer`). It sells "customers brought back, counted in your own money", not limits, and lists no feature that needs Meta. It includes the trust stack: Mobile Money, no card stored, no automatic renewal, the owner's own number, and a named person in Cameroon who answers the phone. Yes or no.
+2. **A guarantee with a cost model by 2027-01-15** (`/founder-cfo`). Example form: if "What your messages brought back" shows less than 29,700 XAF in the first 30 days, the month is refunded. The model shows the platform still makes money if 30% of businesses claim it. Yes or no.
+3. **The paid plans are rewritten by 2027-01-15.** Posts per month and AI-written posts come out of the plans until Meta connects. The offer shows the owner's full monthly cost, including Meta's fee if they use it. Yes or no.
+4. **No new feature is built until condition 5 is met.** Any feature released before then fails this condition. Yes or no.
+5. **By 2027-02-28, at least 4 of 10 businesses pay the 5,000 XAF deposit on the written offer.** Fewer than 3 means stop.
+6. **By 2027-03-31, at least 3 businesses show 29,700 XAF or more brought back within their first 30 days**, and at least 3 pay a full month at 9,900 XAF or more on an offer that promises no Meta automation.

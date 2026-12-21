@@ -12,7 +12,6 @@ import { LangProvider } from '@/components/lang-provider'
 import { interpolate, isSingular, LANGS, localeOf, makeTranslator, msg, toLang } from '@/lib/i18n'
 import { formatXaf } from '@/lib/plans'
 import { fr } from '@/lib/i18n/fr'
-import { parseWinback } from '@/lib/today/format'
 
 import { reset, state } from '../mocks/state.mjs'
 import { authState } from './review-mocks/review-auth.mjs'
@@ -172,7 +171,7 @@ function literal(arg) {
 const hasTranslatedHeader = (source) => /<PageHeader\b[^>]*\btranslated\b/s.test(source)
 
 /** Texts a translated screen passes to `t` as something other than one quoted text (the text is marked with msg() where it is written). */
-const DYNAMIC_T = new Set(['item.title', 'cameFrom.what', 'group.label', 'mod.label', 'page.label', 'tab.label', 'day.label', 'idle', 'OVERLAP', 'refusal', 'PAST_SALE_REFUSAL', 'stylistMsg', 'stylistProblem', 'RISK_LABELS[level].label', 'VALUE_LABELS.vip', 'risk.meaning', 'risk.label', 'result.reason', 'soldProblem', 'choice.label', 'label[status]', "label ?? msg('Share link / QR')", 'label', 'text', 'PACKAGE_STATE_LABELS[p.state]', 'description', 'roleLabel(person.role)', 'roleLabel(role)', 'ROLE_HELP[role]', 'ROLE_WORDS[role]', 'name', 'RISK_LABELS[insight.risk_level].label', 'RISK_LABELS[insight.risk_level].meaning', 'group.name', 'group.description', 'found.message', 'batch.message', 'phone.error', 'candidate.problem', 'result.message', 'label[set]', 'place', 'UNIT_STATUS_LABELS.sold', 'wayLabel(friend.via)', 'STATUS[grant.status].label', 'error.message'])
+const DYNAMIC_T = new Set(['item.title', 'cameFrom.what', 'group.label', 'mod.label', 'page.label', 'tab.label', 'day.label', 'idle', 'OVERLAP', 'refusal', 'PAST_SALE_REFUSAL', 'stylistMsg', 'stylistProblem', 'RISK_LABELS[level].label', 'VALUE_LABELS.vip', 'risk.meaning', 'risk.label', 'result.reason', 'soldProblem', 'choice.label', 'label[status]', "label ?? msg('Share link / QR')", 'label', 'text', 'PACKAGE_STATE_LABELS[p.state]', 'description', 'roleLabel(person.role)', 'roleLabel(role)', 'ROLE_HELP[role]', 'ROLE_WORDS[role]', 'name', 'RISK_LABELS[insight.risk_level].label', 'RISK_LABELS[insight.risk_level].meaning', 'group.name', 'group.description', 'found.message', 'batch.message', 'phone.error', 'candidate.problem', 'result.message', 'label[set]', 'place', 'UNIT_STATUS_LABELS.sold', 'wayLabel(friend.via)', 'STATUS[grant.status].label', 'error.message', 'text.title', 'text.hint', 'text.empty'])
 
 /** A source without its comments (an example in a comment is not a text of a screen). */
 const withoutComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
@@ -330,21 +329,17 @@ describe('a screen in French', () => {
       replies: [{ id: 'c1', name: 'Ada', preview: 'Bonjour', at: '2026-12-14T07:00:00Z', unread: 3 }],
       confirms: [{ id: 'a1', name: 'Bo', service: 'Braids', startsAt: '2026-12-16T09:00:00Z' }],
       showConfirm: true,
-      winback: parseWinback({ total: 1, people: [{ contact_id: 'c2', name: 'Cy', phone: '+237670000003', last_visit_at: '2026-09-01T10:00:00Z', visits: 1 }] }),
       timeZone: 'UTC',
-      language: 'fr',
-      businessName: 'Salon Ama',
-      bookingUrl: null,
       now: Date.parse('2026-12-14T10:00:00Z'),
     }
     const french = renderToStaticMarkup(h(LangProvider, { lang: 'fr', dict: fr }, h(TodayBoard, props)))
-    for (const text of ['À répondre', 'Confirmer', 'Faire revenir', 'Écrire sur WhatsApp', 'Pas maintenant', 'En attente depuis 3 h', '3 messages', '1 visite', 'dernière visite il y a 104 jours']) {
+    for (const text of ['À répondre', 'Confirmer', 'En attente depuis 3 h', '3 messages']) {
       assert.ok(french.includes(text), `French: "${text}"`)
     }
-    for (const text of ['Reply to', 'Win back', 'Not now', 'Waiting']) assert.ok(!french.includes(text), `no English left: "${text}"`)
+    for (const text of ['Reply to', 'Confirm<', 'Waiting']) assert.ok(!french.includes(text), `no English left: "${text}"`)
     assert.match(french, /mer\.? 16 déc\.? 2026/i, 'the date is in French too')
     const english = renderToStaticMarkup(h(TodayBoard, props))
-    for (const text of ['Reply to', 'Win back', 'Waiting 3 h', '3 messages', '1 visit', 'last came 104 days ago']) assert.ok(english.includes(text), `English: "${text}"`)
+    for (const text of ['Reply to', 'Confirm', 'Waiting 3 h', '3 messages']) assert.ok(english.includes(text), `English: "${text}"`)
     const withProvider = renderToStaticMarkup(h(LangProvider, { lang: 'en', dict: null }, h(TodayBoard, props)))
     assert.equal(withProvider.replace(/<!-- -->/g, ''), english.replace(/<!-- -->/g, ''), 'English with or without a provider is the same')
   })

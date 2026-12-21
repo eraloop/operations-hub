@@ -67,16 +67,12 @@ describe('the screen', () => {
     replies: [{ id: 'r1', name: 'Bo', preview: 'Are you open today?', at: '2026-12-14T07:00:00Z', unread: 2 }],
     confirms: [{ id: 'a1', name: 'Cy', service: 'Braids', startsAt: '2026-12-15T09:00:00Z' }],
     showConfirm: true,
-    winback: parseWinback({ total: 11, people: [person()] }),
     timeZone: 'Africa/Douala',
-    language: 'en',
-    businessName: 'Salon Ama',
-    bookingUrl: 'https://hub.example/book/ama',
     now: NOW,
     ...over,
   })
 
-  test('each list, with one tap: who waits, what to confirm, who to write to with the message ready', () => {
+  test('each list, with one tap: who waits, what to confirm; customers who have gone quiet are in "To send today", not in a list of their own', () => {
     const html = renderToStaticMarkup(h(TodayBoard, props()))
     assert.match(html, /Reply to/)
     assert.match(html, /Are you open today\?/)
@@ -84,20 +80,15 @@ describe('the screen', () => {
     assert.match(html, /href="\/inbox\/r1"/)
     assert.match(html, /Confirm/)
     assert.match(html, /Braids · /)
-    assert.match(html, /Win back/)
-    assert.match(html, /5 visits · last came 91 days ago/)
-    assert.match(html, /href="https:\/\/wa\.me\/237690000001\?text=Hi%20Ada!/)
-    assert.match(html, /Message on WhatsApp/)
-    assert.match(html, /href="\/contacts\?activity=inactive_60d"[^>]*>10 more\. Contacts shows everyone not seen for two months/)
+    assert.doesNotMatch(html, /Win back|Message on WhatsApp|wa\.me/, 'one list brings customers back: "To send today"')
     assert.doesNotMatch(html, /All clear/)
   })
 
   test('nothing to do says so, and a list that is empty says so', () => {
-    const html = renderToStaticMarkup(h(TodayBoard, props({ replies: [], confirms: [], winback: parseWinback(null) })))
+    const html = renderToStaticMarkup(h(TodayBoard, props({ replies: [], confirms: [] })))
     assert.match(html, /All clear/)
     assert.match(html, /Nobody is waiting for an answer/)
     assert.match(html, /Nothing waits for you to confirm/)
-    assert.match(html, /Nobody has gone quiet/)
     const some = renderToStaticMarkup(h(TodayBoard, props({ confirms: [] })))
     assert.doesNotMatch(some, /All clear/)
     assert.match(some, /Nothing waits for you to confirm/)
@@ -107,8 +98,7 @@ describe('the screen', () => {
     const html = renderToStaticMarkup(h(TodayBoard, props({ showConfirm: false })))
     assert.doesNotMatch(html, /Confirm/)
     assert.match(html, /Reply to/)
-    assert.match(html, /Win back/)
-    const calm = renderToStaticMarkup(h(TodayBoard, props({ showConfirm: false, replies: [], winback: parseWinback(null) })))
+    const calm = renderToStaticMarkup(h(TodayBoard, props({ showConfirm: false, replies: [] })))
     assert.match(calm, /All clear/, 'bookings that wait do not count for a shop')
   })
 

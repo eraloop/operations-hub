@@ -1,56 +1,62 @@
 /**
  * The "To send today" list: messages the team sends by hand from its own WhatsApp, with the words already written, one tap each. Plain code,
- * shared by the server and the browser. What the database says (send_list) is read defensively here; the words are the customers' language
- * (the business's customer language), like the automatic messages' (lib/whatsapp/standard-templates.mjs).
+ * shared by the server and the browser. What the database says (send_list) is read defensively here; the messages are in the customers'
+ * language (the business's customer language), like the automatic messages' (lib/whatsapp/standard-templates.mjs); what the screen says to
+ * the team is in the team's language (the titles below, describeSend).
  */
 import { longDay, shortDay } from '@/lib/appointments/calendar'
 import { appointmentFields, describeAppointment } from '@/lib/appointments/messages'
 import { takesAppointments, type BusinessKind } from '@/lib/business/kind'
 import type { CustomerLanguage } from '@/lib/customer-language.mjs'
+import { makeTranslator, msg, type Translator } from '@/lib/i18n'
 import { owedReminder } from '@/lib/owes/format'
 import { formatXaf } from '@/lib/plans'
-import { greetingName } from '@/lib/today/format'
+import { daysSince, greetingName, winbackMessage, type Winback } from '@/lib/today/format'
 import { formatDateTime } from '@/lib/time'
 
 /** In the order the team meets them in a day: tell them it is booked, remind them, thank them, greet them, bring them back, tell them it waits, ask for what they owe. */
 export const SEND_KINDS = ['confirmation', 'reminder', 'thanks', 'birthday', 'due', 'pickup', 'owes'] as const
 export type SendKind = (typeof SEND_KINDS)[number]
 
+/** What the screen calls each kind, in the team's language (shown through `t`). */
 export const SEND_KIND_TEXT: Record<SendKind, { title: string; hint: string; empty: string }> = {
   confirmation: {
-    title: 'Tell them it is booked',
-    hint: 'Bookings you confirmed in the last three days: the customer should hear the time.',
-    empty: 'No booking waits to be told to its customer.',
+    title: msg('Tell them it is booked'),
+    hint: msg('Bookings you confirmed in the last three days: the customer should hear the time.'),
+    empty: msg('No booking waits to be told to its customer.'),
   },
   reminder: {
-    title: 'Remind them',
-    hint: 'Confirmed bookings in the next day and a half.',
-    empty: 'No booking needs a reminder.',
+    title: msg('Remind them'),
+    hint: msg('Confirmed bookings in the next day and a half.'),
+    empty: msg('No booking needs a reminder.'),
   },
   thanks: {
-    title: 'Thank them',
-    hint: 'Customers who finished a visit or bought something in the last day and a half.',
-    empty: 'Nobody to thank right now.',
+    title: msg('Thank them'),
+    hint: msg('Customers who finished a visit or bought something in the last day and a half.'),
+    empty: msg('Nobody to thank right now.'),
   },
   birthday: {
-    title: 'Birthdays today',
-    hint: 'Customers whose birthday is today (not those who asked for no marketing messages, nor anyone who had an offer in the last 7 days).',
-    empty: 'No birthday today.',
+    title: msg('Birthdays today'),
+    hint: msg('Customers whose birthday is today (not those who asked for no marketing messages, nor anyone who had an offer in the last 7 days).'),
+    empty: msg('No birthday today.'),
   },
+  // (one list brings customers back: those whose own time has come first, then those who have gone quiet, from winback_candidates)
   due: {
-    title: 'Due to come back',
-    hint: 'Customers whose usual time between visits has passed: their own rhythm, or the re-book cycle you set for what they had. Not those with a booking coming, nor anyone who had an offer in the last 7 days.',
-    empty: 'Nobody is due to come back today.',
+    title: msg('Due to come back'),
+    hint: msg(
+      'Customers whose usual time between visits has passed (their own rhythm, or the re-book cycle you set for what they had), then those not seen for two months or more, the most loyal first. Not those with a booking coming, nor anyone who had an offer in the last 7 days.',
+    ),
+    empty: msg('Nobody is due to come back today.'),
   },
   pickup: {
-    title: 'Waiting to be picked up',
-    hint: 'Items you keep for a customer whose last day is within two days.',
-    empty: 'Nothing is about to lapse.',
+    title: msg('Waiting to be picked up'),
+    hint: msg('Items you keep for a customer whose last day is within two days.'),
+    empty: msg('Nothing is about to lapse.'),
   },
   owes: {
-    title: 'Money to collect',
-    hint: 'Customers who owe you and whose day has come: the day they said they would pay, or a week when they said none. One you send comes back in a week if they still owe.',
-    empty: 'No payment to ask for today.',
+    title: msg('Money to collect'),
+    hint: msg('Customers who owe you and whose day has come: the day they said they would pay, or a week when they said none. One you send comes back in a week if they still owe.'),
+    empty: msg('No payment to ask for today.'),
   },
 }
 
@@ -84,6 +90,11 @@ export type SendItem =
   | (SendPerson & { kind: 'pickup'; product: string; quantity: number; until: string })
   /** amount: what has come due (not what they said they would pay later); dueOn: the day they said, when they said one. */
   | (SendPerson & { kind: 'owes'; amount: number; dueOn: string | null })
+  /**
+   * Gone quiet (winback_candidates): came before, not for two months or more, and not due by their own rhythm. Listed with "Due to come
+   * back"; sent or left through mark_winback (30 days' rest), not mark_send_done. visits: how many; daysAgo: since the last, on the server's clock.
+   */
+  | (SendPerson & { kind: 'quiet'; visits: number; daysAgo: number })
 
 export interface SendGroup {
   /** How many there are in all (the list holds the first few). */
@@ -169,6 +180,28 @@ export function parseSendList(data: unknown): SendList {
   return list
 }
 
+/**
+ * The customers who have gone quiet, after those due to come back: one list that brings customers back. The database never puts anyone on
+ * both (winback_candidates leaves out who is due, or whose due message was handled in the last 30 days); a customer found on both is shown once.
+ */
+export function withQuiet(list: SendList, winback: Winback, now: number): SendList {
+  if (winback.total === 0) return list
+  const due = list.due
+  const listed = new Set(due.items.map((it) => it.contactId))
+  const quiet = winback.people
+    .filter((person) => !listed.has(person.contactId))
+    .map((person): SendItem => ({
+      kind: 'quiet',
+      key: `quiet:${person.contactId}`,
+      contactId: person.contactId,
+      name: person.name,
+      phone: person.phone,
+      visits: person.visits,
+      daysAgo: daysSince(person.lastVisitAt, now),
+    }))
+  return { ...list, due: { total: due.total + winback.total - (winback.people.length - quiet.length), items: [...due.items, ...quiet] } }
+}
+
 /** How many messages wait, over every kind. */
 export const sendTotal = (list: SendList): number => SEND_KINDS.reduce((sum, kind) => sum + list[kind].total, 0)
 
@@ -239,6 +272,7 @@ export function sendMessage(it: SendItem, ctx: MessageContext): string {
   }
   if (it.kind === 'owes') return owedReminder({ name: it.name, amount: it.amount, businessName: business, language, dueOn: it.dueOn })
   if (it.kind === 'due') return dueMessage(it, hi, ctx)
+  if (it.kind === 'quiet') return winbackMessage(language, it.name, business, ctx.bookingUrl)
   const what = it.quantity > 1 ? `${it.quantity} × ${it.product}` : it.product
   return fr
     ? `${hi} Nous vous gardons ${what} jusqu’au ${longDay(it.until, 'fr')}. Vous payez au retrait. Répondez ici si vous avez besoin de plus de temps.`
@@ -285,15 +319,22 @@ function dueMessage(it: Extract<SendItem, { kind: 'due' }>, hi: string, ctx: Mes
   return `${hi} It has been ${since} since your last visit to ${business}. We would love to see you again soon.${invite}`
 }
 
-/** "every week", "every 6 weeks", "every 10 days". */
-const everyText = (days: number): string => (days === 7 ? 'every week' : days % 7 === 0 ? `every ${days / 7} weeks` : `every ${days} days`)
+const ENGLISH = makeTranslator('en', null)
 
-/** The line under a customer's name on the screen (the team's own words, English). */
-export function describeSend(it: SendItem, timeZone: string): string {
-  if (it.kind === 'confirmation' || it.kind === 'reminder') return `${it.service ?? 'Appointment'} · ${formatDateTime(it.startsAt, timeZone, 'en')}`
-  if (it.kind === 'thanks') return it.services ?? it.products ?? 'Visit'
-  if (it.kind === 'birthday') return 'Birthday today'
-  if (it.kind === 'owes') return `Owes ${formatXaf(it.amount)}${it.dueOn ? ` · said ${shortDay(it.dueOn, 'en')}` : ''}`
-  if (it.kind === 'due') return `${it.services ?? it.products ?? 'Visit'} · last on ${shortDay(it.lastOn, 'en')} · usually ${everyText(it.usualDays)}`
-  return `${it.quantity > 1 ? `${it.quantity} × ` : ''}${it.product} · kept until ${shortDay(it.until, 'en')}`
+/** "usually every week", "usually every 6 weeks", "usually every 10 days". */
+function usuallyText(days: number, { t }: Pick<Translator, 't'>): string {
+  if (days === 7) return t('usually every week')
+  return days % 7 === 0 ? t('usually every {n} weeks', { n: days / 7 }) : t('usually every {n} days', { n: days })
+}
+
+/** The line under a customer's name on the screen, in the team's language (English when no translator is given). */
+export function describeSend(it: SendItem, timeZone: string, words: Pick<Translator, 't' | 'tn' | 'lang'> = ENGLISH): string {
+  const { t, tn, lang } = words
+  if (it.kind === 'confirmation' || it.kind === 'reminder') return `${it.service ?? t('Appointment')} · ${formatDateTime(it.startsAt, timeZone, lang)}`
+  if (it.kind === 'thanks') return it.services ?? it.products ?? t('Visit')
+  if (it.kind === 'birthday') return t('Birthday today')
+  if (it.kind === 'owes') return `${t('Owes {amount}', { amount: formatXaf(it.amount, lang) })}${it.dueOn ? ` · ${t('said {day}', { day: shortDay(it.dueOn, lang) })}` : ''}`
+  if (it.kind === 'due') return `${it.services ?? it.products ?? t('Visit')} · ${t('last on {day}', { day: shortDay(it.lastOn, lang) })} · ${usuallyText(it.usualDays, words)}`
+  if (it.kind === 'quiet') return `${tn(it.visits, '{n} visit', '{n} visits')} · ${tn(it.daysAgo, 'last came {n} day ago', 'last came {n} days ago')}`
+  return `${it.quantity > 1 ? `${it.quantity} × ` : ''}${it.product} · ${t('kept until {day}', { day: shortDay(it.until, lang) })}`
 }

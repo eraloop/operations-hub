@@ -18,7 +18,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getBusinessKind } from '@/lib/data/business-kind'
 import { loadSendList } from '@/lib/data/sendlist'
 import { bookingsMatter } from '@/lib/business/kind'
-import { messageContext, sendTotal } from '@/lib/sendlist/format'
+import { messageContext, sendTotal, withQuiet } from '@/lib/sendlist/format'
 import { isManager } from '@/lib/roles'
 import { TODAY_TABS } from '@/lib/section-tabs'
 import { msg } from '@/lib/i18n'
@@ -61,7 +61,8 @@ async function TodayContent() {
   const [unread, appointments, winback, settings, origin, sendList, posts, topItemsRes] = await Promise.all([
     allUnread(supabase),
     supabase.rpc('appointments_in_range', { p_from: new Date(now).toISOString(), p_to: new Date(now + 14 * DAY).toISOString() }),
-    supabase.rpc('winback_candidates', { p_limit: 8 }),
+    // (those who have gone quiet join "Due to come back": one list brings customers back)
+    supabase.rpc('winback_candidates', { p_limit: 30 }),
     supabase.from('business_settings').select('timezone, customer_language, business_name, checkin_slug, web_booking_enabled, app_key').maybeSingle(),
     requestOrigin(),
     // (the list is new and not the page's reason to exist: if it cannot be read, say so and show the rest)
@@ -88,6 +89,7 @@ async function TodayContent() {
   if (winback.error) throw new Error(`Could not load the customers to win back: ${winback.error.message}`)
 
   const replies = repliesFrom(unread)
+  const toSend = sendList ? withQuiet(sendList, parseWinback(winback.data), now) : null
   const pending = (appointments.data ?? [])
     .filter((a) => a.status === 'pending' && Date.parse(a.start_time) >= now)
     .sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time))
@@ -117,17 +119,13 @@ async function TodayContent() {
         confirms={confirms}
         // (a shop that has bookings waiting still sees them: the kind never hides what is there)
         showConfirm={bookingsMatter(kind, confirms.length > 0)}
-        winback={parseWinback(winback.data)}
         timeZone={timeZone}
-        language={language}
-        businessName={businessName}
-        bookingUrl={bookingUrl}
         now={now}
-        sendWaiting={sendList ? sendTotal(sendList) : null}
+        sendWaiting={toSend ? sendTotal(toSend) : null}
         sendSection={
-          sendList ? (
+          toSend ? (
             <SendToday
-              list={sendList}
+              list={toSend}
               kind={kind}
               context={messageContext({ language, businessName, timeZone, bookingUrl, kind })}
             />

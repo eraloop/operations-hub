@@ -546,12 +546,12 @@ describe('on the Today screen', () => {
     assert.deepEqual([moved, asked], [['tomorrow', 'none', 'tomorrow'], 1])
   })
   test('the card sits on Today, and the day is not all clear while posts wait or cannot be read', () => {
-    const quiet = { replies: [], confirms: [], showConfirm: true, winback: { total: 0, people: [] }, timeZone: 'Africa/Douala', language: 'en', businessName: 'Salon Ama', bookingUrl: null, now: Date.parse('2026-12-16T09:00:00Z') }
+    const quiet = { replies: [], confirms: [], showConfirm: true, timeZone: 'Africa/Douala', now: Date.parse('2026-12-16T09:00:00Z') }
     const mark = h('p', null, 'THE POSTS')
-    const waiting = renderToStaticMarkup(h(TodayBoard, { ...quiet, postSection: mark, postsWaiting: 2 }))
+    const waiting = renderToStaticMarkup(h(TodayBoard, { ...quiet, sendSection: h('p', null, 'THE SEND LIST'), postSection: mark, postsWaiting: 2 }))
     assert.match(waiting, /THE POSTS/)
     assert.doesNotMatch(waiting, /All clear/)
-    assert.ok(waiting.indexOf('Win back') > waiting.indexOf('THE POSTS'), 'before Win back')
+    assert.ok(waiting.indexOf('THE POSTS') > waiting.indexOf('THE SEND LIST'), 'after the messages to send, last')
     assert.match(renderToStaticMarkup(h(TodayBoard, { ...quiet, postSection: mark, postsWaiting: 0 })), /All clear/)
     const unknown = renderToStaticMarkup(h(TodayBoard, { ...quiet, postSection: h(PostTodayUnavailable), postsWaiting: null }))
     assert.doesNotMatch(unknown, /All clear/)

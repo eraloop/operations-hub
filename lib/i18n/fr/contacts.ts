@@ -33,8 +33,19 @@ export const contacts: Dict = {
   '2 months ago': 'Il y a 2 mois',
   '3 months ago': 'Il y a 3 mois',
   'Not known': 'Inconnue',
+  // Last visits in the phone import
+  'When did they last come?': 'Quand sont-ils venus pour la dernière fois ?',
+  'Give your customers a last visit, so that they show in Due to come back when their time comes. Set it for everyone selected here, then change anyone in the list.':
+    'Donnez une dernière visite à vos clients, pour qu’ils apparaissent dans « À faire revenir » le moment venu. Choisissez-la ici pour tous les contacts sélectionnés, puis changez-la pour qui vous voulez dans la liste.',
+  'Last visit for everyone selected': 'Dernière visite de tous les contacts sélectionnés',
+  'Set it for the selected contact': 'Choisir pour le contact sélectionné',
+  'Set it for the {n} selected contacts': 'Choisir pour les {n} contacts sélectionnés',
+  '{n} selected contact has a last visit': '{n} contact sélectionné a une dernière visite',
+  '{n} selected contacts have a last visit': '{n} contacts sélectionnés ont une dernière visite',
+  'When {name} last came': 'Dernière visite de {name}',
+  'Last visit not known': 'Dernière visite inconnue',
   'When did they last come? Their rhythm counts it, so they show in Due to come back when their time comes.':
-    'Quand sont-ils venus la dernière fois ? Leur rythme en tient compte : ils apparaîtront dans « Due to come back » le moment venu.',
+    'Quand sont-ils venus la dernière fois ? Leur rythme en tient compte : ils apparaîtront dans « À faire revenir » le moment venu.',
   'Another day': 'Un autre jour',
   'Saved.': 'Enregistré.',
   'Choose a day that has passed.': 'Choisissez un jour déjà passé.',

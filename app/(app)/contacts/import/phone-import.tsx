@@ -36,6 +36,7 @@ import {
 import { splitTags } from '@/lib/contacts/tags'
 
 import { finishImport, findExistingPhones, importContactsBatch, type ImportCounts } from '../actions'
+import { daysBefore, EARLIER_VISIT_CHOICES, localToday } from '@/components/earlier-visit-picker'
 import { Rich, useT } from '@/components/lang-provider'
 
 /** The browser's contact picker (Chrome/Edge/Samsung on Android, or Safari with Feature Flag enabled): only chosen people reach the page. */
@@ -163,6 +164,8 @@ export function PhoneImport({
   const [progress, setProgress] = useState(0)
   const [total, setTotal] = useState(0)
   const [result, setResult] = useState<ImportCounts | null>(null)
+  /** When each chosen contact last came, in days ago (by candidate key): the owner's answer, none when not known. */
+  const [lastCame, setLastCame] = useState<Record<string, number>>({})
 
   const candidates = useMemo(() => toCandidates(contacts, region), [contacts, region])
   const groups = useMemo(() => groupsOf(candidates), [candidates])
@@ -175,6 +178,26 @@ export function PhoneImport({
   const chosen = candidates.filter((candidate) => selected.has(candidate.key) && selectable(candidate))
   const existingCount = candidates.filter(isExisting).length
   const visibleSelectable = visible.filter(selectable)
+  const chosenWithVisit = chosen.filter((candidate) => Object.hasOwn(lastCame, candidate.key)).length
+
+  /** One contact's last visit ('' : not known). */
+  const setVisit = (key: string, value: string) =>
+    setLastCame((current) => {
+      const next = { ...current }
+      if (value === '') delete next[key]
+      else next[key] = Number(value)
+      return next
+    })
+  /** The same last visit for everyone selected ('none': not known). */
+  const setVisitForChosen = (value: string) =>
+    setLastCame((current) => {
+      const next = { ...current }
+      for (const candidate of chosen) {
+        if (value === 'none') delete next[candidate.key]
+        else next[candidate.key] = Number(value)
+      }
+      return next
+    })
 
   /** Which numbers are contacts already, so they are not added twice. */
   const checkExisting = async (list: Candidate[]): Promise<Set<string> | null> => {
@@ -202,6 +225,7 @@ export function PhoneImport({
     if (!known) return
     setContacts(list)
     setExisting(known)
+    setLastCame({})
     // Chosen one by one in the phone's picker: all of them. From a file: none yet, the owner picks.
     setSelected(new Set(preselect ? next.filter((c) => c.problem === null && !(c.phone && known.has(c.phone))).map((c) => c.key) : []))
     setQuery('')
@@ -302,7 +326,11 @@ export function PhoneImport({
     })
 
   const runImport = async () => {
-    const rows = toImportRows(chosen, { tag, groupsAsTags })
+    const today = localToday()
+    const lastVisits = Object.fromEntries(
+      chosen.filter((candidate) => Object.hasOwn(lastCame, candidate.key)).map((candidate) => [candidate.key, daysBefore(today, lastCame[candidate.key])]),
+    )
+    const rows = toImportRows(chosen, { tag, groupsAsTags, lastVisits })
     if (!rows.length) return
     setError(null)
     setStep('importing')
@@ -330,6 +358,7 @@ export function PhoneImport({
     setStep('choose')
     setContacts([])
     setSelected(new Set())
+    setLastCame({})
     setResult(null)
     setError(null)
   }
@@ -531,13 +560,38 @@ export function PhoneImport({
                 <Button variant="ghost" size="sm" disabled={!visible.some((candidate) => selected.has(candidate.key))} onClick={() => setShownSelected(false)}>{query || group ? t('Unselect these') : t('Unselect all')}</Button>
               </div>
 
+              <div className="flex flex-col gap-2 rounded-lg border bg-muted/20 p-3">
+                <p className="text-sm font-medium">{t('When did they last come?')}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t('Give your customers a last visit, so that they show in Due to come back when their time comes. Set it for everyone selected here, then change anyone in the list.')}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <NativeSelect
+                    aria-label={t('Last visit for everyone selected')}
+                    value=""
+                    disabled={chosen.length === 0}
+                    onChange={(event) => setVisitForChosen(event.target.value)}
+                  >
+                    <NativeSelectOption value="">{tn(chosen.length, 'Set it for the selected contact', 'Set it for the {n} selected contacts')}</NativeSelectOption>
+                    {EARLIER_VISIT_CHOICES.map((choice) => (
+                      <NativeSelectOption key={choice.days} value={String(choice.days)}>
+                        {t(choice.label)}
+                      </NativeSelectOption>
+                    ))}
+                    <NativeSelectOption value="none">{t('Not known')}</NativeSelectOption>
+                  </NativeSelect>
+                  <span className="text-xs text-muted-foreground">{tn(chosenWithVisit, '{n} selected contact has a last visit', '{n} selected contacts have a last visit')}</span>
+                </div>
+              </div>
+
               <ul className="divide-y rounded-lg border">
                 {visible.slice(0, shown).map((candidate) => {
                   const saved = isExisting(candidate)
                   const disabled = !selectable(candidate)
+                  const asksVisit = !disabled && selected.has(candidate.key)
                   return (
-                    <li key={candidate.key}>
-                      <label className={`flex items-start gap-3 px-3 py-2.5 ${disabled ? 'opacity-60' : 'cursor-pointer hover:bg-muted/40'}`}>
+                    <li key={candidate.key} className="flex flex-col sm:flex-row sm:items-center sm:pr-3">
+                      <label className={`flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 ${disabled ? 'opacity-60' : 'cursor-pointer hover:bg-muted/40'}`}>
                         <Checkbox
                           className="mt-0.5"
                           checked={selected.has(candidate.key) && !disabled}
@@ -558,6 +612,23 @@ export function PhoneImport({
                           </span>
                         </span>
                       </label>
+                      {asksVisit ? (
+                        <div className="pb-2.5 pl-10 sm:p-0">
+                          <NativeSelect
+                            size="sm"
+                            aria-label={t('When {name} last came', { name: candidate.name ?? candidate.display })}
+                            value={Object.hasOwn(lastCame, candidate.key) ? String(lastCame[candidate.key]) : ''}
+                            onChange={(event) => setVisit(candidate.key, event.target.value)}
+                          >
+                            <NativeSelectOption value="">{t('Last visit not known')}</NativeSelectOption>
+                            {EARLIER_VISIT_CHOICES.map((choice) => (
+                              <NativeSelectOption key={choice.days} value={String(choice.days)}>
+                                {t(choice.label)}
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                        </div>
+                      ) : null}
                     </li>
                   )
                 })}

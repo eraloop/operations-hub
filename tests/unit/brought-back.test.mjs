@@ -13,7 +13,7 @@ describe('which messages brought customers back', () => {
     assert.equal(broughtBackName('today', 'due'), 'Today: Due to come back')
     assert.equal(broughtBackName('today', 'birthday'), 'Today: Birthdays')
     assert.equal(broughtBackName('today', 'other'), 'Today: other')
-    assert.equal(broughtBackName('winback', 'winback'), 'Today: Win back')
+    assert.equal(broughtBackName('winback', 'winback'), 'Today: Due to come back (gone quiet)')
     assert.equal(broughtBackName('campaign', 'December offer'), 'December offer')
     assert.equal(broughtBackName('automation', 'Birthday wishes'), 'Birthday wishes')
   })

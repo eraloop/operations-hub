@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { EARLIER_VISIT_CHOICES, EarlierVisitPicker, daysBefore } from '@/components/earlier-visit-picker'
 import { CONTACT_FIELDS, guessMapping, prepareImport } from '@/lib/contacts/csv'
+import { toCandidates, toImportRows } from '@/lib/contacts/phone-contacts'
 
 import { reset, state } from '../mocks/state.mjs'
 import { authState } from './review-mocks/review-auth.mjs'
@@ -50,6 +51,32 @@ describe('the import', () => {
         [6, 'warning', 'Last visit "01/05/99" ignored: before 2000'],
       ],
     )
+  })
+})
+
+describe('the import from the phone’s contacts', () => {
+  const phone = (name, number) => ({ name, phones: [number], emails: [], groups: [], birthday: null })
+  const candidates = toCandidates([phone('Ada', '+237 690 00 00 01'), phone('Bo', '+237 690 00 00 02'), phone('Cy', '12')], 'CM')
+
+  test('the last visit the owner gave each contact goes with it; one not given is not known', () => {
+    const rows = toImportRows(candidates, { tag: '', groupsAsTags: false, lastVisits: { 0: daysBefore('2026-12-21', 60), 2: '2026-11-01' } })
+    assert.deepEqual(
+      rows.map((row) => [row.full_name, row.last_visit_on]),
+      [
+        ['Ada', '2026-10-22'],
+        ['Bo', null],
+      ],
+      'Cy has no usable number and is not imported, whatever was given',
+    )
+  })
+
+  test('without last visits, as before; something that is not a day is not sent', () => {
+    assert.deepEqual(
+      toImportRows(candidates, { tag: '', groupsAsTags: false }).map((row) => row.last_visit_on),
+      [null, null],
+    )
+    const odd = toImportRows(candidates, { tag: '', groupsAsTags: false, lastVisits: { 0: 'last week', toString: '2026-01-01' } })
+    assert.deepEqual(odd.map((row) => row.last_visit_on), [null, null])
   })
 })
 

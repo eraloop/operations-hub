@@ -28,7 +28,7 @@ export function daysBefore(today: string, days: number): string {
 }
 
 /** Today where the person is, as YYYY-MM-DD. */
-const localToday = (): string => {
+export const localToday = (): string => {
   const now = new Date()
   return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10)
 }

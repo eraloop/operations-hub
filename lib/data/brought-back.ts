@@ -30,7 +30,8 @@ const TODAY_NAMES: Record<string, string> = {
 /** brought_back_report's label, as the team reads it. */
 export function broughtBackName(kind: BroughtBackKind, label: string): string {
   if (kind === 'today') return TODAY_NAMES[label] ?? `Today: ${label}`
-  if (kind === 'winback') return 'Today: Win back'
+  // (customers who had gone quiet, sent from "Due to come back" since 2026-12-21; before, from the Win back card)
+  if (kind === 'winback') return 'Today: Due to come back (gone quiet)'
   return label
 }
 

@@ -387,8 +387,14 @@ export function matchesSearch(candidate: Candidate, query: string): boolean {
 /** A group's name as a tag: tags cannot hold separators. */
 const groupTag = (group: string) => group.replace(new RegExp(TAG_SEPARATORS.source, 'g'), ' ').replace(/\s+/g, ' ').trim().slice(0, TAG_MAX_LENGTH).trim()
 
-/** The rows the server imports: the extra tag, and each contact's groups as tags when asked. */
-export function toImportRows(candidates: Candidate[], { tag, groupsAsTags }: { tag: string; groupsAsTags: boolean }): ImportRow[] {
+/**
+ * The rows the server imports: the extra tag, each contact's groups as tags when asked, and the last visit the owner gave a contact
+ * (`lastVisits`, by candidate key, YYYY-MM-DD), so that "Due to come back" knows them from the first day.
+ */
+export function toImportRows(
+  candidates: Candidate[],
+  { tag, groupsAsTags, lastVisits = {} }: { tag: string; groupsAsTags: boolean; lastVisits?: Readonly<Record<string, string>> },
+): ImportRow[] {
   const extra = splitTags(tag)
   return candidates
     .filter((candidate): candidate is Candidate & { phone: string } => candidate.phone !== null && candidate.problem === null)
@@ -402,8 +408,8 @@ export function toImportRows(candidates: Candidate[], { tag, groupsAsTags }: { t
       tags: [...new Set([...extra, ...(groupsAsTags ? candidate.groups.map(groupTag).filter(Boolean) : [])])].slice(0, MAX_TAGS_PER_CONTACT),
       notes: null,
       marketing_opt_in: null,
-      // (a phone's address book says nothing of visits)
-      last_visit_on: null,
+      // (a phone's address book says nothing of visits: the owner says it, or nobody does)
+      last_visit_on: Object.hasOwn(lastVisits, candidate.key) && /^\d{4}-\d{2}-\d{2}$/.test(lastVisits[candidate.key]) ? lastVisits[candidate.key] : null,
     }))
 }
 
