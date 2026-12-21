@@ -181,3 +181,7 @@ create table net._http_response (
   error_msg text,
   created timestamptz not null default now()
 );
+
+-- The tests run at any hour: automatic messages are not held to 08:00-20:00 here (migration 20261221100000_number_safety.sql).
+-- 54_number_safety.sql sets it back for its own session to test the hours.
+do $$ begin execute format('alter database %I set hub.sending_hours = %L', current_database(), 'always'); end $$;

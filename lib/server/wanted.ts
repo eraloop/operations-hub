@@ -438,6 +438,29 @@ async function noteOutcome(alert: ClaimedAlert, result: AlertResult | 'left'): P
 }
 
 /**
+ * Whether the business's offers wait now (offers_wait: night where it is, or its number at risk), asked once a run: why, and in how
+ * many minutes to try again. A question that fails lets the alert go (the database's own rules still apply to it).
+ */
+function offersWait(businessId: string, asked: Map<string, Promise<{ reason: string; minutes: number } | null>>) {
+  let answer = asked.get(businessId)
+  if (!answer) {
+    answer = (async () => {
+      const { data, error } = await supabaseAdmin().rpc('offers_wait', { p_business_id: businessId }).maybeSingle()
+      if (error) {
+        console.error('[wanted] could not ask whether offers wait', { businessId, error: error.message })
+        return null
+      }
+      if (!data?.waits) return null
+      const until = data.until ? Date.parse(data.until) : Number.NaN
+      const minutes = Number.isFinite(until) ? Math.max(5, Math.ceil((until - Date.now()) / 60_000)) : 60
+      return { reason: data.reason ?? 'Offers wait', minutes }
+    })()
+    asked.set(businessId, answer)
+  }
+  return answer
+}
+
+/**
  * Claims what to announce, a few messages at a time while there is time, and
  * sends each one (its photo too while time allows), then notes it: sent, not
  * for good, to try later, or dropped. What is claimed but cannot be sent
@@ -447,6 +470,7 @@ async function noteOutcome(alert: ClaimedAlert, result: AlertResult | 'left'): P
 export async function runWantedAlerts(deadline = Number.POSITIVE_INFINITY): Promise<WantedRunSummary> {
   const summary: WantedRunSummary = { sent: 0, failed: 0, later: 0, dropped: 0, left: 0 }
   const troubled = new Map<string, string>()
+  const waits = new Map<string, Promise<{ reason: string; minutes: number } | null>>()
   while (deadline - Date.now() >= SEND_TIME_MS) {
     const { data, error } = await supabaseAdmin().rpc('claim_wanted_alerts', { p_limit: BATCH })
     if (error) throw new Error(`Could not claim the wanted list messages: ${error.message}`)
@@ -460,6 +484,13 @@ export async function runWantedAlerts(deadline = Number.POSITIVE_INFINITY): Prom
       const trouble = troubled.get(alert.business_id)
       if (trouble) {
         await noteOutcome(alert, later(trouble, RETRY.trouble))
+        summary.later++
+        continue
+      }
+      // Night (08:00 to 20:00 where the business is), or the number at risk: the alert waits.
+      const waiting = await offersWait(alert.business_id, waits)
+      if (waiting) {
+        await noteOutcome(alert, later(waiting.reason, waiting.minutes))
         summary.later++
         continue
       }

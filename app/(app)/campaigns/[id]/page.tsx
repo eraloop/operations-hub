@@ -15,13 +15,15 @@ import { requireStaff } from '@/lib/auth'
 import { audienceLabel, percent, RECIPIENT_STATUS, type RecipientStatus } from '@/lib/campaigns/format'
 import { CONTACT_FIELDS, describeSource, mappableVariables } from '@/lib/campaigns/mapping'
 import { targetGroupName } from '@/lib/customers/insights'
-import { getBusinessTimeZone, getCampaign, listRecipients, RECIPIENTS_PAGE_SIZE } from '@/lib/data/campaigns'
+import { getCampaign, getSendingConditions, listRecipients, RECIPIENTS_PAGE_SIZE } from '@/lib/data/campaigns'
 import { smartGroupNames } from '@/lib/data/insights'
 import type { MetaTemplateComponent, TemplateVariable, VariableMapping } from '@/lib/meta/templates'
 import { formatPhone } from '@/lib/phone'
+import { renderTime } from '@/lib/server/clock'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { formatDateTime } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { HEALTH_ADVICE, outsideSendingHours } from '@/lib/whatsapp/number-health'
 
 import { CampaignActions } from '../_components/campaign-actions'
 import { CampaignStatusBadge } from '../_components/section-nav'
@@ -50,7 +52,7 @@ async function Report({
   const status = FILTERS.find((s) => s === query.status) ?? null
   const page = Math.max(1, Number.parseInt(String(query.page ?? '1'), 10) || 1)
   const supabase = await createSupabaseServerClient()
-  const [campaign, timeZone] = await Promise.all([getCampaign(supabase, id), getBusinessTimeZone(supabase)])
+  const [campaign, { timeZone, health }] = await Promise.all([getCampaign(supabase, id), getSendingConditions(supabase)])
   if (!campaign) notFound()
 
   const started = campaign.status === 'sending' || campaign.status === 'completed' || campaign.recipients_total > 0
@@ -69,6 +71,16 @@ async function Report({
   const body = ((campaign.template?.components_json ?? []) as unknown as MetaTemplateComponent[]).find((c) => c.type.toUpperCase() === 'BODY')?.text
   const processed = campaign.sent_count + campaign.failed_count + campaign.skipped_count
   const at = (iso: string | null) => (iso ? formatDateTime(iso, timeZone) : '')
+  // Why a sending campaign is not moving: an offer while Meta rates the number at risk, or the night (messages go 08:00 to 20:00).
+  const offer = campaign.template?.category === 'marketing'
+  const waiting =
+    campaign.status !== 'sending'
+      ? null
+      : offer && health?.level === 'at_risk'
+        ? (['Paused to protect your WhatsApp number', HEALTH_ADVICE.at_risk ?? ''] as const)
+        : outsideSendingHours(renderTime(), timeZone)
+          ? (['Waiting for 08:00', 'Messages go out between 08:00 and 20:00 your time, so nobody is woken by an offer (people who are, block and report). The rest goes at 08:00.'] as const)
+          : null
 
   return (
     <>
@@ -99,6 +111,9 @@ async function Report({
             <AlertTitle>Scheduled for {at(campaign.scheduled_for)}</AlertTitle>
             <AlertDescription>
               The audience is fixed when sending starts: contacts in the group, tagged or opted in until then are included.
+              {campaign.scheduled_for && outsideSendingHours(campaign.scheduled_for, timeZone)
+                ? ' That time is at night where you are: messages start going at 08:00.'
+                : null}
             </AlertDescription>
           </Alert>
         ) : campaign.status === 'draft' ? (
@@ -118,6 +133,12 @@ async function Report({
           </Alert>
         ) : campaign.status === 'sending' ? (
           <>
+            {waiting ? (
+              <Alert>
+                <AlertTitle>{waiting[0]}</AlertTitle>
+                <AlertDescription>{waiting[1]}</AlertDescription>
+              </Alert>
+            ) : null}
             {campaign.last_error ? (
               <Alert>
                 <AlertTitle>Sending is paused</AlertTitle>

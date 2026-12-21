@@ -136,6 +136,11 @@ function SignupForm({
         <li>You need full control of the business in Meta’s settings. If it is not there yet, the window creates it.</li>
         <li>From then on everyone on your team sees the messages of this number here, also those sent from the phone. Earlier chats are not copied.</li>
         <li>Meta charges you for messages: add a payment method in WhatsApp Manager when you are connected.</li>
+        <li>
+          <span className="text-foreground">Keep the number safe.</span> Meta blocks numbers that many people block or report. Send offers only to
+          customers who agreed to them, at most one a week each. The app helps: it sends between 08:00 and 20:00, checks Meta’s rating every
+          hour, and pauses offers by itself if the rating turns red.
+        </li>
         {connected ? <li>The number you have now is replaced, if you choose another one.</li> : null}
       </ul>
 

@@ -25,6 +25,7 @@ import { answerWithAssistant } from './assistant/run'
 import { businessDb } from './business-db'
 import { ingestComment } from './comment-replies'
 import { runConnectionHealthCheck } from './connection-health'
+import { checkNumberHealth } from './number-health'
 import { businessForPhoneNumber, getPlatformCredentials, getWhatsAppApi, invalidateMetaCredentials } from './meta'
 import { recordOrigin } from './origins'
 import { ingestIntegrationEvent } from './social-connection'
@@ -557,6 +558,13 @@ async function ingestAccountEvent(event: AccountEvent, result: IngestResult): Pr
           await runConnectionHealthCheck(businessId).catch((error: unknown) => console.warn('[whatsapp] connection check after a webhook failed', { businessId, error }))
         })
       }
+      return
+    case 'PHONE_NUMBER_QUALITY_UPDATE':
+      for (const businessId of businessIds) {
+        result.followUps.push(async () => {
+          await checkNumberHealth(businessId).catch((error: unknown) => console.warn('[whatsapp] number check after a webhook failed', { businessId, error }))
+        })
+      }
   }
 }
 
@@ -573,6 +581,9 @@ async function applyStatus(event: StatusEvent, owner: Owner): Promise<string | n
     p_error_code: event.error?.code ?? undefined,
     p_error_message: event.error?.message ?? undefined,
     p_recipient_user_id: event.recipientUserId ?? undefined,
+    p_billable: event.pricing?.billable ?? undefined,
+    p_pricing_category: event.pricing?.category ?? undefined,
+    p_pricing_type: event.pricing?.type ?? undefined,
   })
   if (error) throw new Error(`apply_whatsapp_status failed: ${error.message}`)
   return data ?? null

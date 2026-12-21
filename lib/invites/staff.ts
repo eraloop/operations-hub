@@ -2,7 +2,7 @@ import { msg } from '@/lib/i18n'
 
 /** What the team sees of a customer's invitations: read defensively from contact_invites(). Plain code. */
 
-export type InviteWay = 'whatsapp' | 'booking' | 'check_in' | 'staff' | 'event'
+export type InviteWay = 'whatsapp' | 'booking' | 'check_in' | 'staff' | 'event' | 'giveaway'
 
 export interface BroughtFriend {
   contactId: string
@@ -19,7 +19,7 @@ export interface ContactInvites {
   brought: BroughtFriend[]
 }
 
-const WAYS: InviteWay[] = ['whatsapp', 'booking', 'check_in', 'staff', 'event']
+const WAYS: InviteWay[] = ['whatsapp', 'booking', 'check_in', 'staff', 'event', 'giveaway']
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 const way = (value: unknown): InviteWay => WAYS.find((w) => w === value) ?? 'staff'
 const object = (value: unknown): Record<string, unknown> | null => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null)
@@ -45,4 +45,5 @@ export const WAY_LABELS: Record<InviteWay, string> = {
   check_in: msg('by check-in'),
   staff: msg('recorded by the team'),
   event: msg('by an event'),
+  giveaway: msg('by a giveaway'),
 }

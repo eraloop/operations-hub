@@ -731,7 +731,7 @@ export function PostComposer({
           <CommentRepliesCard
             value={replies}
             onChange={setReplies}
-            errors={{ keywords: errors['replies.keywords'], message: errors['replies.message'], publicReply: errors['replies.publicReply'] }}
+            errors={{ keywords: errors['replies.keywords'], message: errors['replies.message'], publicReply: errors['replies.publicReply'], item: errors['replies.item'] }}
             context={{ ...commentReplies.context, platforms }}
           />
         ) : null}

@@ -438,6 +438,23 @@ export function createWhatsAppApi(graph: GraphClient, phoneNumberId: string) {
       return { data, mimeType: info.mime_type, fileSize: data.byteLength }
     },
 
+    /**
+     * The number's health as Meta rates it: quality (GREEN, YELLOW, RED, UNKNOWN…), status (CONNECTED, FLAGGED, RESTRICTED…) and how
+     * many people it may start conversations with a day. If the limit's field is refused (an older Graph version), without it.
+     */
+    async getNumberHealth(): Promise<{ quality: string | null; status: string | null; limit: string | null }> {
+      type Health = { quality_rating?: string; status?: string; whatsapp_business_manager_messaging_limit?: string }
+      let health: Health
+      try {
+        health = await graph.get<Health>(phoneNumberId, { fields: 'quality_rating,status,whatsapp_business_manager_messaging_limit' })
+      } catch (error) {
+        if (!(error instanceof MetaApiError) || error.code !== 100) throw error
+        health = await graph.get<Health>(phoneNumberId, { fields: 'quality_rating,status' })
+      }
+      const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim().toUpperCase() : null)
+      return { quality: text(health.quality_rating), status: text(health.status), limit: text(health.whatsapp_business_manager_messaging_limit) }
+    },
+
     getPhoneNumber() {
       return graph.get<{
         id: string

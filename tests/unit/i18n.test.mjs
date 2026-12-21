@@ -232,7 +232,7 @@ describe('what the screens ask for, and what the dictionary has', () => {
   })
 
   test('no two files give a different French to one English text, and a text is given once', async () => {
-    const files = ['shell', 'today', 'team', 'visits', 'appointments', 'inbox', 'contacts', 'catalog', 'rewards', 'events']
+    const files = ['shell', 'today', 'team', 'visits', 'appointments', 'inbox', 'contacts', 'catalog', 'rewards', 'events', 'giveaways']
     const seen = new Map()
     const twice = []
     for (const file of files) {

@@ -5,9 +5,10 @@ import { MessageCircleReplyIcon, TriangleAlertIcon } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { COMMENT_MESSAGE_LIMIT, PUBLIC_REPLY_LIMIT, type CommentRepliesValue } from '@/lib/social/comment-replies'
+import { cardLength, COMMENT_MESSAGE_LIMIT, PUBLIC_REPLY_LIMIT, type CommentRepliesValue, type ReplyItemOption } from '@/lib/social/comment-replies'
 import type { Platform } from '@/lib/social/rules'
 
 export interface CommentRepliesContext {
@@ -15,6 +16,8 @@ export interface CommentRepliesContext {
   allowed: Record<'facebook' | 'instagram', boolean>
   /** Where the post goes. */
   platforms: Platform[]
+  /** Items of the catalog for sale, one of which the reply can name. */
+  items: ReplyItemOption[]
 }
 
 /**
@@ -86,6 +89,7 @@ export function CommentRepliesCard({
               </FieldDescription>
               {errors.message ? <FieldError>{errors.message}</FieldError> : null}
             </Field>
+            <ItemField value={value} items={context.items} facebook={metaPlatforms.includes('facebook')} error={errors.item} onChange={(itemId) => set({ itemId })} />
             <Field orientation="horizontal">
               <Switch
                 id="replies-whatsapp"
@@ -125,5 +129,55 @@ export function CommentRepliesCard({
         {footer}
       </CardContent>
     </Card>
+  )
+}
+
+/** The item the post sells: its name and price go first, its photo too where Facebook allows. */
+function ItemField({
+  value,
+  items,
+  facebook,
+  error,
+  onChange,
+}: {
+  value: CommentRepliesValue
+  items: ReplyItemOption[]
+  facebook: boolean
+  error?: string
+  onChange: (itemId: string) => void
+}) {
+  const chosen = items.find((item) => item.id === value.itemId) ?? null
+  const gone = Boolean(value.itemId) && !chosen
+  if (items.length === 0 && !gone) {
+    return <p className="text-sm text-muted-foreground">Add what you sell to your Catalog: the reply can then give its price and photo.</p>
+  }
+  let note: string
+  if (gone) note = 'This item is archived or switched off in your Catalog: the message goes without it.'
+  else if (!chosen) note = 'Its name and price from your Catalog go first, as the Catalog has them when the message goes.'
+  else {
+    const parts = [`They read first: “${chosen.line}”.`]
+    if (!chosen.inStock) parts.push('It is out of stock: the message says so.')
+    if (facebook) {
+      if (!chosen.photo) parts.push('Add a photo to it in the Catalog to show it on Facebook.')
+      else if (cardLength(value.message) <= chosen.room) parts.push('On Facebook it goes with its photo.')
+      else parts.push(`On Facebook its photo shows when your message is ${Math.max(chosen.room, 0)} characters or fewer; a longer message goes without it.`)
+    }
+    note = parts.join(' ')
+  }
+  return (
+    <Field data-invalid={Boolean(error)}>
+      <FieldLabel htmlFor="replies-item">The item this post sells</FieldLabel>
+      <NativeSelect id="replies-item" className="w-full max-w-sm" value={value.itemId} onChange={(event) => onChange(event.target.value)}>
+        <NativeSelectOption value="">None: my message only</NativeSelectOption>
+        {gone ? <NativeSelectOption value={value.itemId}>No longer in the Catalog</NativeSelectOption> : null}
+        {items.map((item) => (
+          <NativeSelectOption key={item.id} value={item.id}>
+            {item.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      <FieldDescription>{note}</FieldDescription>
+      {error ? <FieldError>{error}</FieldError> : null}
+    </Field>
   )
 }

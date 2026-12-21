@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { requireStaff } from '@/lib/auth'
 import { countFromPost } from '@/lib/data/origins'
-import { getCommentReplies, getCommentReplyRule, getPost, getSocialSettings, type CommentReply, type SocialPost } from '@/lib/data/social'
+import { getCommentReplies, getCommentReplyRule, getPost, getReplyItems, getSocialSettings, replyItemOptions, type CommentReply, type SocialPost } from '@/lib/data/social'
 import { getInstagramPermalink } from '@/lib/meta/social'
 import { isManager } from '@/lib/roles'
 import { kitPostOf, mayShare, textsToRead } from '@/lib/social/kit'
@@ -73,11 +73,12 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
   const supabase = await createSupabaseServerClient()
   const [post, settings] = await Promise.all([getPost(supabase, id), getSocialSettings(supabase)])
   if (!post) notFound()
-  const [rule, replies, unit, newCustomers] = await Promise.all([
+  const [rule, replies, unit, newCustomers, items] = await Promise.all([
     getCommentReplyRule(supabase, post.id),
     getCommentReplies(supabase, post.id),
     post.source_unit_id ? supabase.from('product_units').select('sold_at').eq('id', post.source_unit_id).maybeSingle() : null,
     countFromPost(supabase, post.id),
+    getReplyItems(supabase),
   ])
   const kit = kitPostOf(post)
   const manager = isManager(user.role)
@@ -213,7 +214,12 @@ async function PostDetail({ params, searchParams }: Pick<PageProps<'/social/[id]
                 <CommentRepliesEditor
                   postId={post.id}
                   initial={commentRepliesFrom(rule, settings.commentReplies.language)}
-                  context={{ whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed, platforms: chosen }}
+                  context={{
+                    whatsappNumber: settings.commentReplies.whatsappNumber,
+                    allowed: settings.commentReplies.allowed,
+                    platforms: chosen,
+                    items: replyItemOptions(items, settings.commentReplies.language),
+                  }}
                 />
               )}
               {replies.length > 0 || rule ? <RepliesLog replies={replies} timeZone={timeZone} newCustomers={newCustomers} /> : null}

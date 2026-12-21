@@ -38,7 +38,7 @@ export class SetupError extends Error {
 }
 
 const WHATSAPP_SCOPES = ['whatsapp_business_messaging', 'whatsapp_business_management']
-const WEBHOOK_FIELDS = 'messages,message_template_status_update,template_category_update,user_preferences,account_update,smb_message_echoes,smb_app_state_sync,history'
+const WEBHOOK_FIELDS = 'messages,message_template_status_update,template_category_update,user_preferences,account_update,phone_number_quality_update,smb_message_echoes,smb_app_state_sync,history'
 /** Of the "application" object: a client removed the app in Meta's settings, or what it may use there changed. */
 const APPLICATION_WEBHOOK_FIELDS = 'business_integration_uninstall,business_integration_update'
 const TEMPLATE_STATUSES = ['approved', 'pending', 'rejected', 'paused', 'disabled', 'in_appeal', 'pending_deletion', 'deleted', 'limit_exceeded', 'archived']

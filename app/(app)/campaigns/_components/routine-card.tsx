@@ -323,10 +323,14 @@ function RoutineEditor({
             {errors.name ? <FieldError>{errors.name}</FieldError> : null}
           </Field>
           {usesSendTime ? (
-            <Field data-invalid={Boolean(errors.sendTime)} className="max-w-40">
+            <Field data-invalid={Boolean(errors.sendTime)} className="max-w-60">
               <FieldLabel htmlFor={`routine-time-${routine.id}`}>Send at</FieldLabel>
-              <Input id={`routine-time-${routine.id}`} type="time" value={sendTime} onChange={(e) => setSendTime(e.target.value)} />
-              {errors.sendTime ? <FieldError>{errors.sendTime}</FieldError> : null}
+              <Input id={`routine-time-${routine.id}`} type="time" className="max-w-40" value={sendTime} onChange={(e) => setSendTime(e.target.value)} />
+              {errors.sendTime ? (
+                <FieldError>{errors.sendTime}</FieldError>
+              ) : (
+                <FieldDescription>Between 08:00 and 19:30: an earlier time sends at 08:00, a later one at 19:30.</FieldDescription>
+              )}
             </Field>
           ) : (
             <Field data-invalid={Boolean(errors.offsetHours)} className="max-w-60">

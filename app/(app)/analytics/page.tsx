@@ -31,6 +31,8 @@ import {
 } from '@/lib/data/analytics'
 import { getBusinessTimeZone } from '@/lib/data/campaigns'
 import { loadBroughtBack } from '@/lib/data/brought-back'
+import { loadMessageCosts } from '@/lib/data/message-costs'
+import { costKey, timesCost } from '@/lib/analytics/message-costs'
 import { loadOriginReport } from '@/lib/data/origins'
 import { relativeTime } from '@/lib/format'
 import { formatXaf } from '@/lib/plans'
@@ -88,13 +90,17 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
   const timeZone = await getBusinessTimeZone(supabase)
   const now = renderTime()
   const periodStart = new Date(now - (ANALYTICS_PERIODS.find((p) => p.value === period)?.days ?? 30) * 24 * 3600 * 1000)
-  const [report, origins, broughtBack] = await Promise.all([
+  const [report, origins, broughtBack, messageCosts] = await Promise.all([
     loadBusinessAnalytics(supabase, user.business.id, timeZone, period, now),
     // The posts and ads that brought customers in this period (the owner and managers: the money is theirs to see).
     isOwner ? loadOriginReport(supabase, periodStart) : Promise.resolve([]),
     // Which messages brought customers back (the money only for the owner and managers: the database leaves it out for staff).
     loadBroughtBack(supabase, periodStart),
+    // What the WhatsApp messages cost (an estimate at Meta's Cameroon rates): for the owner and managers.
+    isOwner ? loadMessageCosts(supabase, periodStart) : Promise.resolve(null),
   ])
+  const broughtBackMoney = broughtBack.reduce((sum, row) => sum + (row.revenue ?? 0), 0)
+  const costTimes = messageCosts ? timesCost(broughtBackMoney, messageCosts.total) : null
 
   const repeatPct =
     report.uniqueClientsServed > 0
@@ -469,6 +475,38 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
               ) : null}
             </div>
 
+            {messageCosts ? (
+              <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3.5 text-sm">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <p className="font-semibold">
+                    {messageCosts.paid > 0 ? `WhatsApp cost about ${formatXaf(messageCosts.total)}` : 'Meta charged nothing for your messages'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {messageCosts.paid > 0
+                      ? [
+                          messageCosts.groups.offers.paid > 0 ? `${messageCosts.groups.offers.paid} offers (${formatXaf(messageCosts.groups.offers.cost)})` : null,
+                          messageCosts.groups.updates.paid > 0
+                            ? `${messageCosts.groups.updates.paid} reminders and receipts (${formatXaf(messageCosts.groups.updates.cost)})`
+                            : null,
+                          messageCosts.groups.replies.paid > 0 ? `${messageCosts.groups.replies.paid} replies (${formatXaf(messageCosts.groups.replies.cost)})` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : 'What you send from your own phone, like the Today lists, is free.'}
+                    {messageCosts.messages > messageCosts.paid
+                      ? ` ${messageCosts.messages - messageCosts.paid} more went out free (the first 1,000 replies a month, and replies Meta does not charge).`
+                      : ''}
+                  </p>
+                </div>
+                {costTimes !== null ? (
+                  <div className="text-right">
+                    <p className="font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">{costTimes}×</p>
+                    <p className="text-xs text-muted-foreground">what they cost, brought back</p>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             {broughtBack.length > 0 ? (
               <Table>
                 <TableHeader>
@@ -477,6 +515,7 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
                     <TableHead className="text-right">Sent</TableHead>
                     <TableHead className="text-right">Came back</TableHead>
                     {isOwner ? <TableHead className="text-right">Brought</TableHead> : null}
+                    {messageCosts ? <TableHead className="text-right">Cost</TableHead> : null}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -498,6 +537,13 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
                         {row.visits > row.customers ? <span className="block text-xs text-muted-foreground">{row.visits} visits</span> : null}
                       </TableCell>
                       {isOwner ? <TableCell className="text-right tabular-nums">{formatXaf(row.revenue ?? 0)}</TableCell> : null}
+                      {messageCosts ? (
+                        <TableCell className="text-right text-muted-foreground tabular-nums">
+                          {row.kind === 'today' || row.kind === 'winback'
+                            ? 'Free'
+                            : formatXaf(messageCosts.bySource[costKey(row.kind, row.sourceId) ?? ''] ?? 0)}
+                        </TableCell>
+                      ) : null}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -505,6 +551,12 @@ async function AnalyticsContent({ searchParams }: { searchParams: PageProps<'/an
             ) : (
               <p className="text-sm text-muted-foreground">No message asking customers back was sent in this period.</p>
             )}
+            {messageCosts ? (
+              <p className="text-xs text-muted-foreground">
+                Costs are an estimate at Meta&apos;s price for Cameroon: about 14 XAF an offer, 2.5 XAF a reminder, receipt or reply. Meta&apos;s
+                bill has the exact amount; numbers abroad cost more. Messages you send from your own phone (Today) are free.
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 

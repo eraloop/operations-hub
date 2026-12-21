@@ -128,6 +128,8 @@ describe('the message about a unit (doubles)', () => {
     state.rpc.ensure_conversation = () => ({ data: 'conv-1', error: null })
     state.rpc.wanted_alert_ready = () => ({ data: true, error: null })
     state.rpc.wanted_alert_outcome = (args) => (recorded.push(args), { data: null, error: null })
+    // (daytime, and the number healthy: tests/unit/number-health.test.mjs has the waits)
+    state.rpc.offers_wait = () => ({ data: [{ waits: false, reason: null, until: null }], error: null })
   })
 
   test('written in the last 24 hours: the unit’s photo, then the app’s buttons', async () => {

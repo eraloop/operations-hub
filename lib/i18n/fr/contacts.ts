@@ -507,6 +507,7 @@ export const contacts: Dict = {
   'by check-in': 'par enregistrement à l’arrivée',
   'recorded by the team': 'noté par l’équipe',
   'by an event': 'par un événement',
+  'by a giveaway': 'par un jeu-concours',
 
   // the list, the search and the filters
   'Numbers without a country code are read as this country.': 'Les numéros sans indicatif de pays sont lus comme appartenant à ce pays.',

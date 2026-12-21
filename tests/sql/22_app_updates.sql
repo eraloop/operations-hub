@@ -108,7 +108,8 @@ begin
   assert (select count(*) from public.push_outbox where kind = 'offer') = 1, 'only the phone that agreed: ' || (select count(*) from public.push_outbox where kind = 'offer');
   assert (select o.payload ->> 'update_id' = upd::text and o.payload ->> 'text' = 'Half price on braids this Friday only' and o.send_after = timestamptz '2026-12-21 08:00+00' and o.expires_at = timestamptz '2026-12-21 20:00+00' and o.business_id = t.a() and o.dedupe_key = 'update:' || upd
             from public.push_outbox o), 'the words flattened, for twelve hours from the morning, in A only';
-  -- It goes when it is due, not before.
+  -- It goes when it is due, not before. (Moved to an hour from now: the morning above is a fixed date, already past on 2026-12-21.)
+  update public.push_outbox set send_after = now() + interval '1 hour', expires_at = now() + interval '13 hours';
   assert (select count(*) from public.claim_push_batch(10)) = 0, 'not yet';
   update public.push_outbox set send_after = now() - interval '1 minute', expires_at = now() + interval '1 hour';
   select * into c from public.claim_push_batch(10);

@@ -645,7 +645,7 @@ describe('the composer', () => {
     renderToStaticMarkup(
       h(PostComposer, {
         post: null, accounts: accounts(false), businessName: 'Salon Ama', timeZone: 'Africa/Douala', renderedAt: Date.parse('2026-12-16T09:00:00Z'), defaultDate: null,
-        commentReplies: { value: { enabled: false, keywords: '', message: '', whatsappButton: false, publicReplyOn: false, publicReply: '' }, context: { whatsappNumber: null, allowed: { facebook: false, instagram: false } } },
+        commentReplies: { value: { enabled: false, keywords: '', message: '', whatsappButton: false, publicReplyOn: false, publicReply: '', itemId: '' }, context: { whatsappNumber: null, allowed: { facebook: false, instagram: false }, items: [] } },
         ...over,
       }),
     )
@@ -700,7 +700,7 @@ describe('the composer', () => {
     assert.doesNotMatch(html, /Schedule post/)
   })
   test('where posts are checked first, staff are not asked to write replies to comments', () => {
-    const on = { value: { enabled: true, keywords: 'price', message: 'It is 10,000', whatsappButton: false, publicReplyOn: false, publicReply: '' }, context: { whatsappNumber: null, allowed: { facebook: true, instagram: true } } }
+    const on = { value: { enabled: true, keywords: 'price', message: 'It is 10,000', whatsappButton: false, publicReplyOn: false, publicReply: '', itemId: '' }, context: { whatsappNumber: null, allowed: { facebook: true, instagram: true }, items: [] } }
     assert.match(render({ accounts: accounts(true), commentReplies: on }), /It is 10,000/)
     assert.doesNotMatch(render({ accounts: accounts(true), commentReplies: on, needsApproval: true }), /It is 10,000/)
   })

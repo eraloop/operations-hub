@@ -32,6 +32,19 @@ export interface CommentReplyWork {
   whatsappNumber: string | null
   /** en or fr: the button's words and the WhatsApp message. */
   language: string | null
+  /** The catalog item the post sells, as the catalog has it now; null when none is chosen (or it is not for sale any more). */
+  item?: CommentReplyItem | null
+}
+
+export interface CommentReplyItem {
+  name: string
+  /** In XAF. */
+  priceAmount: number | null
+  /** fixed, from or hidden (as the catalog shows it). */
+  priceDisplay: string | null
+  /** Its first photo (a public address). */
+  imageUrl: string | null
+  inStock: boolean
 }
 
 export interface CommentReplyOutcome {
@@ -45,6 +58,8 @@ export interface CommentReplyOutcome {
 
 /** What a Messenger message with a button can hold. */
 export const COMMENT_REPLY_MAX_LENGTH = 640
+/** What a Messenger text message can hold. */
+export const MESSENGER_TEXT_MAX_LENGTH = 2000
 /** What an Instagram text message can hold, in bytes (UTF-8). */
 export const INSTAGRAM_TEXT_MAX_BYTES = 1000
 
@@ -58,9 +73,62 @@ function fitBytes(text: string, maxBytes: number): string {
 }
 
 const WORDS = {
-  en: { button: 'Chat on WhatsApp', link: 'Chat with us on WhatsApp', hello: (post: string) => (post ? `Hello! I'm interested in your post: "${post}"` : "Hello! I'm interested in your post.") },
-  fr: { button: 'Écrire sur WhatsApp', link: 'Écrivez-nous sur WhatsApp', hello: (post: string) => (post ? `Bonjour ! Votre publication m'intéresse : « ${post} »` : 'Bonjour ! Votre publication m’intéresse.') },
+  en: {
+    button: 'Chat on WhatsApp',
+    link: 'Chat with us on WhatsApp',
+    hello: (post: string) => (post ? `Hello! I'm interested in your post: "${post}"` : "Hello! I'm interested in your post."),
+    helloItem: (item: string) => `Hello! I'm interested in: ${item}`,
+    from: (price: string) => `From ${price}`,
+    outOfStock: 'Out of stock for now',
+  },
+  fr: {
+    button: 'Écrire sur WhatsApp',
+    link: 'Écrivez-nous sur WhatsApp',
+    hello: (post: string) => (post ? `Bonjour ! Votre publication m'intéresse : « ${post} »` : 'Bonjour ! Votre publication m’intéresse.'),
+    helloItem: (item: string) => `Bonjour ! Cet article m'intéresse : ${item}`,
+    from: (price: string) => `Dès ${price}`,
+    outOfStock: 'En rupture de stock pour le moment',
+  },
 } as const
+
+/** What a Messenger card holds: its title and the line under it, in characters. */
+export const CARD_TITLE_MAX_LENGTH = 80
+export const CARD_SUBTITLE_MAX_LENGTH = 80
+
+const NUMBERS = { en: new Intl.NumberFormat('en-US'), fr: new Intl.NumberFormat('fr-FR') }
+
+/** "15,000 XAF", "Dès 15 000 XAF": null when the catalog hides it or has none (as lib/catalog/format.ts). */
+export function itemPriceText(item: Pick<CommentReplyItem, 'priceAmount' | 'priceDisplay'>, language: string | null): string | null {
+  if (item.priceDisplay === 'hidden' || item.priceAmount === null || !Number.isFinite(item.priceAmount)) return null
+  const fr = language === 'fr'
+  const price = `${(fr ? NUMBERS.fr : NUMBERS.en).format(item.priceAmount)} XAF`
+  return item.priceDisplay === 'from' ? wordsFor(language).from(price) : price
+}
+
+/** "Wax dress: 15,000 XAF · Out of stock for now": the line said before the message. */
+export function itemLine(item: CommentReplyItem, language: string | null): string {
+  const price = itemPriceText(item, language)
+  const parts = [price ? `${item.name.trim()}: ${price}` : item.name.trim()]
+  if (!item.inStock) parts.push(wordsFor(language).outOfStock)
+  return parts.join(' · ')
+}
+
+/** At most `max` characters (line breaks kept), cut with "…" when it is longer. */
+function cutChars(text: string, max: number): string {
+  const chars = Array.from(text)
+  if (chars.length <= max) return text
+  return `${chars.slice(0, Math.max(0, max - 1)).join('').trimEnd()}…`
+}
+
+/** On one line, at most `max` characters, cut at a word with "…" when it is longer. */
+function fitChars(text: string, max: number): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  const chars = Array.from(line)
+  if (chars.length <= max) return line
+  const cut = chars.slice(0, max - 1).join('')
+  const space = cut.lastIndexOf(' ')
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
+}
 
 const wordsFor = (language: string | null) => (language === 'fr' ? WORDS.fr : WORDS.en)
 
@@ -80,22 +148,76 @@ export function whatsappChatLink(displayNumber: string | null, text?: string): s
   return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ''}`
 }
 
-/** The message Meta is given: Messenger takes a button, Instagram the link in the text. */
+/**
+ * What goes under the item's name on a Messenger card: price, stock, then the whole message. Null when it does not fit
+ * (80 characters): the owner's words are never cut to show the photo.
+ */
+export function cardSubtitle(item: CommentReplyItem, message: string, language: string | null): string | null {
+  const parts = [cardHead(item, language), message.replace(/\s+/g, ' ').trim()]
+  const subtitle = parts.filter(Boolean).join(' · ')
+  return Array.from(subtitle).length <= CARD_SUBTITLE_MAX_LENGTH ? subtitle : null
+}
+
+/** Price and stock, the start of the line under the item's name. */
+const cardHead = (item: Pick<CommentReplyItem, 'priceAmount' | 'priceDisplay' | 'inStock'>, language: string | null) =>
+  [itemPriceText(item, language), item.inStock ? null : wordsFor(language).outOfStock].filter(Boolean).join(' · ')
+
+/** How many characters of the message (on one line) fit under the item's name on a Messenger card. */
+export function cardRoom(item: Pick<CommentReplyItem, 'priceAmount' | 'priceDisplay' | 'inStock'>, language: string | null): number {
+  const head = cardHead(item, language)
+  return CARD_SUBTITLE_MAX_LENGTH - (head ? Array.from(head).length + 3 : 0)
+}
+
+/**
+ * The message Meta is given: Messenger takes a button, Instagram the link in the text. With an item, its name and
+ * price come first; on Messenger, an item with a photo and a short message go as a card (photo, name, price, the
+ * message, the button): one message is all Meta allows.
+ */
 export function privateReplyMessage(
-  work: Pick<CommentReplyWork, 'platform' | 'message' | 'whatsappButton' | 'whatsappNumber' | 'caption' | 'language'> & { postId?: string | null },
+  work: Pick<CommentReplyWork, 'platform' | 'message' | 'whatsappButton' | 'whatsappNumber' | 'caption' | 'language' | 'item'> & { postId?: string | null },
 ): Record<string, unknown> {
   const words = wordsFor(work.language)
-  const text = work.message.trim()
-  const link = work.whatsappButton ? whatsappChatLink(work.whatsappNumber, `${words.hello(captionStart(work.caption))}${postRefSuffix(work.platform, work.postId)}`) : null
-  if (!link) return { text }
-  if (work.platform === 'facebook') {
+  const item = work.item?.name.trim() ? work.item : null
+  const message = work.message.trim()
+  const hello = item ? words.helloItem(fitChars(item.name, 60)) : words.hello(captionStart(work.caption))
+  const link = work.whatsappButton ? whatsappChatLink(work.whatsappNumber, `${hello}${postRefSuffix(work.platform, work.postId)}`) : null
+
+  const under = item ? cardSubtitle(item, message, work.language) : null
+  if (work.platform === 'facebook' && item?.imageUrl?.startsWith('https://') && under !== null) {
     return {
       attachment: {
         type: 'template',
-        payload: { template_type: 'button', text: text.slice(0, COMMENT_REPLY_MAX_LENGTH), buttons: [{ type: 'web_url', url: link, title: words.button }] },
+        payload: {
+          template_type: 'generic',
+          image_aspect_ratio: 'square',
+          elements: [
+            {
+              title: fitChars(item.name, CARD_TITLE_MAX_LENGTH),
+              subtitle: under,
+              image_url: item.imageUrl,
+              ...(link ? { buttons: [{ type: 'web_url', url: link, title: words.button }] } : {}),
+            },
+          ],
+        },
       },
     }
   }
+
+  // The item's line first and whole: the message gives way when both do not fit.
+  const line = item ? `${itemLine(item, work.language)}\n\n` : ''
+  if (work.platform === 'facebook') {
+    const max = link ? COMMENT_REPLY_MAX_LENGTH : MESSENGER_TEXT_MAX_LENGTH
+    const text = `${line}${cutChars(message, max - Array.from(line).length)}`
+    if (!link) return { text }
+    return {
+      attachment: {
+        type: 'template',
+        payload: { template_type: 'button', text, buttons: [{ type: 'web_url', url: link, title: words.button }] },
+      },
+    }
+  }
+  const text = `${line}${message}`
+  if (!link) return { text: fitBytes(text, INSTAGRAM_TEXT_MAX_BYTES) }
   // The link whole: the message gives way when both do not fit.
   const tail = `\n\n${words.link}: ${link}`
   return { text: `${fitBytes(text, INSTAGRAM_TEXT_MAX_BYTES - utf8.encode(tail).length)}${tail}` }

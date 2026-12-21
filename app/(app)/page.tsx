@@ -47,6 +47,7 @@ import { createSupabaseServerClient, type ServerClient } from '@/lib/supabase/se
 import { formatDateTime, zonedLocalToUtc } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { CONNECTION_COLUMNS, toConnection } from '@/lib/whatsapp/connection'
+import { HEALTH_ADVICE } from '@/lib/whatsapp/number-health'
 
 export const metadata: Metadata = { title: 'Overview' }
 
@@ -128,7 +129,7 @@ async function ConnectionAlert() {
   if (!data) return null
   const soon = (iso: string | null) => (iso && Date.parse(iso) < renderTime() + 7 * DAY_MS ? formatDateTime(iso, data.timezone) : null)
 
-  const { ended, notice, number, accessEndsAt } = toConnection(data)
+  const { ended, notice, number, accessEndsAt, health } = toConnection(data)
   const ends = number ? soon(accessEndsAt) : null
   const whatsapp = ended?.reason
     ? ['WhatsApp is disconnected', `${ended.reason} Nothing is sent or received until a number is connected.`]
@@ -136,6 +137,14 @@ async function ConnectionAlert() {
       ? [`Meta has a message about ${number}`, notice]
       : ends
         ? ['Connect again soon', `Meta’s access to ${number} ends on ${ends}. After that nothing can be sent.`]
+        : null
+
+  // (Meta's rating of the number: offers wait by themselves while it is at risk; a warning before that)
+  const rating =
+    number && health?.level === 'at_risk'
+      ? ['Offers are paused to protect your WhatsApp number', HEALTH_ADVICE.at_risk]
+      : number && health?.level === 'watch'
+        ? ['Meta is warning about your WhatsApp number', HEALTH_ADVICE.watch]
         : null
 
   const social = toSocialConnection(data)
@@ -150,7 +159,7 @@ async function ConnectionAlert() {
           ? ['Meta’s access to Facebook and Instagram ends soon', `It ends on ${socialEnds}. After that no posts are published until it is connected again.`]
           : null
 
-  const alerts = [whatsapp, posts].filter((alert) => alert !== null)
+  const alerts = [whatsapp, rating, posts].filter((alert) => alert !== null)
   if (alerts.length === 0) return null
   return (
     <>

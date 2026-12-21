@@ -3,6 +3,7 @@ import 'server-only'
 import type { RecipientStatus } from '@/lib/campaigns/format'
 import type { Tables } from '@/lib/supabase/database.types'
 import type { ServerClient } from '@/lib/supabase/server'
+import { HEALTH_COLUMNS, numberHealthOf, type NumberHealth } from '@/lib/whatsapp/number-health'
 
 export type Campaign = Tables<'campaigns'>
 export type Routine = Tables<'automation_routines'>
@@ -14,6 +15,12 @@ export const RECIPIENTS_PAGE_SIZE = 50
 export async function getBusinessTimeZone(supabase: ServerClient): Promise<string> {
   const { data } = await supabase.from('business_settings').select('timezone').maybeSingle()
   return data?.timezone ?? 'UTC'
+}
+
+/** The time zone, and how Meta rates the number (offers wait while it is at risk). */
+export async function getSendingConditions(supabase: ServerClient): Promise<{ timeZone: string; health: NumberHealth | null }> {
+  const { data } = await supabase.from('business_settings').select(`timezone, whatsapp_phone_number_id, ${HEALTH_COLUMNS}`).maybeSingle()
+  return { timeZone: data?.timezone ?? 'UTC', health: data ? numberHealthOf(data) : null }
 }
 
 async function templateSummaries(supabase: ServerClient): Promise<Map<string, TemplateSummary>> {

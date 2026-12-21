@@ -91,6 +91,8 @@ export interface StatusEvent {
   recipientWaId: string | null
   recipientUserId: string | null
   error: { code: number | null; message: string } | null
+  /** What Meta says it charged for the message (per-message pricing), when the status says. */
+  pricing: { billable: boolean | null; category: string | null; type: string | null } | null
 }
 
 export interface TemplateStatusEvent {
@@ -281,6 +283,10 @@ export function extractWebhookEvents(raw: unknown): WebhookEvent[] {
           if (event) events.push(toAccountEvent(event, value, entry))
           break
         }
+        // The number's messaging limit changed (Meta no longer announces its quality here): the app asks Meta about the number again.
+        case 'phone_number_quality_update':
+          events.push(toAccountEvent('PHONE_NUMBER_QUALITY_UPDATE', value, entry))
+          break
         case 'message_template_status_update': {
           const templateId = str(value.message_template_id)
           const event = str(value.event)
@@ -563,6 +569,7 @@ function toStatusEvent(status: Record<string, unknown>, phoneNumberId: string | 
   if (!wamid || !value || !DELIVERY_STATUSES.has(value)) return null
   const error = records(status.errors)[0]
   const errorData = error && isRecord(error.error_data) ? error.error_data : null
+  const pricing = isRecord(status.pricing) ? status.pricing : null
   return {
     kind: 'status',
     phoneNumberId,
@@ -575,6 +582,13 @@ function toStatusEvent(status: Record<string, unknown>, phoneNumberId: string | 
       ? {
           code: typeof error.code === 'number' ? error.code : null,
           message: str(errorData?.details) ?? str(error.message) ?? str(error.title) ?? 'Delivery failed',
+        }
+      : null,
+    pricing: pricing
+      ? {
+          billable: typeof pricing.billable === 'boolean' ? pricing.billable : null,
+          category: str(pricing.category)?.slice(0, 40) ?? null,
+          type: str(pricing.type)?.slice(0, 40) ?? null,
         }
       : null,
   }

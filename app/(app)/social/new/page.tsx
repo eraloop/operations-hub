@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { isDate } from '@/lib/appointments/calendar'
 import { requireStaff } from '@/lib/auth'
 import { customerLanguage } from '@/lib/customer-language.mjs'
-import { getSocialSettings } from '@/lib/data/social'
+import { getReplyItems, getSocialSettings, replyItemOptions } from '@/lib/data/social'
 import { loadStudioSetup } from '@/lib/data/studio'
 import { isManager } from '@/lib/roles'
 import { renderTime } from '@/lib/server/clock'
@@ -50,7 +50,7 @@ async function NewComposer({ searchParams }: { searchParams: PageProps<'/social/
   const user = await requireStaff()
   const params = await searchParams
   const supabase = await createSupabaseServerClient()
-  const [settings, studio] = await Promise.all([getSocialSettings(supabase), loadStudioSetup(supabase, user.business.id)])
+  const [settings, studio, items] = await Promise.all([getSocialSettings(supabase), loadStudioSetup(supabase, user.business.id), getReplyItems(supabase)])
   return (
     <PostComposer
       post={null}
@@ -63,7 +63,11 @@ async function NewComposer({ searchParams }: { searchParams: PageProps<'/social/
       needsApproval={settings.postApproval && !isManager(user.role)}
       commentReplies={{
         value: commentRepliesFrom(null, settings.commentReplies.language),
-        context: { whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed },
+        context: {
+          whatsappNumber: settings.commentReplies.whatsappNumber,
+          allowed: settings.commentReplies.allowed,
+          items: replyItemOptions(items, settings.commentReplies.language),
+        },
       }}
       studio={studio}
     />

@@ -621,6 +621,15 @@ export function createSupabaseJobStore(db: SupabaseClient<Database>): JobStore {
         pageId: row.page_id || null,
         whatsappNumber: row.whatsapp_number || null,
         language: row.language || null,
+        item: row.item_name
+          ? {
+              name: row.item_name,
+              priceAmount: row.item_price_amount ?? null,
+              priceDisplay: row.item_price_display || null,
+              imageUrl: row.item_image || null,
+              inStock: row.item_in_stock !== false,
+            }
+          : null,
       }))
     },
 

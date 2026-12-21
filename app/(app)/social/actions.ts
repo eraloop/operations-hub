@@ -69,6 +69,7 @@ const postSchema = z.object({
       whatsappButton: z.boolean(),
       publicReplyOn: z.boolean(),
       publicReply: z.string().max(2000),
+      itemId: z.union([z.literal(''), uuid]).default(''),
     })
     .optional(),
 })
@@ -315,7 +316,7 @@ export async function duplicatePost(postId: string): Promise<ActionResult> {
   if (insertError) return fail(insertError.message)
   const { data: rule } = await supabase
     .from('comment_reply_rules')
-    .select('enabled, keywords, message, whatsapp_button, public_reply')
+    .select('enabled, keywords, message, whatsapp_button, public_reply, catalog_item_id')
     .eq('post_id', id.data)
     .maybeSingle()
   if (rule) {

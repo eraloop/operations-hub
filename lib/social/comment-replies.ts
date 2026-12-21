@@ -26,6 +26,8 @@ export interface CommentRepliesValue {
   whatsappButton: boolean
   publicReplyOn: boolean
   publicReply: string
+  /** The catalog item the post sells ('' for none): its name, price and photo go into the message. */
+  itemId: string
 }
 
 export interface CommentReplyRule {
@@ -34,7 +36,26 @@ export interface CommentReplyRule {
   message: string
   whatsapp_button: boolean
   public_reply: string | null
+  catalog_item_id: string | null
 }
+
+/** An item the reply can name, as the team chooses it (lib/data/social.ts). */
+export interface ReplyItemOption {
+  id: string
+  name: string
+  /** What they read first: "Wax dress: 15,000 XAF", in the customers' language. */
+  line: string
+  /** It has a photo: Facebook can show it. */
+  photo: boolean
+  inStock: boolean
+  /** Characters of the message that fit under the photo on Facebook. */
+  room: number
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** How Facebook counts the message under the photo: on one line. */
+export const cardLength = (message: string): number => Array.from(message.replace(/\s+/g, ' ').trim()).length
 
 /** "how much, Price ,prix" -> ["how much", "Price", "prix"]: one space inside, each once (whatever the case). */
 export function parseKeywords(text: string): string[] {
@@ -53,7 +74,7 @@ export function parseKeywords(text: string): string[] {
 export function commentRepliesFrom(rule: CommentReplyRule | null, language: string | null): CommentRepliesValue {
   const fallbackReply = DEFAULT_PUBLIC_REPLY[language === 'fr' ? 'fr' : 'en']
   if (!rule) {
-    return { enabled: false, keywords: DEFAULT_KEYWORDS.join(', '), message: '', whatsappButton: true, publicReplyOn: true, publicReply: fallbackReply }
+    return { enabled: false, keywords: DEFAULT_KEYWORDS.join(', '), message: '', whatsappButton: true, publicReplyOn: true, publicReply: fallbackReply, itemId: '' }
   }
   return {
     enabled: rule.enabled,
@@ -62,6 +83,7 @@ export function commentRepliesFrom(rule: CommentReplyRule | null, language: stri
     whatsappButton: rule.whatsapp_button,
     publicReplyOn: rule.public_reply !== null,
     publicReply: rule.public_reply ?? fallbackReply,
+    itemId: rule.catalog_item_id ?? '',
   }
 }
 
@@ -83,6 +105,7 @@ export function commentRepliesProblems(value: CommentRepliesValue): Record<strin
     if (!reply) problems.publicReply = 'Write the answer, or switch it off.'
     else if (reply.length > PUBLIC_REPLY_LIMIT) problems.publicReply = `At most ${PUBLIC_REPLY_LIMIT} characters.`
   }
+  if (value.itemId && !UUID.test(value.itemId)) problems.item = 'Choose an item from the list.'
   return problems
 }
 
@@ -94,5 +117,6 @@ export function toCommentReplyRule(value: CommentRepliesValue): CommentReplyRule
     message: value.message.trim(),
     whatsapp_button: value.whatsappButton,
     public_reply: value.publicReplyOn ? value.publicReply.trim() : null,
+    catalog_item_id: value.itemId || null,
   }
 }

@@ -1,10 +1,11 @@
-import { MegaphoneIcon, PlusIcon } from 'lucide-react'
+import { CircleAlertIcon, MegaphoneIcon, PlusIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { PageBody, PageHeader } from '@/components/page-header'
 import { RealtimeRefresh } from '@/components/realtime-refresh'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -12,10 +13,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { requireStaff } from '@/lib/auth'
 import { audienceLabel, percent } from '@/lib/campaigns/format'
 import { targetGroupName } from '@/lib/customers/insights'
-import { getBusinessTimeZone, listCampaigns, type Campaign } from '@/lib/data/campaigns'
+import { getBusinessTimeZone, getSendingConditions, listCampaigns, type Campaign } from '@/lib/data/campaigns'
 import { smartGroupNames } from '@/lib/data/insights'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { formatDateTime } from '@/lib/time'
+import { HEALTH_ADVICE } from '@/lib/whatsapp/number-health'
 
 import { CampaignStatusBadge, SectionNav } from './_components/section-nav'
 
@@ -36,6 +38,9 @@ export default function CampaignsPage() {
       />
       <SectionNav active="/campaigns" />
       <PageBody>
+        <Suspense fallback={null}>
+          <NumberHealthBanner />
+        </Suspense>
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           <CampaignTable />
         </Suspense>
@@ -58,6 +63,20 @@ function when(campaign: Campaign, timeZone: string): string {
     default:
       return at(campaign.updated_at)
   }
+}
+
+/** While Meta rates the number at risk, campaigns with an offer wait; a warning before that. */
+async function NumberHealthBanner() {
+  await requireStaff()
+  const { health } = await getSendingConditions(await createSupabaseServerClient())
+  if (health?.level !== 'at_risk' && health?.level !== 'watch') return null
+  return (
+    <Alert variant={health.level === 'at_risk' ? 'destructive' : 'default'}>
+      <CircleAlertIcon />
+      <AlertTitle>{health.level === 'at_risk' ? 'Offers are paused to protect your WhatsApp number' : 'Meta is warning about your WhatsApp number'}</AlertTitle>
+      <AlertDescription>{HEALTH_ADVICE[health.level]}</AlertDescription>
+    </Alert>
+  )
 }
 
 async function CampaignTable() {

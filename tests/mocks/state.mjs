@@ -15,6 +15,9 @@ export const state = {
   apiSends: [],
   /** A message the API double refuses with (for a test of a failed send). */
   apiSendError: null,
+  /** The business's Meta credentials, and the Graph API double ({ get, post… }), for code that asks Meta itself. */
+  credentials: null,
+  graph: null,
 }
 
 export function reset() {
@@ -29,6 +32,8 @@ export function reset() {
   state.files = new Map()
   state.apiSends = []
   state.apiSendError = null
+  state.credentials = null
+  state.graph = null
 }
 
 /** A thenable PostgREST-like builder: records the chain, answers from state. */

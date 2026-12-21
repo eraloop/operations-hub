@@ -290,11 +290,11 @@ export function CampaignBuilder({
                   min={utcToZonedLocal(renderedAt, timeZone)}
                   onChange={(e) => setScheduledLocal(e.target.value)}
                 />
-                <FieldDescription>Business time zone: {timeZone}.</FieldDescription>
+                <FieldDescription>Business time zone: {timeZone}. Messages go between 08:00 and 20:00: a later time starts at 08:00.</FieldDescription>
                 {errors.scheduledLocal ? <FieldError>{errors.scheduledLocal}</FieldError> : null}
               </Field>
             ) : (
-              <p className="text-sm text-muted-foreground">Sending starts within a minute of scheduling.</p>
+              <p className="text-sm text-muted-foreground">Sending starts within a minute of scheduling (at night, at 08:00).</p>
             )}
           </CardContent>
         </Card>

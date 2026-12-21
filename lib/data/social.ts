@@ -1,12 +1,13 @@
 import 'server-only'
 
 import { commentRepliesAllowed } from '@/lib/meta/social-login'
-import type { CommentReplyRule } from '@/lib/social/comment-replies'
+import type { CommentReplyRule, ReplyItemOption } from '@/lib/social/comment-replies'
 import { SOCIAL_COLUMNS, toSocialConnection } from '@/lib/social/connection'
 import type { SocialPostStatus } from '@/lib/social/format'
 import type { Platform } from '@/lib/social/rules'
 import type { Tables } from '@/lib/supabase/database.types'
 import type { ServerClient } from '@/lib/supabase/server'
+import { cardRoom, itemLine, type CommentReplyItem } from '@/supabase/functions/_shared/meta/comment-replies'
 
 export type SocialPost = Tables<'social_posts'>
 
@@ -188,11 +189,46 @@ export async function postsNeedingAttention(supabase: ServerClient) {
   return data ?? []
 }
 
+export type ReplyItem = CommentReplyItem & { id: string }
+
+/** Items for sale a reply can name (switched on, not archived). */
+export async function getReplyItems(supabase: ServerClient): Promise<ReplyItem[]> {
+  const { data, error } = await supabase
+    .from('catalog_items')
+    .select('id, name, item_type, price_amount, price_display, image_urls, in_stock')
+    .eq('is_active', true)
+    .is('archived_at', null)
+    .order('sort_order')
+    .order('name')
+    .limit(300)
+  if (error) throw new Error(`Could not load the catalog: ${error.message}`)
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    priceAmount: row.price_amount,
+    priceDisplay: row.price_display,
+    imageUrl: row.image_urls[0]?.trim() || null,
+    inStock: row.item_type === 'service' || row.in_stock,
+  }))
+}
+
+/** The items as the team chooses them: their line as customers read it (in `language`), and what fits under the photo. */
+export function replyItemOptions(items: ReplyItem[], language: string | null): ReplyItemOption[] {
+  return items.map((item) => ({
+    id: item.id,
+    name: item.name,
+    line: itemLine(item, language),
+    photo: Boolean(item.imageUrl?.startsWith('https://')),
+    inStock: item.inStock,
+    room: cardRoom(item, language),
+  }))
+}
+
 /** The words and message a post answers comments with; null when it has none. */
 export async function getCommentReplyRule(supabase: ServerClient, postId: string): Promise<CommentReplyRule | null> {
   const { data, error } = await supabase
     .from('comment_reply_rules')
-    .select('enabled, keywords, message, whatsapp_button, public_reply')
+    .select('enabled, keywords, message, whatsapp_button, public_reply, catalog_item_id')
     .eq('post_id', postId)
     .maybeSingle()
   if (error) throw new Error(`Could not load the replies to comments: ${error.message}`)

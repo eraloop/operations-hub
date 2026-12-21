@@ -484,6 +484,90 @@ export type Database = {
         }
         Relationships: []
       }
+      giveaways: {
+        Row: {
+          id: string
+          business_id: string
+          giveaway_key: string
+          title: string
+          prize: string
+          details: string | null
+          winners: number
+          ends_at: string
+          status: string
+          drawn_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          giveaway_key?: string
+          title: string
+          prize: string
+          details?: string | null
+          winners?: number
+          ends_at: string
+          status?: string
+          drawn_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          giveaway_key?: string
+          title?: string
+          prize?: string
+          details?: string | null
+          winners?: number
+          ends_at?: string
+          status?: string
+          drawn_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      giveaway_entries: {
+        Row: {
+          id: string
+          business_id: string
+          giveaway_id: string
+          contact_id: string
+          via: string
+          offers: boolean
+          winner_rank: number | null
+          passed_at: string | null
+          told_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          giveaway_id: string
+          contact_id: string
+          via: string
+          offers?: boolean
+          winner_rank?: number | null
+          passed_at?: string | null
+          told_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          giveaway_id?: string
+          contact_id?: string
+          via?: string
+          offers?: boolean
+          winner_rank?: number | null
+          passed_at?: string | null
+          told_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       owner_summary_whatsapp: {
         Row: {
           business_id: string
@@ -1417,6 +1501,12 @@ export type Database = {
           whatsapp_business_account_id: string | null
           whatsapp_phone_number_id: string | null
           whatsapp_display_phone_number: string | null
+          whatsapp_quality: string | null
+          whatsapp_number_status: string | null
+          whatsapp_messaging_limit: string | null
+          whatsapp_quality_number: string | null
+          whatsapp_quality_checked_at: string | null
+          whatsapp_at_risk_since: string | null
           facebook_page_id: string | null
           instagram_business_account_id: string | null
           whatsapp_connected_at: string | null
@@ -1545,6 +1635,12 @@ export type Database = {
           whatsapp_business_account_id?: string | null
           whatsapp_phone_number_id?: string | null
           whatsapp_display_phone_number?: string | null
+          whatsapp_quality?: string | null
+          whatsapp_number_status?: string | null
+          whatsapp_messaging_limit?: string | null
+          whatsapp_quality_number?: string | null
+          whatsapp_quality_checked_at?: string | null
+          whatsapp_at_risk_since?: string | null
           facebook_page_id?: string | null
           instagram_business_account_id?: string | null
           whatsapp_connected_at?: string | null
@@ -1673,6 +1769,12 @@ export type Database = {
           whatsapp_business_account_id?: string | null
           whatsapp_phone_number_id?: string | null
           whatsapp_display_phone_number?: string | null
+          whatsapp_quality?: string | null
+          whatsapp_number_status?: string | null
+          whatsapp_messaging_limit?: string | null
+          whatsapp_quality_number?: string | null
+          whatsapp_quality_checked_at?: string | null
+          whatsapp_at_risk_since?: string | null
           facebook_page_id?: string | null
           instagram_business_account_id?: string | null
           whatsapp_connected_at?: string | null
@@ -2137,6 +2239,7 @@ export type Database = {
           message: string
           whatsapp_button: boolean
           public_reply: string | null
+          catalog_item_id: string | null
           created_at: string
           updated_at: string
         }
@@ -2148,6 +2251,7 @@ export type Database = {
           message: string
           whatsapp_button?: boolean
           public_reply?: string | null
+          catalog_item_id?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -2159,6 +2263,7 @@ export type Database = {
           message?: string
           whatsapp_button?: boolean
           public_reply?: string | null
+          catalog_item_id?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -2169,6 +2274,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "businesses"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comment_reply_rules_item_fkey"
+            columns: ["business_id", "catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["business_id", "id"]
           },
           {
             foreignKeyName: "comment_reply_rules_post_fkey"
@@ -2494,6 +2606,9 @@ export type Database = {
           deleted_at: string | null
           assistant_turn_id: string | null
           sent_by: string | null
+          billable: boolean | null
+          pricing_category: string | null
+          pricing_type: string | null
         }
         Insert: {
           id?: string
@@ -2526,6 +2641,9 @@ export type Database = {
           deleted_at?: string | null
           assistant_turn_id?: string | null
           sent_by?: string | null
+          billable?: boolean | null
+          pricing_category?: string | null
+          pricing_type?: string | null
         }
         Update: {
           id?: string
@@ -2558,6 +2676,9 @@ export type Database = {
           deleted_at?: string | null
           assistant_turn_id?: string | null
           sent_by?: string | null
+          billable?: boolean | null
+          pricing_category?: string | null
+          pricing_type?: string | null
         }
         Relationships: [
           {
@@ -6699,6 +6820,39 @@ export type Database = {
         Args: { p_event_ids: string[] }
         Returns: { event_id: string; signups: number; attended: number }[]
       }
+      public_giveaway: {
+        Args: { p_business_id: string; p_giveaway_key: string; p_contact_id?: string | null }
+        Returns: Json
+      }
+      giveaway_enter: {
+        Args: {
+          p_business_id: string
+          p_giveaway_id: string
+          p_full_name: string | null
+          p_phone_e164: string | null
+          p_contact_id: string | null
+          p_ref_code: string | null
+          p_offers: boolean
+          p_via: string
+        }
+        Returns: Json
+      }
+      draw_giveaway: {
+        Args: { p_giveaway_id: string }
+        Returns: number
+      }
+      pass_giveaway_winner: {
+        Args: { p_entry_id: string }
+        Returns: string | null
+      }
+      set_giveaway_winner_told: {
+        Args: { p_entry_id: string; p_told: boolean }
+        Returns: boolean
+      }
+      giveaway_counts: {
+        Args: { p_giveaway_ids: string[] }
+        Returns: { giveaway_id: string; entries: number; offers: number }[]
+      }
       daily_summaries_due: {
         Args: Record<PropertyKey, never>
         Returns: { business_id: string; business_name: string; time_zone: string; local_date: string; owner_emails: string[]; email_enabled: boolean; whatsapp_to: string | null; whatsapp_language: string | null }[]
@@ -6831,6 +6985,24 @@ export type Database = {
         Args: { p_contact_id: string }
         Returns: boolean
       }
+      record_number_health: {
+        Args: {
+          p_business_id: string
+          p_phone_number_id: string
+          p_quality: string | null
+          p_status: string | null
+          p_limit: string | null
+        }
+        Returns: Json
+      }
+      numbers_to_check: {
+        Args: { p_limit?: number }
+        Returns: { business_id: string; phone_number_id: string }[]
+      }
+      offers_wait: {
+        Args: { p_business_id: string }
+        Returns: { waits: boolean; reason: string | null; until: string | null }[]
+      }
       record_contact_origin: {
         Args: {
           p_contact_id: string
@@ -6852,6 +7024,17 @@ export type Database = {
           customers: number
           visits: number
           revenue: number
+        }[]
+      }
+      message_cost_report: {
+        Args: { p_since: string }
+        Returns: {
+          source_kind: string
+          source_id: string
+          category: string
+          messages: number
+          paid: number
+          cost: number
         }[]
       }
       origin_report: {
@@ -7100,6 +7283,9 @@ export type Database = {
           p_error_code?: number
           p_error_message?: string
           p_recipient_user_id?: string
+          p_billable?: boolean
+          p_pricing_category?: string
+          p_pricing_type?: string
         }
         Returns: string
       }
@@ -7328,6 +7514,11 @@ export type Database = {
           page_id: string
           whatsapp_number: string
           language: string
+          item_name: string
+          item_price_amount: number
+          item_price_display: string
+          item_image: string
+          item_in_stock: boolean
         }[]
       }
       claim_file_removals: {

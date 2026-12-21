@@ -26,6 +26,7 @@ import { attempt } from '@/lib/attempt'
 import type { ActionResult } from '@/lib/forms'
 import { formatDateTime } from '@/lib/time'
 import type { WhatsAppConnection } from '@/lib/whatsapp/connection'
+import { HEALTH_ADVICE, HEALTH_WORD, type NumberHealth } from '@/lib/whatsapp/number-health'
 import { stepsFor, type SetupStep, type StepState } from '@/lib/whatsapp/setup'
 
 /** The Server Actions that change the connection; null for people who may only look. */
@@ -67,6 +68,7 @@ export function WhatsAppCard({
                 </Badge>
               ) : null}
             </div>
+            {connection.health ? <Health health={connection.health} timeZone={timeZone} /> : null}
             {notice ? <Notice text={notice} dismiss={actions?.dismiss ?? null} /> : null}
             {connection.onBusinessApp ? (
               <p className="text-sm text-muted-foreground">
@@ -94,6 +96,33 @@ export function WhatsAppCard({
         ) : null}
       </CardContent>
     </Card>
+  )
+}
+
+/** How Meta rates the number, and what that means for the offers. */
+function Health({ health, timeZone }: { health: NumberHealth; timeZone: string }) {
+  const advice = HEALTH_ADVICE[health.level]
+  const tone = health.level === 'at_risk' ? 'destructive' : health.level === 'watch' ? 'outline' : 'secondary'
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="text-muted-foreground">Meta’s rating</span>
+        <Badge variant={tone} className={health.level === 'watch' ? 'border-amber-500 text-amber-700 dark:text-amber-400' : undefined}>
+          {HEALTH_WORD[health.level]}
+        </Badge>
+        {health.limit ? <span className="text-muted-foreground">May start conversations with {health.limit}</span> : null}
+        <span className="text-muted-foreground">Checked {formatDateTime(health.checkedAt, timeZone)}</span>
+      </div>
+      {advice && health.level !== 'unknown' ? (
+        <Alert variant={health.level === 'at_risk' ? 'destructive' : 'default'}>
+          <CircleAlertIcon />
+          <AlertTitle>{health.level === 'at_risk' ? 'Offers are paused to protect the number' : 'Meta is warning about this number'}</AlertTitle>
+          <AlertDescription>{advice}</AlertDescription>
+        </Alert>
+      ) : advice ? (
+        <p className="text-sm text-muted-foreground">{advice}</p>
+      ) : null}
+    </div>
   )
 }
 

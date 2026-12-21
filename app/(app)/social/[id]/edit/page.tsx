@@ -8,7 +8,7 @@ import { PageBody, PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { requireStaff } from '@/lib/auth'
-import { getCommentReplyRule, getPost, getSocialSettings } from '@/lib/data/social'
+import { getCommentReplyRule, getPost, getReplyItems, getSocialSettings, replyItemOptions } from '@/lib/data/social'
 import { loadStudioSetup } from '@/lib/data/studio'
 import { isManager } from '@/lib/roles'
 import { renderTime } from '@/lib/server/clock'
@@ -42,11 +42,12 @@ async function EditPost({ params }: { params: PageProps<'/social/[id]/edit'>['pa
   const user = await requireStaff()
   const { id } = await params
   const supabase = await createSupabaseServerClient()
-  const [post, settings, rule, studio] = await Promise.all([
+  const [post, settings, rule, studio, items] = await Promise.all([
     getPost(supabase, id),
     getSocialSettings(supabase),
     getCommentReplyRule(supabase, id),
     loadStudioSetup(supabase, user.business.id),
+    getReplyItems(supabase),
   ])
   if (!post) notFound()
   const back = (
@@ -102,7 +103,11 @@ async function EditPost({ params }: { params: PageProps<'/social/[id]/edit'>['pa
           approved={post.approval === 'approved'}
           commentReplies={{
             value: commentRepliesFrom(rule, settings.commentReplies.language),
-            context: { whatsappNumber: settings.commentReplies.whatsappNumber, allowed: settings.commentReplies.allowed },
+            context: {
+              whatsappNumber: settings.commentReplies.whatsappNumber,
+              allowed: settings.commentReplies.allowed,
+              items: replyItemOptions(items, settings.commentReplies.language),
+            },
           }}
           studio={studio}
         />
